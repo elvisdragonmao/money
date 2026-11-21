@@ -22,7 +22,7 @@
 | 台新銀行 | 開啟個人網銀的一般登入表單。表單要求圖形驗證碼，尚未進到登入後明細。[個人網銀](https://my.taishinbank.com.tw/TIBNetBank/) |
 | 中華郵政 | 開啟網路郵局的身分證登入表單。表單要求圖形驗證碼，尚未進到登入後明細。[網路郵局](https://ipost.post.gov.tw/pst/home.html) |
 | 國泰世華 | CUBE 網銀於實測時顯示「網路銀行系統維護中」，沒有進入登入表單。友善入口此次也未取得可用的登入表單。[CUBE 網銀](https://www.cathaybk.com.tw/OnlineBanking/) |
-| Wise | 實際提交帳密，並通過驗證器六位數代碼。Wise 隨後要求透過電子郵件核准新裝置，尚未進到交易頁或驗證下載。[Wise 登入](https://wise.com/login/) |
+| Wise | 裝置核准後成功登入並查到交易。以 2026/06/07 至 06/08 測試交易明細的 CSV 匯出，送出後停在載入。另用同期間建立單次美元 CSV 對帳單，畫面進到「Download statement」，點擊及重試後也停在載入。本次未取得檔案，CSV 欄位尚待驗證。[Wise 登入](https://wise.com/login/) |
 | PayPal | 實際提交電子郵件，畫面要求密碼，也提供通行密鑰。檔內沒有可辨識的 PayPal 密碼，此次停在登入頁。[PayPal 登入](https://www.paypal.com/signin) |
 | 街口支付 | 實際開啟消費者網站，看到 App 下載及店家專區。這條消費者入口未提供個人交易登入，尚未驗證 App 的明細或匯出。[街口消費者入口](https://www.jkopay.com/application) |
 | iPASS MONEY | 實際開啟「交易查詢」，表單要求票卡背面卡號。MONEY 的個人服務頁指向一卡通 iPASS MONEY App，尚未取得 MONEY 帳戶的明細。[票卡查詢](https://www.i-pass.com.tw/Inquire/Index) · [iPASS MONEY](https://www.i-pass.com.tw/Page/iPMIntroduce) |
