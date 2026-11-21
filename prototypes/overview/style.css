@@ -141,7 +141,7 @@ small {
 	margin: 0 0 0 8px;
 	background: #a1b767;
 }
-nav {
+.sidebar nav {
 	display: grid;
 	gap: 5px;
 }
@@ -192,42 +192,7 @@ nav {
 	display: grid;
 	gap: 11px;
 }
-.sync-panel {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 10px 8px;
-	text-align: left;
-	background: transparent;
-	border: 1px solid var(--line);
-	border-radius: 10px;
-}
-.sync-panel:hover {
-	background: var(--sage);
-}
-.sync-panel strong,
-.sync-panel small {
-	display: block;
-}
-.sync-panel strong {
-	font-size: 0.83rem;
-}
-.sync-panel small {
-	color: var(--muted);
-	margin-top: 2px;
-	font-size: 0.75rem;
-}
-.connection-dot {
-	width: 7px;
-	height: 7px;
-	flex: 0 0 7px;
-	background: #5b8450;
-	border-radius: 50%;
-}
-.sync-icon {
-	margin-left: auto;
-	font-size: 1.15rem;
-}
+
 .other-designs {
 	width: fit-content;
 	padding: 8px;
@@ -274,9 +239,7 @@ nav {
 	border-radius: 6px;
 	white-space: nowrap;
 }
-.top-sync {
-	display: none;
-}
+
 #content {
 	max-width: 1400px;
 	margin: 0 auto;
@@ -801,7 +764,7 @@ td .button {
 		padding-left: 4px;
 		font-size: 1.95rem;
 	}
-	nav {
+	.sidebar nav {
 		order: 3;
 		flex: 1 0 100%;
 		display: grid;
@@ -825,9 +788,7 @@ td .button {
 	.sidebar-bottom {
 		margin: 0 0 0 auto;
 	}
-	.sync-panel {
-		display: none;
-	}
+
 	.other-designs {
 		padding: 6px;
 		font-size: 0.75rem;
@@ -840,16 +801,7 @@ td .button {
 	.trail {
 		display: none;
 	}
-	.top-sync {
-		display: inline-block;
-		margin-right: auto;
-		border: 0;
-		background: transparent;
-		padding: 6px 0;
-		color: var(--green);
-		font-size: 0.75rem;
-		font-weight: 700;
-	}
+
 	#content {
 		padding: 22px 12px 33px;
 	}
@@ -1169,26 +1121,6 @@ td .button {
 }
 .status-metric:hover {
 	border-color: currentColor;
-}
-.status-metric.audit {
-	background: #f6ecdc;
-	color: #75460f;
-}
-.status-metric.todo {
-	background: #f3e9df;
-	color: #774433;
-}
-.status-metric.done {
-	background: #e8efe3;
-	color: #365b42;
-}
-.status-metric.missing {
-	background: #edebf5;
-	color: #53466c;
-}
-.status-metric.waiting {
-	background: #e9eef1;
-	color: #3e5565;
 }
 
 .analysis-grid {
@@ -1581,7 +1513,7 @@ details[open] > summary .expand-glyph::before,
 }
 .review-evidence {
 	display: grid;
-	grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 23rem) minmax(0, 24rem);
 	align-items: center;
 	gap: 10px;
 }
@@ -1828,7 +1760,7 @@ th[aria-sort] .sort-button {
 }
 @media (max-width: 640px) {
 	#navigation {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
 	.page-heading {
 		flex-direction: column;
@@ -1947,5 +1879,203 @@ th[aria-sort] .sort-button {
 	}
 	.dense-table .table-amount {
 		padding-inline: 5px;
+	}
+}
+
+/* Per-source synchronization */
+.sync-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.sync-tabs a[aria-current="page"] {
+	background: var(--sage);
+	border-color: #bfceba;
+	color: var(--green);
+}
+
+.sync-feedback {
+	margin-bottom: 12px;
+	padding: 9px 11px;
+	border: 1px solid #cdddca;
+	border-radius: 8px;
+	background: #edf3e9;
+	color: var(--green);
+	font-size: 0.89rem;
+}
+
+.sync-feedback:empty {
+	display: none;
+}
+
+.sync-feedback.sync-error {
+	color: #7f3529;
+	border-color: #eacac3;
+	background: #f8eae6;
+}
+
+.sync-source-row {
+	display: grid;
+	grid-template-columns: 55px minmax(8rem, 1fr) auto minmax(7rem, auto) auto;
+	gap: 8px 13px;
+	align-items: center;
+	min-height: 61px;
+	padding-block: 7px;
+	border-top: 1px solid var(--line);
+}
+.sync-source-row strong,
+.sync-source-row small,
+.sync-job-list small {
+	display: block;
+}
+.sync-source-row small,
+.sync-job-list small {
+	margin-top: 2px;
+	font-size: 0.77rem;
+	color: var(--muted);
+}
+.sync-source-row a,
+.sync-source-status {
+	color: var(--muted);
+	font-size: 0.83rem;
+}
+.sync-source-row .button {
+	min-height: 34px;
+}
+.sync-workspace,
+.sync-history {
+	margin-bottom: 14px;
+}
+.sync-history {
+	margin-top: 14px;
+}
+.sync-scope-form,
+.sync-dates {
+	display: flex;
+	align-items: end;
+	flex-wrap: wrap;
+	gap: 7px 12px;
+}
+.sync-radios {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 0;
+	padding: 6px 9px 8px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+.sync-radios legend,
+.sync-dates label,
+.sync-map-fields label {
+	color: var(--muted);
+	font-size: 0.85rem;
+	font-weight: 650;
+}
+.sync-radios label {
+	font-size: 0.88rem;
+}
+.sync-radios input {
+	accent-color: var(--green);
+}
+.sync-dates label,
+.sync-map-fields label {
+	display: grid;
+	gap: 4px;
+}
+.sync-dates input {
+	width: 100%;
+	min-width: 0;
+}
+.sync-map-form {
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+.sync-map-form > p:first-child {
+	font-size: 0.89rem;
+	margin-bottom: 9px;
+}
+.sync-map-fields {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+}
+.sync-map-fields input,
+.sync-map-fields select {
+	min-width: 0;
+	font-size: 0.84rem;
+	padding-block: 5px;
+}
+.sync-job-list li {
+	padding-block: 8px;
+}
+.sync-job-actions {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 7px;
+	text-align: right;
+	color: var(--muted);
+}
+.sync-job-actions .button {
+	min-height: 34px;
+}
+.sync-model-output {
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	background: var(--sage);
+	color: var(--green);
+	overflow-wrap: anywhere;
+}
+.sync-model-form select {
+	min-width: 8.5rem;
+}
+
+@media (max-width: 740px) {
+	.sync-source-row {
+		grid-template-columns: 48px minmax(0, 1fr) auto;
+		gap: 5px 7px;
+	}
+	.sync-source-row .bank-logo {
+		width: 45px;
+	}
+	.sync-source-row > .button {
+		grid-column: 3;
+		grid-row: 1;
+	}
+	.sync-source-row > a {
+		grid-column: 2;
+		grid-row: 2;
+	}
+	.sync-source-status {
+		grid-column: 3;
+		grid-row: 2;
+		text-align: right;
+	}
+	.sync-map-fields {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 400px) {
+	.sync-dates label {
+		width: min(120px, 100%);
+	}
+	.merchant-form label:nth-child(1),
+	.merchant-form label:nth-child(6) {
+		max-width: 13rem;
+	}
+	.sync-job-list li {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.sync-job-actions {
+		justify-content: flex-start;
+		text-align: left;
 	}
 }

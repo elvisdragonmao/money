@@ -7,6 +7,8 @@
 		<title>財務總覽 · em$</title>
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="style.css" />
+		<script src="sync-catalog.js" defer></script>
+		<script src="sync-ui.js" defer></script>
 		<script src="app.js" defer></script>
 	</head>
 	<body>
@@ -20,14 +22,6 @@
 				</a>
 				<nav aria-label="主要導覽" id="navigation"></nav>
 				<div class="sidebar-bottom">
-					<button type="button" class="sync-panel" data-action="sync-panel">
-						<span class="connection-dot" aria-hidden="true"></span>
-						<span>
-							<strong>資料同步</strong>
-							<small id="sync-caption">每日 05:00 · 模擬</small>
-						</span>
-						<span class="sync-icon" aria-hidden="true">↻</span>
-					</button>
 					<a class="other-designs" href="../index.html">比較其他原型</a>
 				</div>
 			</aside>
@@ -38,7 +32,6 @@
 						<span aria-hidden="true">/</span>
 						<strong id="current-location">財務總覽</strong>
 					</div>
-					<button type="button" class="top-sync" data-action="sync-panel">同步紀錄</button>
 					<span class="date-stamp">
 						<span aria-hidden="true">▦</span>
 						資料快照

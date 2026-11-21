@@ -10,7 +10,8 @@ const CATEGORIES = ["餐飲", "交通", "生活", "訂閱", "其他"];
 const NAV = {
 	overview: { label: "財務總覽", short: "總覽", icon: "⊞" },
 	review: { label: "待核對", short: "待核對", icon: "◫" },
-	transactions: { label: "交易紀錄", short: "交易", icon: "▤" }
+	transactions: { label: "交易紀錄", short: "交易", icon: "▤" },
+	sync: { label: "資料同步", short: "資料同步", icon: "↻" }
 };
 
 const BASE_LEDGER = [
@@ -325,8 +326,8 @@ const money0 = value => money(Math.round(value));
 const palette = ["#477454", "#bd7651", "#8a9952", "#6d7eaa", "#ad6d86", "#898667", "#527f7e", "#9e695c"];
 const channelChoices = ["自動辨識", "信用卡", "LINE Pay", "街口支付", "iPass Money", "PayPal", "現金", "銀行轉帳"];
 const accountNames = {
-	台幣帳戶: "國泰世華 · 台幣活存",
-	數位銀行存款: "LINE Bank · 台幣活存",
+	台幣帳戶: "國泰世華",
+	數位銀行存款: "LINE Bank",
 	日常信用卡: "中國信託 · 日常信用卡",
 	手上現金: "手上現金",
 	Hermes: "Hermes"
@@ -1271,24 +1272,16 @@ function utilityContents() {
 			${primarySubmit("保存待配對記錄")}
 		</form>
 	</section>`;
-	return `<section class="card utility-card">
-		<div class="card-head"><div><h2>資料同步</h2><p>每日 05:00（臺北） · 11/21 示範批次</p></div>${close}</div>
-		<p class="chart-foot">${state.synced ? "已匯入新帳款，商家規則會套用到新的同關鍵字明細。" : "模擬同步會更新卡款入帳、匯入新商家明細並產生 Hermes 配對候選。"}</p>
-		<div class="actions">
-			${button(state.synced ? "本批次已完成" : "執行 05:00 模擬同步", "run-sync", state.synced ? "disabled" : "", "button button-primary")}
-			${button("重設示範資料", "reset-panel")}
-		</div>
-		${utility === "reset" ? `<p class="chart-foot">重設會清除這一版的本機核對、規則和同步紀錄。</p><form data-form="reset">${primarySubmit("確認重設")}</form>` : ""}
-	</section>`;
+	return "";
 }
 
 function renderUtility() {
 	const slot = document.getElementById("utility-slot");
 	if (slot) slot.innerHTML = utilityContents();
-	for (const button of document.querySelectorAll('[data-action="sync-panel"], [data-action="hermes"]')) {
-		const active = button.dataset.action === "hermes" ? utility === "hermes" : utility === "sync" || utility === "reset";
-		button.setAttribute("aria-expanded", String(active));
-		button.setAttribute("aria-controls", "utility-slot");
+	const trigger = document.querySelector('[data-action="hermes"]');
+	if (trigger) {
+		trigger.setAttribute("aria-expanded", String(utility === "hermes"));
+		trigger.setAttribute("aria-controls", "utility-slot");
 	}
 }
 
@@ -1332,10 +1325,9 @@ function render() {
 	const value = totals(entries);
 	const items = reviewItems(entries, value);
 	const count = items.filter(item => ["audit", "todo", "missing"].includes(item.status)).length;
-	const label = NAV[view].label;
+	const label = view === "sync" && location.hash === "#sync/settings" ? "AI 設定" : NAV[view].label;
 	document.title = `${label} · em$`;
 	document.getElementById("current-location").textContent = label;
-	document.getElementById("sync-caption").textContent = state.synced ? "示範同步已完成" : "每日 05:00 · 模擬";
 	document.getElementById("navigation").innerHTML = Object.entries(NAV)
 		.map(
 			([key, item]) =>
@@ -1343,9 +1335,10 @@ function render() {
 			${key === "review" && count ? `<small class="nav-count" aria-label="${count} 筆待核對">${count}</small>` : ""}</a>`
 		)
 		.join("");
-	const page = { overview: overviewPage, review: reviewPage, transactions: transactionsPage }[view];
+	const page = { overview: overviewPage, review: reviewPage, transactions: transactionsPage, sync: syncPage }[view];
 	content.innerHTML = page(entries, value);
 	renderUtility();
+	if (view === "sync") loadSyncJobs();
 }
 
 function readRoute() {
@@ -1412,6 +1405,7 @@ document.addEventListener("click", event => {
 	const control = event.target.closest("[data-action]");
 	if (!control) return;
 	const { action, id } = control.dataset;
+	if (action.startsWith("sync-")) return syncClick(action, id);
 	const inReview = control.closest(".review-detail");
 	const reviewIndex = inReview ? orderedReviewActions().indexOf(control) : -1;
 	switch (action) {
@@ -1504,32 +1498,14 @@ document.addEventListener("click", event => {
 			document.getElementById("rules").scrollIntoView({ block: "start" });
 			document.querySelector("#rules input")?.focus({ preventScroll: true });
 			return;
-		case "sync-panel":
-			showUtility("sync");
-			return;
 		case "hermes":
 			showUtility("hermes");
 			return;
-		case "utility-close": {
-			const action = utility === "hermes" ? "hermes" : "sync-panel";
+		case "utility-close":
 			utility = "";
 			renderUtility();
-			const target = [...document.querySelectorAll(`[data-action="${action}"]`)].find(item => item.getClientRects().length);
-			target?.focus({ preventScroll: true });
+			document.querySelector('[data-action="hermes"]')?.focus({ preventScroll: true });
 			return;
-		}
-		case "reset-panel":
-			showUtility("reset");
-			return;
-		case "run-sync": {
-			if (state.synced) return;
-			const rule = findRule("merchant", "LINE PAY * FAMI*新竹門市");
-			if (rule) state.ruleReceipt = { name: rule.label, category: rule.category, meal: rule.meal };
-			state.ruleSampleAdded = true;
-			state.synced = true;
-			persist(rule ? "模擬同步已完成，新門市已套用已存的商家規則" : "模擬同步已完成，已新增待核對的交易", control);
-			return;
-		}
 		default:
 			return;
 	}
@@ -1560,6 +1536,7 @@ content.addEventListener("change", event => {
 		refreshTransactions();
 	}
 	const form = target.form;
+	if (form && currentView() === "sync") syncChange(target);
 	if (form?.dataset.form === "merchant") {
 		if (target.name === "category") {
 			form.elements.meal.disabled = target.value !== "餐飲";
@@ -1596,6 +1573,7 @@ content.addEventListener("submit", event => {
 	const form = event.target;
 	if (!form.dataset.form) return;
 	event.preventDefault();
+	if (currentView() === "sync") return syncSubmit(form);
 	const data = new FormData(form);
 	const read = key => String(data.get(key) || "").trim();
 	const amount = Number(data.get("amount"));
@@ -1695,20 +1673,6 @@ content.addEventListener("submit", event => {
 			persist("Hermes 記錄已保存，等待帳戶明細", submit);
 			break;
 		}
-		case "reset":
-			state = seed();
-			compatibilityRules();
-			setRange(presetRange("month"));
-			reviewFilter = "open";
-			activeTransaction = "";
-			searchQuery = "";
-			transactionFilter = "all";
-			sort = { key: "date", direction: "descending" };
-			openDetails.clear();
-			utility = "";
-			history.replaceState(null, "", "#overview");
-			persist("已還原這版示範資料");
-			break;
 	}
 });
 
