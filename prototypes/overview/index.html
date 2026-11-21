@@ -5,6 +5,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content="em$ 記帳工具的財務總覽互動原型" />
 		<title>財務總覽 · em$</title>
+		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="style.css" />
 		<script src="app.js" defer></script>
 	</head>
@@ -40,14 +41,14 @@
 					<button type="button" class="top-sync" data-action="sync-panel">同步紀錄</button>
 					<span class="date-stamp">
 						<span aria-hidden="true">▦</span>
-						2026.11.20
+						資料快照
+						<time datetime="2026-11-20">11/20</time>
 					</span>
 					<span class="demo-tag">示範資料</span>
 				</header>
 				<main id="content" tabindex="-1"></main>
 			</div>
 		</div>
-		<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 		<div class="toast" id="toast" role="status" aria-live="polite"></div>
 	</body>
 </html>
