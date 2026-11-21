@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content="em$ 記帳工具的財務總覽互動原型" />
+		<title>財務總覽 · em$</title>
+		<link rel="stylesheet" href="style.css" />
+		<script src="app.js" defer></script>
+	</head>
+	<body>
+		<a class="skip-link" href="#content">跳到主內容</a>
+		<div class="layout">
+			<aside class="sidebar">
+				<a class="brand" href="#overview" aria-label="em$ 財務總覽">
+					em
+					<span>$</span>
+					<i aria-hidden="true"></i>
+				</a>
+				<nav aria-label="主要導覽" id="navigation"></nav>
+				<div class="sidebar-bottom">
+					<button type="button" class="sync-panel" data-action="sync-panel">
+						<span class="connection-dot" aria-hidden="true"></span>
+						<span>
+							<strong>資料同步</strong>
+							<small id="sync-caption">每日 05:00 · 模擬</small>
+						</span>
+						<span class="sync-icon" aria-hidden="true">↻</span>
+					</button>
+					<a class="other-designs" href="../index.html">比較其他原型</a>
+				</div>
+			</aside>
+			<div class="workspace">
+				<header class="topbar">
+					<div class="trail">
+						<span>em$</span>
+						<span aria-hidden="true">/</span>
+						<strong id="current-location">財務總覽</strong>
+					</div>
+					<button type="button" class="top-sync" data-action="sync-panel">同步紀錄</button>
+					<span class="date-stamp">
+						<span aria-hidden="true">▦</span>
+						2026.11.20
+					</span>
+					<span class="demo-tag">示範資料</span>
+				</header>
+				<main id="content" tabindex="-1"></main>
+			</div>
+		</div>
+		<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+		<div class="toast" id="toast" role="status" aria-live="polite"></div>
+	</body>
+</html>
