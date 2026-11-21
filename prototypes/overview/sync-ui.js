@@ -32,6 +32,10 @@ function syncStatus(job) {
 	return job.status === "imported" ? "已匯入" : "等待匯出明細";
 }
 
+function syncSourceName(sourceId) {
+	return escapeHtml(syncSources.find(source => source.id === sourceId)?.name || (sourceId === "linepay" ? "LINE Pay" : sourceId));
+}
+
 function syncPage() {
 	const settings = location.hash === "#sync/settings";
 	const tabs = `<nav class="sync-tabs" aria-label="同步頁籤"><a href="#sync" class="button" ${settings ? "" : 'aria-current="page"'}>同步來源</a><a href="#sync/settings" class="button" ${settings ? 'aria-current="page"' : ""}>AI 設定</a></nav>`;
@@ -91,9 +95,10 @@ function syncHistoryCard() {
 				? `<ol class="simple-list sync-job-list">${history
 						.map(job => {
 							const source = syncSources.find(item => item.id === job.source);
-							return `<li><div><strong>${source.name} · ${syncText(job)}</strong><small>${syncLocale.format(new Date(job.createdAt))}</small></div>
-				<div class="sync-job-actions"><span>${syncStatus(job)}${job.status === "imported" ? ` · ${job.imported} 筆新增 · ${job.duplicates} 筆重複 · ${job.skipped} 筆區間外` : ""}</span>
-				${job.status === "awaiting_export" ? button("繼續匯入", "sync-select-job", `data-id="${job.id}"`) : job.status === "imported" ? button("查看明細", "sync-report", `data-id="${job.id}"`) : ""}</div></li>`;
+							const status = job.status === "awaiting_export" && !source ? "已停止獨立同步" : syncStatus(job);
+							return `<li><div><strong>${syncSourceName(job.source)} · ${syncText(job)}</strong><small>${syncLocale.format(new Date(job.createdAt))}</small></div>
+				<div class="sync-job-actions"><span>${status}${job.status === "imported" ? ` · ${job.imported} 筆新增 · ${job.duplicates} 筆重複 · ${job.skipped} 筆區間外` : ""}</span>
+				${job.status === "awaiting_export" && source ? button("繼續匯入", "sync-select-job", `data-id="${job.id}"`) : job.status === "imported" ? button("查看明細", "sync-report", `data-id="${job.id}"`) : ""}</div></li>`;
 						})
 						.join("")}</ol>`
 				: '<p class="empty">目前沒有同步紀錄。</p>'
@@ -105,6 +110,7 @@ function syncImportCard() {
 	const job = syncUi.jobs.find(item => item.id === syncUi.job && item.status === "awaiting_export");
 	if (!job) return "";
 	const source = syncSources.find(item => item.id === job.source);
+	if (!source) return "";
 	const multiple = syncUi.file?.format === "split";
 	const headers = syncUi.file?.headers || [];
 	const fields = [
@@ -164,9 +170,8 @@ function syncImportCard() {
 function syncReportCard() {
 	if (!syncUi.report) return "";
 	const { job, rows } = syncUi.report;
-	const source = syncSources.find(item => item.id === job.source);
 	return `<section class="card sync-workspace" id="sync-report">
-		<div class="card-head"><div><h2>${source.name} · 匯入明細</h2><p>${escapeHtml(job.account)} · 顯示這次新增的最近 50 筆</p></div>${button("關閉", "sync-close-report", "", "button button-ghost")}</div>
+		<div class="card-head"><div><h2>${syncSourceName(job.source)} · 匯入明細</h2><p>${escapeHtml(job.account)} · 顯示這次新增的最近 50 筆</p></div>${button("關閉", "sync-close-report", "", "button button-ghost")}</div>
 		${
 			rows.length
 				? `<div class="transaction-wrap"><table class="dense-table sync-report-table"><thead><tr><th scope="col">交易日期</th><th scope="col">摘要</th><th scope="col">幣別</th><th scope="col" class="table-amount">金額</th></tr></thead>

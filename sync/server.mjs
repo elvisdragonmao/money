@@ -64,6 +64,7 @@ async function bodyOf(request) {
 }
 
 function importJob(job, statement, input) {
+	if (!sourceIds.has(job.source)) throw new InputError("這個來源已停止獨立同步。");
 	if (getJob.get(job.id).status !== "awaiting_export") throw new InputError("這次同步已完成，請建立新的同步。");
 	const { rows, skipped } = normalizeStatement(statement, input, job);
 	const account = input.account;

@@ -13,7 +13,6 @@ const syncSources = [
 	},
 	{ id: "jkpay", name: "街口支付", detail: "App 查交易紀錄，較早明細可向客服申請", url: "https://www.jkopay.com/app/contract_and_policy.html" },
 	{ id: "ipass", name: "iPASS MONEY", detail: "個人交易使用 iPASS MONEY App", url: "https://www.i-pass.com.tw/Page/iPMIntroduce" },
-	{ id: "linepay", name: "LINE Pay", detail: "網頁登入為商店後台，個人入口在 App", url: "https://pay.line.me/portal/tw/main" },
 	{ id: "wise", name: "Wise", detail: "網站交易紀錄支援 CSV 匯出", url: "https://wise.com/help/articles/2489458/how-do-i-download-my-transaction-history" },
 	{ id: "paypal", name: "PayPal", detail: "網站自訂交易活動報告支援 CSV", url: "https://www.paypal.com/tw/cshelp/article/help145" }
 ];

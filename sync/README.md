@@ -22,11 +22,12 @@
 | 台新銀行 | 開啟個人網銀的一般登入表單。表單要求圖形驗證碼，尚未進到登入後明細。[個人網銀](https://my.taishinbank.com.tw/TIBNetBank/) |
 | 中華郵政 | 開啟網路郵局的身分證登入表單。表單要求圖形驗證碼，尚未進到登入後明細。[網路郵局](https://ipost.post.gov.tw/pst/home.html) |
 | 國泰世華 | CUBE 網銀於實測時顯示「網路銀行系統維護中」，沒有進入登入表單。友善入口此次也未取得可用的登入表單。[CUBE 網銀](https://www.cathaybk.com.tw/OnlineBanking/) |
-| Wise | 實際提交帳密，畫面進到驗證器六位數代碼。尚未進到交易頁或驗證下載。[Wise 登入](https://wise.com/login/) |
+| Wise | 實際提交帳密，並通過驗證器六位數代碼。Wise 隨後要求透過電子郵件核准新裝置，尚未進到交易頁或驗證下載。[Wise 登入](https://wise.com/login/) |
 | PayPal | 實際提交電子郵件，畫面要求密碼，也提供通行密鑰。檔內沒有可辨識的 PayPal 密碼，此次停在登入頁。[PayPal 登入](https://www.paypal.com/signin) |
 | 街口支付 | 實際開啟消費者網站，看到 App 下載及店家專區。這條消費者入口未提供個人交易登入，尚未驗證 App 的明細或匯出。[街口消費者入口](https://www.jkopay.com/application) |
 | iPASS MONEY | 實際開啟「交易查詢」，表單要求票卡背面卡號。MONEY 的個人服務頁指向一卡通 iPASS MONEY App，尚未取得 MONEY 帳戶的明細。[票卡查詢](https://www.i-pass.com.tw/Inquire/Index) · [iPASS MONEY](https://www.i-pass.com.tw/Page/iPMIntroduce) |
-| LINE Pay | 點入口的「登入」，實際開到要求商店 ID 的後台。消費者入口指向 LINE 錢包或 LINE Pay App，尚未取得個人明細。[LINE Pay 台灣](https://pay.line.me/portal/tw/main) |
+
+LINE Pay 是交易的結帳方式。網站的網頁登入為商店後台，因此同步來源清單以實際扣款帳戶為主。
 
 目前同步服務可讀 CSV 與 TSV。中信已驗證的下載路徑提供 PDF，之後需以該檔案結構驗證解析。LINE Bank 已驗證的來源是登入後交易表格，適合評估從可見表格整理結構化明細。
 
