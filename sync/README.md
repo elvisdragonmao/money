@@ -11,19 +11,24 @@
 
 正式匯入的明細可在同步紀錄內查閱。總覽與交易頁仍使用原型資料。直接開啟 HTML 時使用模擬同步。
 
-## 官方路徑盤點
+## 2026-11-22 瀏覽器實測
 
-目前根據官方文件確認下列能力。實際登入、下載及檔案結構是個別驗證項目。
+使用 Firefox 隱私視窗和 Chrome 無痕視窗驗證以下路徑。實測依序記錄登入、查詢及取得的檔案格式。
 
-| 來源 | 公開文件已確認 | 官方說明 |
-| --- | --- | --- |
-| 國泰世華 | CUBE App 可選帳戶與時間區間，經電子郵件收取臺外幣電子存摺 | [下載存摺明細](https://www.cathaybk.com.tw/cathaybk/personal/contact/help/faq/?MA=&c=atm&s=maximum) |
-| 台新銀行 | Richart 會員可用個人網銀查歷史交易，實際匯出格式待驗證 | [個人網銀常見問題](https://web.taishinbank.com.tw/TSB/customer-service-center/qa/index.html?nav1=type05) |
-| 中國信託 | 個人網銀可查存款明細，提供較長期間的下載入口 | [帳戶交易查詢](https://service.ctbcbank.com/FAQ/Page01?kmid=10217) |
-| LINE Bank | 友善網銀提供登入後交易明細查詢，檔案下載待驗證 | [友善網銀](https://accessibility.linebank.com.tw/) |
-| 中華郵政 | 網路郵局可查交易明細及補寄數位帳戶對帳單 | [數位存款帳戶常見問題](https://www.post.gov.tw/post/internet/B_saving/index.jsp?ID=1628559021256&faq_kind_sn=154&lang=CHINESE&topage=5) |
-| 街口支付 | App 可查交易紀錄，較早的紀錄可向客服申請 | [交易核對機制](https://www.jkopay.com/app/contract_and_policy.html) |
-| Wise、PayPal | 網站提供交易 CSV 下載 | [Wise 交易紀錄](https://wise.com/help/articles/2489458/how-do-i-download-my-transaction-history)、[PayPal 活動報告](https://www.paypal.com/tw/cshelp/article/help145) |
+| 來源 | 實際在瀏覽器上看到或完成的操作 |
+| --- | --- |
+| 中國信託 | 帳密登入成功，進入「活存明細查詢 → 歷史明細下載」。選定臺幣帳戶與 11 月的短日期區間後，點「下載 PDF」，並在 Firefox 開啟有密碼保護的歷史明細。歷史下載頁說明每次最多查三年或 1,000 筆，迄日最多到申請日前兩個營業日。[活存明細入口](https://www.ctbcbank.com/twrbc/twrbc-deposit/qu002/010) |
+| LINE Bank | 友善網銀帳密登入成功。選帳戶後查到交易明細表，表內有交易摘要、金額和餘額。此次查詢頁未見下載或匯出控制。[友善網銀](https://accessibility.linebank.com.tw/) |
+| 台新銀行 | 開啟個人網銀的一般登入表單。表單要求圖形驗證碼，尚未進到登入後明細。[個人網銀](https://my.taishinbank.com.tw/TIBNetBank/) |
+| 中華郵政 | 開啟網路郵局的身分證登入表單。表單要求圖形驗證碼，尚未進到登入後明細。[網路郵局](https://ipost.post.gov.tw/pst/home.html) |
+| 國泰世華 | CUBE 網銀於實測時顯示「網路銀行系統維護中」，沒有進入登入表單。友善入口此次也未取得可用的登入表單。[CUBE 網銀](https://www.cathaybk.com.tw/OnlineBanking/) |
+| Wise | 實際提交帳密，畫面進到驗證器六位數代碼。尚未進到交易頁或驗證下載。[Wise 登入](https://wise.com/login/) |
+| PayPal | 實際提交電子郵件，畫面要求密碼，也提供通行密鑰。檔內沒有可辨識的 PayPal 密碼，此次停在登入頁。[PayPal 登入](https://www.paypal.com/signin) |
+| 街口支付 | 實際開啟消費者網站，看到 App 下載及店家專區。這條消費者入口未提供個人交易登入，尚未驗證 App 的明細或匯出。[街口消費者入口](https://www.jkopay.com/application) |
+| iPASS MONEY | 實際開啟「交易查詢」，表單要求票卡背面卡號。MONEY 的個人服務頁指向一卡通 iPASS MONEY App，尚未取得 MONEY 帳戶的明細。[票卡查詢](https://www.i-pass.com.tw/Inquire/Index) · [iPASS MONEY](https://www.i-pass.com.tw/Page/iPMIntroduce) |
+| LINE Pay | 點入口的「登入」，實際開到要求商店 ID 的後台。消費者入口指向 LINE 錢包或 LINE Pay App，尚未取得個人明細。[LINE Pay 台灣](https://pay.line.me/portal/tw/main) |
+
+目前同步服務可讀 CSV 與 TSV。中信已驗證的下載路徑提供 PDF，之後需以該檔案結構驗證解析。LINE Bank 已驗證的來源是登入後交易表格，適合評估從可見表格整理結構化明細。
 
 ## 本機模型
 
