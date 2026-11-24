@@ -1,3 +1,4 @@
+import { additionalSources } from "@/features/sync/sourceCatalog";
 import { applyRule, type Transaction, type Workspace } from "@/data/model";
 
 export function seed(): Workspace {
@@ -17,7 +18,8 @@ export function seed(): Workspace {
 			type: "信用卡",
 			currency: "TWD",
 			balance: -8462,
-			due: "2026-12-05",
+			due: "2026-11-26",
+			paymentAccount: "cathay",
 			tone: "purple",
 			source: "cathay"
 		},
@@ -90,7 +92,7 @@ export function seed(): Workspace {
 			id: "r03",
 			date: "2026-11-24",
 			name: "台灣鐵路",
-			raw: "TRA ONLINE TKT",
+			raw: "APPLE PAY * TRA ONLINE TKT",
 			account: "cube",
 			amount: 197,
 			kind: "expense",
@@ -130,7 +132,7 @@ export function seed(): Workspace {
 			id: "r06",
 			date: "2026-11-23",
 			name: "全家便利商店",
-			raw: "FAMILYMART 032886",
+			raw: "LINE PAY * FAMI 032886",
 			account: "ipass",
 			amount: 89,
 			kind: "expense",
@@ -172,7 +174,8 @@ export function seed(): Workspace {
 			status: "waiting",
 			category: "餐飲",
 			meal: "午餐",
-			memo: "Hermes 暫存 · 等待刷卡明細"
+			memo: "Hermes 午餐",
+			reserved: true
 		},
 		{
 			id: "w02",
@@ -252,6 +255,60 @@ export function seed(): Workspace {
 			reference: "d05"
 		}
 	];
+	transactions.push(
+		{
+			id: "settlement-nov",
+			date: "2026-11-19",
+			posted: "2026-11-19",
+			time: "07:30",
+			name: "CUBE 信用卡自動扣款",
+			account: "cathay",
+			amount: 8320,
+			kind: "settlement",
+			status: "done",
+			peer: { account: "cube", amount: 8320, date: "2026-11-19" }
+		},
+		{
+			id: "split-nov",
+			date: "2026-11-18",
+			time: "20:10",
+			name: "小林餐費與車資互抵",
+			account: "line",
+			amount: 180,
+			own: 300,
+			kind: "split",
+			status: "done",
+			category: "餐飲",
+			meal: "晚餐",
+			counterparty: "小林",
+			details: [
+				{ name: "小林代付晚餐", amount: -300 },
+				{ name: "我代付車票", amount: 120 }
+			]
+		}
+	);
+	transactions.push({
+		id: "invoice-match-nov",
+		date: "2026-11-23",
+		posted: "2026-11-24",
+		name: "全聯福利中心",
+		raw: "PX MART 2706",
+		account: "cube",
+		amount: 269,
+		kind: "expense",
+		status: "pending",
+		review: "invoice",
+		category: "日用",
+		invoice: {
+			number: "AB-07234561",
+			date: "2026-11-23",
+			amount: 269,
+			items: [
+				{ name: "鮮奶", amount: 109 },
+				{ name: "家庭用品", amount: 160 }
+			]
+		}
+	});
 	const records = [
 		["01", "信用卡回饋", 462, "信用卡回饋", "income"],
 		["02", "手作早餐", 95, "餐飲", "早餐"],
@@ -353,7 +410,8 @@ export function seed(): Workspace {
 				status: "manual",
 				report: "date、name、amount、account",
 				tone: "grey"
-			}
+			},
+			...additionalSources
 		],
 		runs: [
 			{ id: "run1", date: "2026-11-24 05:00", source: "排程同步", result: "部分完成", count: 8 },
@@ -380,9 +438,13 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 	}).format(new Date());
 	const hasCathay = active.some(source => source.id === "cathay");
 	let imported = 0;
+	let postedTotal = 0;
+	const rowIds: string[] = [];
 	const transactions = data.transactions.map(row => {
 		if (hasCathay && row.id === "w01" && row.status === "waiting" && row.account === "cube") {
 			imported++;
+			rowIds.push(row.id);
+			postedTotal += row.amount;
 			return {
 				...row,
 				status: "pending",
@@ -395,6 +457,8 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 	});
 	if (hasCathay && !transactions.some(row => row.id === "synced-cube-01")) {
 		imported++;
+		rowIds.push("synced-cube-01");
+		postedTotal += 85;
 		transactions.push(
 			applyRule(
 				{
@@ -418,6 +482,9 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 		imported,
 		data: {
 			...data,
+			accounts: data.accounts.map(account =>
+				account.id === "cube" ? { ...account, balance: account.balance - postedTotal } : account
+			),
 			transactions,
 			sources: data.sources.map(source =>
 				active.includes(source) ? { ...source, last: timestamp } : source
@@ -428,7 +495,9 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 					date: timestamp,
 					source: sourceId ? active[0].name : "手動同步",
 					result: !sourceId && data.sources.some(source => source.status === "auth") ? "部分完成" : "完成",
-					count: imported
+					count: imported,
+					rowIds,
+					sourceId
 				},
 				...data.runs
 			]

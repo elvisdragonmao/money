@@ -19,14 +19,17 @@ export const kindLabels = {
 	income: "收入",
 	transfer: "本人互轉",
 	advance: "代墊",
-	repayment: "代墊回收"
+	repayment: "代墊回收",
+	settlement: "信用卡繳款",
+	split: "互相代付"
 };
 export const reviewLabels = {
 	category: "分類建議",
 	transfer: "轉帳配對",
 	advance: "代墊辨識",
 	meal: "餐費缺漏",
-	match: "暫存配對"
+	match: "暫存配對",
+	invoice: "發票配對"
 };
 export const DEMO_DAY = "2026-11-24";
 export const accountSchema = z.object({
@@ -37,6 +40,7 @@ export const accountSchema = z.object({
 	balance: z.number(),
 	cost: z.number().nonnegative().optional(),
 	due: z.iso.date().optional(),
+	paymentAccount: z.string().optional(),
 	tone: z.enum(["green", "blue", "purple", "amber", "grey"]),
 	source: z.string().optional()
 });
@@ -47,11 +51,11 @@ export const transactionSchema = z.object({
 	name: z.string().trim().min(1),
 	account: z.string(),
 	amount: z.number().nonnegative(),
-	kind: z.enum(["expense", "income", "transfer", "advance", "repayment"]),
+	kind: z.enum(["expense", "income", "transfer", "advance", "repayment", "settlement", "split"]),
 	status: z.enum(["pending", "waiting", "done"]),
 	category: z.enum(categories).optional(),
 	meal: z.enum(meals).optional(),
-	review: z.enum(["category", "transfer", "advance", "meal", "match"]).optional(),
+	review: z.enum(["category", "transfer", "advance", "meal", "match", "invoice"]).optional(),
 	raw: z.string().optional(),
 	memo: z.string().optional(),
 	peer: z
@@ -65,7 +69,22 @@ export const transactionSchema = z.object({
 	reference: z.string().optional(),
 	own: z.number().nonnegative().optional(),
 	skip: z.boolean().optional(),
-	manual: z.boolean().optional()
+	manual: z.boolean().optional(),
+	payment: z.string().optional(),
+	time: z.string().optional(),
+	reserved: z.boolean().optional(),
+	deferred: z.boolean().optional(),
+	counterparty: z.string().optional(),
+	externalKey: z.string().optional(),
+	invoice: z
+		.object({
+			number: z.string(),
+			date: z.iso.date(),
+			amount: z.number().positive(),
+			items: z.array(z.object({ name: z.string(), amount: z.number() }))
+		})
+		.optional(),
+	details: z.array(z.object({ name: z.string(), amount: z.number() })).optional()
 });
 const sourceSchema = z.object({
 	id: z.string(),
@@ -75,6 +94,7 @@ const sourceSchema = z.object({
 	status: z.enum(["ready", "auth", "manual", "off"]),
 	last: z.string().optional(),
 	report: z.string(),
+	help: z.string().optional(),
 	tone: accountSchema.shape.tone
 });
 const runSchema = z.object({
@@ -82,13 +102,23 @@ const runSchema = z.object({
 	date: z.string(),
 	source: z.string(),
 	result: z.string(),
-	count: z.number().int().nonnegative()
+	count: z.number().int().nonnegative(),
+	sourceId: z.string().optional(),
+	scope: z
+		.object({ mode: z.enum(["full", "range"]), start: z.iso.date().optional(), end: z.iso.date().optional() })
+		.optional(),
+	duplicates: z.number().optional(),
+	skipped: z.number().optional(),
+	rowIds: z.array(z.string()).optional(),
+	account: z.string().optional()
 });
 const ruleSchema = z.object({
 	id: z.string(),
 	keyword: z.string().trim().min(1),
 	name: z.string().trim().min(1),
-	category: z.enum(categories)
+	category: z.enum(categories),
+	kind: z.enum(["merchant", "payment"]).optional(),
+	meal: z.enum(meals).optional()
 });
 export const workspaceSchema = z.object({
 	transactions: z.array(transactionSchema),
@@ -96,12 +126,27 @@ export const workspaceSchema = z.object({
 	sources: z.array(sourceSchema),
 	runs: z.array(runSchema),
 	rules: z.array(ruleSchema),
+	ai: z.object({ provider: z.enum(["off", "ollama", "lmstudio"]), model: z.string() }).optional(),
+	mcp: z
+		.object({
+			url: z.string(),
+			enabled: z.boolean(),
+			clients: z.array(
+				z.object({
+					name: z.string(),
+					enabled: z.boolean(),
+					permissions: z.array(z.enum(["read", "record", "review", "sync"]))
+				})
+			)
+		})
+		.optional(),
 	schedule: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type Transaction = z.infer<typeof transactionSchema>;
 export type Account = z.infer<typeof accountSchema>;
 export type Source = z.infer<typeof sourceSchema>;
+export type SyncRun = z.infer<typeof runSchema>;
 export type Rule = z.infer<typeof ruleSchema>;
 export type Status = Transaction["status"];
 export type Kind = Transaction["kind"];
@@ -135,7 +180,7 @@ export function totals(rows: Transaction[], accounts: Account[]) {
 		if (row.status !== "done" || row.skip) continue;
 		if (row.kind === "income") income += standardAmount(row, accounts);
 		if (row.kind === "expense") expense += standardAmount(row, accounts);
-		if (row.kind === "advance")
+		if (row.kind === "advance" || row.kind === "split")
 			expense +=
 				(row.own ?? 0) * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
 	}
@@ -150,12 +195,122 @@ export function outstanding(rows: Transaction[], advance: Transaction) {
 export function balanceFor(account: Account, rows: Transaction[]) {
 	return rows.reduce((balance, row) => {
 		if (!row.manual || row.status !== "done" || row.skip) return balance;
-		if (row.kind === "transfer" && row.peer?.account === account.id) return balance + row.peer.amount;
+		if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id)
+			return balance + row.peer.amount;
 		if (row.account !== account.id) return balance;
 		return balance + (row.kind === "income" || row.kind === "repayment" ? row.amount : -row.amount);
 	}, account.balance);
 }
+export const paymentRules = [
+	{ keyword: "LINE PAY", name: "LINE Pay" },
+	{ keyword: "LINEPAY", name: "LINE Pay" },
+	{ keyword: "JKOPAY", name: "街口支付" },
+	{ keyword: "APPLE PAY", name: "Apple Pay" },
+	{ keyword: "GOOGLE PAY", name: "Google Pay" },
+	{ keyword: "PAYPAL", name: "PayPal" },
+	{ keyword: "IPASS", name: "iPASS MONEY" }
+];
+export const paymentChoices = [
+	"信用卡",
+	"現金",
+	"銀行轉帳",
+	"LINE Pay",
+	"街口支付",
+	"Apple Pay",
+	"Google Pay",
+	"PayPal",
+	"iPASS MONEY"
+];
+
+export function matchKeyword(text: string, rules: Rule[], kind: "merchant" | "payment") {
+	return rules.find(
+		rule => (rule.kind ?? "merchant") === kind && text.toLowerCase().includes(rule.keyword.toLowerCase())
+	);
+}
+export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] = []) {
+	const text = row.raw ?? row.name;
+	const rule =
+		matchKeyword(text, rules, "payment") ??
+		paymentRules.find(item => text.toLowerCase().includes(item.keyword.toLowerCase()));
+	const account = accounts.find(item => item.id === row.account);
+	const fallback =
+		account?.type === "銀行帳戶"
+			? "銀行轉帳"
+			: account?.type === "電子支付"
+				? account.name
+				: (account?.type ?? "—");
+	return {
+		channel: row.payment ?? rule?.name ?? fallback,
+		source: account?.name ?? "—",
+		keyword: rule?.keyword
+	};
+}
 export function applyRule(row: Transaction, rules: Rule[]) {
-	const match = rules.find(rule => (row.raw ?? row.name).toLowerCase().includes(rule.keyword.toLowerCase()));
-	return match ? { ...row, name: match.name, category: match.category } : row;
+	const match = matchKeyword(row.raw ?? row.name, rules, "merchant");
+	return match ? { ...row, name: match.name, category: match.category, meal: match.meal ?? row.meal } : row;
+}
+export function transactionStatus(row: Transaction) {
+	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";
+	if (row.status === "pending") return "待核對";
+	if (
+		row.kind === "transfer" ||
+		row.kind === "settlement" ||
+		row.review === "match" ||
+		row.review === "invoice"
+	)
+		return "已配對";
+	return "已入帳";
+}
+export function cashFlow(rows: Transaction[], accounts: Account[]) {
+	const kinds = new Map(accounts.map(account => [account.id, account.type]));
+	return rows.reduce((sum, row) => {
+		if (row.status !== "done" || row.skip) return sum;
+		const amount = standardAmount(row, accounts);
+		if (row.kind === "settlement") return sum - amount;
+		if (row.kind === "transfer" || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資")
+			return sum;
+		return sum + (row.kind === "income" || row.kind === "repayment" ? amount : -amount);
+	}, 0);
+}
+export function assetSummary(data: Workspace) {
+	const tracked = data.accounts.map(account => ({
+		account,
+		balance: balanceFor(account, data.transactions)
+	}));
+	const sum = (items: typeof tracked) =>
+		items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0);
+	const cash = sum(tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
+	const localCash = sum(
+		tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD")
+	);
+	const investing = sum(tracked.filter(({ account }) => account.type === "投資"));
+	const debt = -sum(tracked.filter(({ account }) => account.type === "信用卡"));
+	const reserved = data.transactions
+		.filter(row => row.status === "waiting" && row.reserved)
+		.reduce((total, row) => total + standardAmount(row, data.accounts), 0);
+	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
+	const receivable = advances.reduce(
+		(total, row) =>
+			total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts),
+		0
+	);
+	const gains = tracked
+		.filter(({ account }) => account.type === "投資")
+		.reduce(
+			(total, { account, balance }) =>
+				total + (balance - (account.cost ?? balance)) * rates[account.currency],
+			0
+		);
+	return {
+		tracked,
+		cash,
+		localCash,
+		investing,
+		debt,
+		reserved,
+		receivable,
+		gains,
+		available: cash - debt - reserved,
+		net: cash + investing + receivable - debt - reserved
+	};
 }

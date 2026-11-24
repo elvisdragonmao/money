@@ -15,6 +15,9 @@ import {
 } from "@phosphor-icons/react";
 import {
 	type ButtonHTMLAttributes,
+	cloneElement,
+	isValidElement,
+	useId,
 	type ComponentProps,
 	type ReactNode,
 	type RefObject,
@@ -40,14 +43,14 @@ export function PageHead({
 	children
 }: {
 	title: string;
-	description: string;
+	description?: string;
 	children?: ReactNode;
 }) {
 	return (
 		<div className="page-head">
 			<div>
 				<h1>{title}</h1>
-				<p>{description}</p>
+				{description && <p>{description}</p>}
 			</div>
 			{children && <div className="head-actions">{children}</div>}
 		</div>
@@ -74,7 +77,9 @@ export const kindIcon = {
 	income: ArrowDownLeftIcon,
 	transfer: ArrowsLeftRightIcon,
 	advance: WalletIcon,
-	repayment: ArrowDownLeftIcon
+	repayment: ArrowDownLeftIcon,
+	settlement: CreditCardIcon,
+	split: ArrowsLeftRightIcon
 } satisfies Record<Kind, unknown>;
 export const accountIcon = {
 	銀行帳戶: BankIcon,
@@ -102,10 +107,10 @@ export function AccountName({ account }: { account?: Account }) {
 
 export function Search(props: ComponentProps<"input">) {
 	return (
-		<label className="input finder">
+		<span className="input finder">
 			<MagnifyingGlassIcon size={18} aria-hidden />
 			<input type="search" {...props} />
-		</label>
+		</span>
 	);
 }
 
@@ -129,10 +134,13 @@ export function Field({
 	children: ReactNode;
 	wide?: boolean;
 }) {
+	const labelId = useId();
 	return (
 		<label className={`field ${wide ? "field-wide" : ""}`}>
-			<span>{label}</span>
-			{children}
+			<span id={labelId}>{label}</span>
+			{isValidElement<{ "aria-labelledby"?: string }>(children)
+				? cloneElement(children, { "aria-labelledby": labelId })
+				: children}
 		</label>
 	);
 }

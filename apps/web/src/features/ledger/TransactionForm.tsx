@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import {
 	categories,
+	paymentChoices,
 	DEMO_DAY,
 	type Kind,
 	kindLabels,
@@ -17,17 +18,21 @@ export default function TransactionForm({
 	data,
 	existing,
 	advance,
+	hermes = false,
 	close,
 	onSave
 }: {
 	data: Workspace;
 	existing?: Transaction;
 	advance?: Transaction;
+	hermes?: boolean;
 	close: () => void;
 	onSave: (row: Transaction) => void;
 }) {
 	const [kind, setKind] = useState<Kind>(advance ? "repayment" : (existing?.kind ?? "expense"));
-	const [accountId, setAccountId] = useState(existing?.account ?? advance?.account ?? "cash");
+	const [accountId, setAccountId] = useState(
+		existing?.account ?? advance?.account ?? (hermes ? "cube" : "cash")
+	);
 	const [category, setCategory] = useState(existing?.category ?? "餐飲");
 	const [error, setError] = useState("");
 	const currency = data.accounts.find(account => account.id === accountId)?.currency;
@@ -44,9 +49,19 @@ export default function TransactionForm({
 		const form = new FormData(event.currentTarget);
 		const date = String(form.get("date"));
 		const amount = Number(form.get("amount"));
-		const own = kind === "advance" ? Number(form.get("own")) : undefined;
+		const own = kind === "advance" || kind === "split" ? Number(form.get("own")) : undefined;
 		const reference = kind === "repayment" ? String(form.get("reference")) : undefined;
-		if (own != null && own > amount) {
+		const target = data.accounts.find(account => account.id === form.get("peer"));
+		if (
+			(kind === "transfer" || kind === "settlement") &&
+			(!target ||
+				target.id === accountId ||
+				(target.currency === currency && Number(form.get("peerAmount")) !== amount))
+		) {
+			setError("請確認轉入帳戶。同幣別轉帳的轉入與轉出金額須相同。");
+			return;
+		}
+		if (kind === "advance" && own != null && own > amount) {
 			setError("個人自付金額須小於或等於交易金額。");
 			return;
 		}
@@ -63,7 +78,8 @@ export default function TransactionForm({
 				return;
 			}
 		}
-		const waiting = form.has("waiting");
+		const waiting = hermes || form.has("waiting");
+		const counterparty = kind === "split" ? String(form.get("counterparty")) : undefined;
 		const parsed = transactionSchema.safeParse({
 			...existing,
 			id: existing?.id ?? crypto.randomUUID(),
@@ -73,10 +89,13 @@ export default function TransactionForm({
 			account: accountId,
 			amount,
 			kind,
-			category: kind === "expense" || kind === "income" ? category : undefined,
-			meal: kind === "expense" && category === "餐飲" ? form.get("meal") || undefined : undefined,
+			category: kind === "expense" || kind === "income" || kind === "split" ? category : undefined,
+			meal:
+				(kind === "expense" || kind === "split") && category === "餐飲"
+					? form.get("meal") || undefined
+					: undefined,
 			peer:
-				kind === "transfer"
+				kind === "transfer" || kind === "settlement"
 					? {
 							...existing?.peer,
 							date: existing?.peer?.date ?? date,
@@ -85,6 +104,17 @@ export default function TransactionForm({
 						}
 					: undefined,
 			own,
+			counterparty,
+			payment: String(form.get("payment") ?? "") || undefined,
+			time: String(form.get("time") ?? "") || undefined,
+			reserved: waiting && (form.has("reserved") || existing?.reserved),
+			details:
+				kind === "split"
+					? [
+							{ name: `${counterparty}代付`, amount: -(own ?? amount) },
+							{ name: "先前代付抵銷", amount: (own ?? amount) - amount }
+						]
+					: undefined,
 			reference,
 			memo: form.get("memo"),
 			status: waiting ? "waiting" : existing?.status === "pending" ? "pending" : "done",
@@ -97,7 +127,10 @@ export default function TransactionForm({
 		onSave(parsed.data);
 	}
 	return (
-		<Dialog title={advance ? "登記回款" : existing ? "編輯交易" : "新增記錄"} close={close}>
+		<Dialog
+			title={advance ? "登記回款" : existing ? "編輯交易" : hermes ? "新增 Hermes 記錄" : "新增記錄"}
+			close={close}
+		>
 			<form className="dialog-form" onSubmit={submit}>
 				<div className="form-grid">
 					<Field label="類型">
@@ -108,7 +141,7 @@ export default function TransactionForm({
 								setKind(next);
 								setCategory(next === "income" ? "工作收入" : "餐飲");
 							}}
-							disabled={!!advance}
+							disabled={!!advance || hermes}
 						>
 							{Object.entries(kindLabels).map(([key, label]) => (
 								<option key={key} value={key}>
@@ -135,7 +168,7 @@ export default function TransactionForm({
 							defaultValue={existing?.name ?? (advance ? `${advance.name}回款` : undefined)}
 						/>
 					</Field>
-					<Field label={kind === "transfer" ? "轉出帳戶" : "帳戶"}>
+					<Field label={kind === "transfer" || kind === "settlement" ? "轉出帳戶" : "帳戶"}>
 						<Select value={accountId} onChange={event => setAccountId(event.target.value)}>
 							{data.accounts
 								.filter(account => !advance || account.currency === currency)
@@ -157,7 +190,7 @@ export default function TransactionForm({
 							required
 						/>
 					</Field>
-					{(kind === "income" || kind === "expense") && (
+					{(kind === "income" || kind === "expense" || kind === "split") && (
 						<Field label="分類">
 							<Select
 								value={category}
@@ -169,7 +202,7 @@ export default function TransactionForm({
 							</Select>
 						</Field>
 					)}
-					{kind === "expense" && category === "餐飲" && (
+					{(kind === "expense" || kind === "split") && category === "餐飲" && (
 						<Field label="餐別">
 							<Select name="meal" defaultValue={existing?.meal ?? ""}>
 								<option value="">未指定</option>
@@ -179,7 +212,7 @@ export default function TransactionForm({
 							</Select>
 						</Field>
 					)}
-					{kind === "transfer" && (
+					{(kind === "transfer" || kind === "settlement") && (
 						<>
 							<Field label="轉入帳戶">
 								<Select key={accountId} name="peer" required defaultValue={existing?.peer?.account ?? ""}>
@@ -187,7 +220,10 @@ export default function TransactionForm({
 										選擇帳戶
 									</option>
 									{data.accounts
-										.filter(account => account.id !== accountId)
+										.filter(
+											account =>
+												account.id !== accountId && (kind !== "settlement" || account.type === "信用卡")
+										)
 										.map(account => (
 											<option key={account.id} value={account.id}>
 												{account.name}
@@ -208,7 +244,7 @@ export default function TransactionForm({
 							</Field>
 						</>
 					)}
-					{kind === "advance" && (
+					{(kind === "advance" || kind === "split") && (
 						<Field label="個人自付">
 							<input
 								className="input field-control"
@@ -217,6 +253,16 @@ export default function TransactionForm({
 								min="0"
 								step="any"
 								defaultValue={existing?.own ?? 0}
+								required
+							/>
+						</Field>
+					)}
+					{kind === "split" && (
+						<Field label="往來對象">
+							<input
+								className="input field-control"
+								name="counterparty"
+								defaultValue={existing?.counterparty}
 								required
 							/>
 						</Field>
@@ -250,10 +296,23 @@ export default function TransactionForm({
 							/>
 						</Field>
 					)}
-					<Field label="備註" wide>
+					<Field label="交易時間">
+						<input className="input field-control" name="time" type="time" defaultValue={existing?.time} />
+					</Field>
+					<Field label="結帳方式">
+						<Select name="payment" defaultValue={existing?.payment ?? ""}>
+							<option value="">自動辨識</option>
+							{[...new Set([...paymentChoices, ...(existing?.payment ? [existing.payment] : [])])].map(
+								choice => (
+									<option key={choice}>{choice}</option>
+								)
+							)}
+						</Select>
+					</Field>
+					<Field label={hermes ? "消費備註" : "備註"} wide>
 						<input className="input field-control" name="memo" defaultValue={existing?.memo} />
 					</Field>
-					{kind === "expense" && !existing?.review && (
+					{!hermes && kind === "expense" && !existing?.review && (
 						<label className="check-label field-wide">
 							<Checkbox name="waiting" defaultChecked={existing?.status === "waiting"} />
 							先暫存，等待入帳明細
@@ -266,11 +325,32 @@ export default function TransactionForm({
 					</p>
 				)}
 				<div className="form-actions">
+					{hermes && data.transactions.some(row => row.status === "waiting") && (
+						<Button
+							onClick={event => {
+								const draft = data.transactions.find(row => row.status === "waiting");
+								const form = event.currentTarget.form;
+								if (!draft || !form) return;
+								for (const [key, value] of Object.entries({
+									name: draft.name,
+									amount: String(draft.amount),
+									memo: draft.memo ?? ""
+								})) {
+									const input = form.elements.namedItem(key);
+									if (input instanceof HTMLInputElement) input.value = value;
+								}
+								setAccountId(draft.account);
+								setCategory(draft.category ?? "餐飲");
+							}}
+						>
+							沿用上筆暫存
+						</Button>
+					)}
 					<Button variant="quiet" onClick={close}>
 						取消
 					</Button>
 					<Button variant="primary" type="submit">
-						儲存記錄
+						{hermes ? "保存待配對記錄" : "儲存記錄"}
 					</Button>
 				</div>
 			</form>

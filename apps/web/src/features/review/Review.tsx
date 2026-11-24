@@ -2,9 +2,7 @@ import {
 	ArrowsClockwiseIcon,
 	ArrowsLeftRightIcon,
 	ArrowRightIcon,
-	CheckCircleIcon,
 	CheckIcon,
-	ClipboardTextIcon,
 	ClockIcon,
 	CoffeeIcon,
 	ForkKnifeIcon,
@@ -20,14 +18,19 @@ import {
 import { type FormEvent, Fragment, useRef, useState } from "react";
 import {
 	type Account,
+	assetSummary,
+	DEMO_DAY,
+	getPayment,
+	matchKeyword,
+	paymentChoices,
+	type Rule,
+	totals,
 	categories,
 	kindLabels,
 	meals,
 	money,
 	reviewLabels,
 	shortDate,
-	type Status,
-	statusLabels,
 	type Transaction,
 	transactionSchema,
 	type Workspace
@@ -50,18 +53,34 @@ import {
 	useDismissDetails
 } from "@/ui/components";
 
-const statuses: Status[] = ["pending", "waiting", "done"];
-const statusInfo = {
-	pending: { icon: ClipboardTextIcon, tone: "lime" },
-	waiting: { icon: ClockIcon, tone: "amber" },
-	done: { icon: CheckCircleIcon, tone: "green" }
+import RuleBook from "@/features/review/RuleBook";
+import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
+import EntryDetail, { InvoiceDetail } from "@/features/ledger/EntryDetail";
+import { PanelTitle } from "@/ui/components";
+
+const reviewViews = {
+	open: "全部未處理",
+	todo: "待處理",
+	audit: "待審核",
+	done: "已處理",
+	missing: "缺少餐次",
+	waiting: "等待入帳"
 };
+type ReviewView = keyof typeof reviewViews;
+function reviewGroup(row: Transaction): Exclude<ReviewView, "open"> {
+	if (row.status === "waiting") return "waiting";
+	if (row.status === "done") return "done";
+	if (row.review === "meal") return "missing";
+	if (row.review === "advance" || row.deferred) return "todo";
+	return "audit";
+}
 const reviewInfo = {
 	category: { icon: TagIcon, tone: "grey" },
 	transfer: { icon: ArrowsLeftRightIcon, tone: "blue" },
 	advance: { icon: WalletIcon, tone: "purple" },
 	meal: { icon: ForkKnifeIcon, tone: "amber" },
-	match: { icon: LinkSimpleIcon, tone: "green" }
+	match: { icon: LinkSimpleIcon, tone: "green" },
+	invoice: { icon: ReceiptIcon, tone: "blue" }
 };
 const pageSize = 8;
 const pendingMeal = (row: Transaction) => row.status === "pending" && row.review === "meal";
@@ -83,26 +102,46 @@ type ReviewProps = {
 	update: (fn: (data: Workspace) => Workspace) => boolean;
 	notify: Notify;
 	add: () => void;
+	hermes: () => void;
+	repay: (row: Transaction) => void;
 	sync: () => void;
 	syncing: boolean;
 };
 
-export default function Review({ data, update, notify, add, sync, syncing }: ReviewProps) {
-	const [status, setStatus] = useState<Status>("pending");
+export default function Review({ data, update, notify, add, hermes, repay, sync, syncing }: ReviewProps) {
+	const params = new URLSearchParams(location.hash.split("?")[1]);
+	const requested = params.get("view") as ReviewView;
+	const [view, setView] = useState<ReviewView>(Object.hasOwn(reviewViews, requested) ? requested : "open");
+	const status = view === "waiting" ? "waiting" : view === "done" ? "done" : "pending";
+	const { period } = usePeriod();
 	const [query, setQuery] = useState("");
 	const [type, setType] = useState("");
 	const [accountId, setAccountId] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
-	const [open, setOpen] = useState<string>();
+	const [open, setOpen] = useState<string[]>(() => {
+		const item = params.get("item");
+		return item ? [item] : [];
+	});
 	const [page, setPage] = useState(0);
 	const filter = useRef<HTMLDetailsElement>(null);
 	useDismissDetails(filter);
 	const { accounts, transactions } = data;
 
-	const cases = transactions.filter(row => row.status !== "done" || row.review);
-	const counts = Object.fromEntries(
-		statuses.map(key => [key, cases.filter(row => row.status === key).length])
+	const cases = transactions.filter(
+		row => inRange(row.date, period) && (row.status !== "done" || row.review)
 	);
+	const counts = Object.fromEntries(
+		Object.keys(reviewViews).map(key => [
+			key,
+			cases.filter(row => (key === "open" ? row.status === "pending" : reviewGroup(row) === key)).length
+		])
+	);
+	const value = assetSummary(data);
+	const weekly = totals(
+		transactions.filter(row => inRange(row.date, preset("week", DEMO_DAY))),
+		accounts
+	);
+
 	const visible = cases
 		.filter(row => {
 			const account = accounts.find(item => item.id === row.account);
@@ -111,7 +150,7 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 				.join(" ")
 				.toLowerCase();
 			return (
-				row.status === status &&
+				(view === "open" ? row.status === "pending" : reviewGroup(row) === view) &&
 				(!type || row.review === type) &&
 				(!accountId || row.account === accountId) &&
 				terms.includes(query.trim().toLowerCase())
@@ -123,32 +162,42 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 	const available = rows.filter(confirmable).map(row => row.id);
 	const checked = available.filter(id => selected.includes(id));
 	const isAll = available.length > 0 && checked.length === available.length;
+	const allExpanded = rows.length > 0 && rows.every(row => open.includes(row.id));
+	function toggleRow(id: string) {
+		setOpen(items => (items.includes(id) ? items.filter(item => item !== id) : [...items, id]));
+	}
 
-	function changeStatus(next: Status) {
-		setStatus(next);
+	function changeStatus(next: ReviewView) {
+		setView(next);
 		setType("");
 		setAccountId("");
 		setSelected([]);
-		setOpen(undefined);
+		setOpen([]);
 		setPage(0);
 	}
 	function refreshFilter() {
 		setSelected([]);
-		setOpen(undefined);
+		setOpen([]);
 		setPage(0);
 	}
-	function replaceRows(next: Transaction[], feedback: string) {
+	function replaceRows(next: Transaction[], feedback: string, rule?: Rule) {
 		const edits = new Map(next.map(row => [row.id, row]));
 		const previous = new Map(transactions.filter(row => edits.has(row.id)).map(row => [row.id, row]));
+		const previousRule = rule && data.rules.find(item => item.id === rule.id);
 		const saved = update(current => ({
 			...current,
+			rules: rule ? [rule, ...current.rules.filter(item => item.id !== rule.id)] : current.rules,
 			transactions: current.transactions.map(row => edits.get(row.id) ?? row)
 		}));
 		setSelected(ids => ids.filter(id => !edits.has(id)));
-		if (open && edits.has(open)) setOpen(undefined);
+		setOpen(items => items.filter(id => !edits.has(id)));
 		notify(saved ? feedback : `${feedback}（僅保留在本次頁面）`, () => {
 			update(current => ({
 				...current,
+				rules:
+					rule && current.rules.some(item => item === rule)
+						? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])]
+						: current.rules,
 				transactions: current.transactions.map(row =>
 					row === edits.get(row.id) || JSON.stringify(row) === JSON.stringify(edits.get(row.id))
 						? (previous.get(row.id) ?? row)
@@ -162,7 +211,7 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 			...current,
 			transactions: current.transactions.filter(row => row.id !== draft.id || row.status !== "waiting")
 		}));
-		setOpen(undefined);
+		setOpen([]);
 		notify(saved ? "已刪除暫存" : "已刪除暫存（僅保留在本次頁面）", () => {
 			update(current =>
 				current.transactions.some(row => row.id === draft.id)
@@ -172,61 +221,70 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 		});
 	}
 	function confirm(items: Transaction[]) {
-		const next = items.filter(confirmable).map(row => ({ ...row, status: "done" as const }));
+		const next = items.filter(confirmable).map(row => ({ ...row, status: "done" as const, deferred: false }));
 		if (next.length)
 			replaceRows(next, next.length === 1 ? `已核對「${next[0].name}」` : `已核對 ${next.length} 筆記錄`);
 	}
 
 	return (
 		<>
-			<PageHead title="每日核對" description="確認匯入明細、配對建議與記帳缺漏。">
+			<PageHead title="每日核對">
+				<Button
+					onClick={() => document.getElementById("recognition-rules")?.scrollIntoView({ block: "start" })}
+				>
+					辨識規則
+				</Button>
+				<a className="btn control" href="#/sync">
+					同步紀錄
+				</a>
 				<Button onClick={sync} disabled={syncing}>
 					<ArrowsClockwiseIcon size={18} className={syncing ? "spinning" : ""} />
 					{syncing ? "同步中…" : "立即同步"}
 				</Button>
+				<Button onClick={hermes}>Hermes 暫存</Button>
 				<AddButton onClick={add} />
 			</PageHead>
 			<div className="review-metrics" aria-label="核對概況">
-				{statuses.map(key => {
-					const { icon: Icon, tone } = statusInfo[key];
-					return (
-						<button
-							type="button"
-							className={`review-metric ${status === key ? "metric-active" : ""}`}
-							onClick={() => changeStatus(key)}
-							aria-pressed={status === key}
-							key={key}
-						>
-							<div className="metric-top">
-								<Glyph tone={tone}>
-									<Icon size={20} weight="duotone" />
-								</Glyph>
-								<ArrowRightIcon className="metric-arrow" size={16} />
-							</div>
-							<div className="review-metric-value">
-								<strong>{counts[key]}</strong>
-								<span>{statusLabels[key]}</span>
-							</div>
-						</button>
-					);
-				})}
+				<section className="stat-card stat-marked">
+					<span>目前淨資產</span>
+					<strong>{money(value.net)}</strong>
+				</section>
+				<section className="stat-card">
+					<span>本週已確認支出</span>
+					<strong>{money(weekly.expense)}</strong>
+				</section>
+				<section className="stat-card">
+					<span>手上現金與存款</span>
+					<strong>{money(value.cash)}</strong>
+					<p>扣除卡費後 {money(value.available)}</p>
+				</section>
 			</div>
 			<section className="panel review-panel" aria-label="核對清單">
+				<PanelTitle actions={<PeriodPicker />}>核對表</PanelTitle>
 				<div className="review-toolbar">
 					<div className="underline-tabs" aria-label="核對狀態">
-						{statuses.map(key => (
+						{(Object.entries(reviewViews) as [ReviewView, string][]).map(([key, label]) => (
 							<button
 								key={key}
 								type="button"
-								className={status === key ? "active" : ""}
+								className={view === key ? "active" : ""}
 								onClick={() => changeStatus(key)}
-								aria-pressed={status === key}
+								aria-pressed={view === key}
 							>
-								{statusLabels[key]}
+								{label}
+								<span className="tab-count">{counts[key]}</span>
 							</button>
 						))}
 					</div>
 					<div className="toolbar-controls">
+						<Button
+							className="expand-all-review"
+							variant="quiet"
+							disabled={!rows.length}
+							onClick={() => setOpen(allExpanded ? [] : rows.map(row => row.id))}
+						>
+							{allExpanded ? "收合明細" : "展開明細"}
+						</Button>
 						<Search
 							aria-label="搜尋核對記錄"
 							placeholder="搜尋交易…"
@@ -321,10 +379,13 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 										日期
 									</th>
 									<th scope="col" className="col-detail">
-										交易明細
+										項目與明細
 									</th>
 									<th className="col-account" scope="col">
 										帳戶
+									</th>
+									<th scope="col" className="col-state">
+										狀態
 									</th>
 									<th scope="col" className="col-amount">
 										金額
@@ -346,7 +407,7 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 											? reviewInfo[row.review].icon
 											: (row.category && categoryIcons[row.category as keyof typeof categoryIcons]) ||
 												kindIcon[row.kind];
-									const isOpen = open === row.id;
+									const isOpen = open.includes(row.id);
 									return (
 										<Fragment key={row.id}>
 											<tr
@@ -376,7 +437,15 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 															<Icon size={18} weight="duotone" />
 														</Glyph>
 														<div>
-															<span className="row-name">{row.name}</span>
+															<button
+																type="button"
+																className="row-name review-name"
+																aria-expanded={isOpen}
+																aria-controls={isOpen ? `edit-${row.id}` : undefined}
+																onClick={() => toggleRow(row.id)}
+															>
+																{row.name}
+															</button>
 															<span className="row-sub">
 																{row.raw ?? row.memo ?? (row.review === "meal" ? "餐費分析" : "手動記錄")}
 															</span>
@@ -388,6 +457,9 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 												</td>
 												<td className="col-account">
 													<AccountName account={account} />
+												</td>
+												<td className="col-state">
+													<span>{reviewViews[reviewGroup(row)]}</span>
 												</td>
 												<td className="col-amount">
 													<span
@@ -423,7 +495,7 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 															aria-expanded={isOpen}
 															aria-controls={isOpen ? `edit-${row.id}` : undefined}
 															title={isOpen ? "收合" : row.review === "meal" ? "補記餐費" : "編輯或查看明細"}
-															onClick={() => setOpen(isOpen ? undefined : row.id)}
+															onClick={() => toggleRow(row.id)}
 														>
 															{isOpen ? (
 																<XIcon size={17} />
@@ -438,13 +510,15 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 											</tr>
 											{isOpen && (
 												<tr className="inline-row">
-													<td colSpan={status === "pending" ? 7 : 6}>
+													<td colSpan={status === "pending" ? 8 : 7}>
 														<ReviewEditor
 															row={row}
 															accounts={accounts}
-															onClose={() => setOpen(undefined)}
+															data={data}
+															repay={repay}
+															onClose={() => toggleRow(row.id)}
 															onDelete={() => removeDraft(row)}
-															onSave={(next, text) => replaceRows([next], text)}
+															onSave={(next, text, rule) => replaceRows([next], text, rule)}
 														/>
 													</td>
 												</tr>
@@ -462,7 +536,7 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 								? "沒有符合條件的記錄"
 								: status === "pending"
 									? "目前沒有待核對的項目"
-									: `沒有${statusLabels[status]}的記錄`
+									: `沒有${reviewViews[view]}的記錄`
 						}
 						action={
 							(query || type || accountId) && (
@@ -486,7 +560,7 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 					size={pageSize}
 					onChange={index => {
 						setPage(index);
-						setOpen(undefined);
+						setOpen([]);
 						setSelected([]);
 					}}
 				/>
@@ -500,6 +574,13 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 					查看同步紀錄 <ArrowRightIcon size={15} />
 				</a>
 			</div>
+			<RuleBook
+				data={data}
+				save={rules => {
+					update(current => ({ ...current, rules }));
+					notify("已更新辨識規則");
+				}}
+			/>
 		</>
 	);
 }
@@ -507,22 +588,30 @@ export default function Review({ data, update, notify, add, sync, syncing }: Rev
 function ReviewEditor({
 	row,
 	accounts,
+	data,
+	repay,
 	onClose,
 	onDelete,
 	onSave
 }: {
 	row: Transaction;
 	accounts: Account[];
+	data: Workspace;
+	repay: (row: Transaction) => void;
 	onClose: () => void;
 	onDelete: () => void;
-	onSave: (row: Transaction, message: string) => void;
+	onSave: (row: Transaction, message: string, rule?: Rule) => void;
 }) {
 	const [error, setError] = useState("");
 	const [confirmDelete, setConfirmDelete] = useState(false);
+	const [remember, setRemember] = useState(false);
 	const pending = row.status === "pending";
 	const missing = row.review === "meal";
 	const transfer = row.kind === "transfer";
 	const advance = row.kind === "advance";
+	const merchant = row.review === "category" || row.review === "match";
+	const payment = getPayment(row, accounts, data.rules);
+	const existingRule = matchKeyword(row.raw ?? row.name, data.rules, "merchant");
 	const ownCurrency = accounts.find(account => account.id === row.account)?.currency;
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -539,6 +628,14 @@ function ReviewEditor({
 					date: row.peer?.date ?? row.date
 				}
 			: undefined;
+		if (
+			peer &&
+			accounts.find(account => account.id === peer.account)?.currency === ownCurrency &&
+			peer.amount !== row.amount
+		) {
+			setError("同幣別轉帳的轉入與轉出金額須相同。");
+			return;
+		}
 		const parsed = transactionSchema.safeParse({
 			...row,
 			name,
@@ -550,16 +647,60 @@ function ReviewEditor({
 			amount: missing ? Number(fields.get("amount")) : row.amount,
 			skip: false,
 			manual: missing ? true : row.manual,
+			payment: String(fields.get("payment") ?? row.payment ?? "") || undefined,
+			deferred: pending ? false : row.deferred,
 			status: pending ? "done" : row.status
 		});
 		if (!parsed.success) {
 			setError("請確認名稱、金額與配對欄位。");
 			return;
 		}
-		onSave(parsed.data, pending ? `已核對「${parsed.data.name}」` : "已儲存修改");
+		const keyword = String(fields.get("keyword") ?? "").trim();
+		if (remember && !keyword) {
+			setError("請填寫符合備註的關鍵字。");
+			return;
+		}
+		const prior = data.rules.find(
+			rule => (rule.kind ?? "merchant") === "merchant" && rule.keyword.toLowerCase() === keyword.toLowerCase()
+		);
+		const rule: Rule | undefined = remember
+			? {
+					id: prior?.id ?? crypto.randomUUID(),
+					kind: "merchant",
+					keyword,
+					name: parsed.data.name,
+					category: parsed.data.category ?? "其他",
+					meal: parsed.data.meal
+				}
+			: undefined;
+		onSave(parsed.data, pending ? `已核對「${parsed.data.name}」` : "已儲存修改", rule);
 	}
 	return (
 		<form className="inline-editor" id={`edit-${row.id}`} onSubmit={submit}>
+			{advance && row.status === "done" && (
+				<EntryDetail row={row} data={data} repay={repay} showPostings={false} />
+			)}
+			{row.invoice && <InvoiceDetail row={row} />}
+			{merchant && (
+				<dl className="entry-evidence">
+					<div>
+						<dt>交易日</dt>
+						<dd>{row.date}</dd>
+					</div>
+					<div>
+						<dt>入帳日</dt>
+						<dd>{row.posted ?? "—"}</dd>
+					</div>
+					<div>
+						<dt>結帳方式</dt>
+						<dd>{payment.channel}</dd>
+					</div>
+					<div>
+						<dt>扣款來源</dt>
+						<dd>{payment.source}</dd>
+					</div>
+				</dl>
+			)}
 			{transfer && row.peer && (
 				<div className="inline-pair">
 					<div>
@@ -610,7 +751,7 @@ function ReviewEditor({
 						/>
 					</Field>
 				) : (
-					<Field label="交易名稱">
+					<Field label={merchant ? "商店名稱" : "交易名稱"}>
 						<input name="name" className="input field-control" defaultValue={row.name} required />
 					</Field>
 				)}
@@ -677,10 +818,40 @@ function ReviewEditor({
 						</>
 					)
 				)}
+				{merchant && (
+					<Field label="結帳方式">
+						<Select name="payment" defaultValue={row.payment ?? ""}>
+							<option value="">自動辨識 · {payment.channel}</option>
+							{[...new Set([...paymentChoices, ...(row.payment ? [row.payment] : [])])].map(choice => (
+								<option key={choice}>{choice}</option>
+							))}
+						</Select>
+					</Field>
+				)}
 				<Field label="備註">
 					<input name="memo" className="input field-control" defaultValue={row.memo} />
 				</Field>
 			</div>
+			{merchant && (
+				<div className="remember-rule">
+					<label className="check-label">
+						<Checkbox checked={remember} onChange={event => setRemember(event.target.checked)} />
+						儲存商家關鍵字
+					</label>
+					{remember && (
+						<Field label="符合備註的關鍵字">
+							<input
+								className="input field-control"
+								name="keyword"
+								defaultValue={existingRule?.keyword ?? ""}
+								placeholder="例如 FAMI"
+								required
+								maxLength={75}
+							/>
+						</Field>
+					)}
+				</div>
+			)}
 			{error && (
 				<p className="form-error" role="alert">
 					{error}
@@ -695,6 +866,9 @@ function ReviewEditor({
 					<Button variant="danger" onClick={confirmDelete ? onDelete : () => setConfirmDelete(true)}>
 						{confirmDelete ? "確認刪除暫存" : "刪除暫存"}
 					</Button>
+				)}
+				{pending && !missing && !row.deferred && (
+					<Button onClick={() => onSave({ ...row, deferred: true }, "已移至待處理")}>稍後處理</Button>
 				)}
 				{pending && missing && (
 					<Button onClick={() => onSave({ ...row, status: "done", skip: true }, "已標記未用餐")}>

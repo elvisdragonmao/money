@@ -1,253 +1,350 @@
 import {
+	CaretDownIcon,
+	CaretRightIcon,
 	DownloadSimpleIcon,
 	PencilSimpleIcon,
-	SortDescendingIcon,
-	SortAscendingIcon
+	SortAscendingIcon,
+	SortDescendingIcon
 } from "@phosphor-icons/react";
-import Papa from "papaparse";
-import { useState } from "react";
-import { kindLabels, money, shortDate, statusLabels, type Transaction, type Workspace } from "@/data/model";
+import { Fragment, useEffect, useState } from "react";
 import {
-	AccountName,
+	getPayment,
+	kindLabels,
+	money,
+	shortDate,
+	transactionStatus,
+	type Transaction,
+	type Workspace
+} from "@/data/model";
+import EntryDetail from "@/features/ledger/EntryDetail";
+import { exportCsv } from "@/features/ledger/exportCsv";
+import {
 	AddButton,
 	Badge,
 	Button,
 	Empty,
-	Glyph,
-	kindIcon,
+	Field,
 	PageHead,
 	Pagination,
 	Search,
 	Select
 } from "@/ui/components";
+import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
 
-const pageSize = 12;
+const pageSize = 25;
+const columns = {
+	date: "交易日",
+	name: "交易",
+	amount: "金額",
+	account: "扣款帳戶",
+	category: "分類",
+	payment: "結帳",
+	status: "狀態"
+};
+type Column = keyof typeof columns;
+const views = { all: "全部", pending: "待處理", expense: "個人支出", movement: "資金移動", income: "收入" };
+const statuses = ["已入帳", "待入帳", "待核對", "等待明細", "已配對"];
 export default function Ledger({
 	data,
 	edit,
-	add
+	add,
+	hermes,
+	repay
 }: {
 	data: Workspace;
 	edit: (row: Transaction) => void;
 	add: () => void;
+	hermes: () => void;
+	repay: (row: Transaction) => void;
 }) {
+	const params = new URLSearchParams(location.hash.split("?")[1]);
+	const { period, setPeriod } = usePeriod();
+	const [linked, setLinked] = useState(params.get("item") ?? "");
 	const [query, setQuery] = useState("");
 	const [kind, setKind] = useState("");
+	const [category, setCategory] = useState("");
+	const [payment, setPayment] = useState("");
 	const [status, setStatus] = useState("");
-	const [accountId, setAccountId] = useState(
-		new URLSearchParams(location.hash.split("?")[1]).get("account") ?? ""
-	);
+	const [accountId, setAccountId] = useState(params.get("account") ?? "");
+	const [view, setView] = useState(params.get("view") ?? "all");
+	const [open, setOpen] = useState(params.get("item") ?? "");
 	const [page, setPage] = useState(0);
-	const [reverse, setReverse] = useState(false);
+	const [sort, setSort] = useState<{ key: Column; asc: boolean }>({ key: "date", asc: false });
 	const [basis, setBasis] = useState("date");
 	const { transactions, accounts } = data;
 	const findAccount = (id: string) => accounts.find(account => account.id === id);
 	const dateOf = (row: Transaction) => (basis === "posted" ? row.posted : row.date);
-	const rows = transactions
-		.filter(row => {
-			const terms = [row.name, row.raw, row.category, row.memo, findAccount(row.account)?.name]
+	const scoped = transactions
+		.filter(row => !row.skip && row.amount > 0 && !!dateOf(row) && inRange(dateOf(row)!, period))
+		.map(row => ({
+			row,
+			payment: getPayment(row, accounts, data.rules).channel,
+			status: transactionStatus(row),
+			category: row.category ?? kindLabels[row.kind],
+			account: findAccount(row.account)?.name ?? "—"
+		}));
+	const values = <T extends string>(rows: T[]) =>
+		[...new Set(rows)].sort((a, b) => a.localeCompare(b, "zh-TW"));
+	const rows = scoped
+		.filter(item => {
+			const { row } = item;
+			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment]
 				.filter(Boolean)
 				.join(" ")
 				.toLowerCase();
+			const matchesView =
+				view === "all" ||
+				(view === "pending" && row.status !== "done") ||
+				(view === "expense" && (row.kind === "expense" || row.kind === "split")) ||
+				(view === "income" && row.kind === "income") ||
+				(view === "movement" && !["income", "expense"].includes(row.kind));
 			return (
-				!row.skip &&
-				row.amount > 0 &&
+				matchesView &&
 				(!kind || row.kind === kind) &&
 				(!accountId || row.account === accountId || row.peer?.account === accountId) &&
-				(!status || status === row.status) &&
+				(!status || status === item.status) &&
+				(!category || item.category === category) &&
+				(!payment || item.payment === payment) &&
 				terms.includes(query.trim().toLowerCase())
 			);
 		})
-		.toSorted((a, b) => (reverse ? -1 : 1) * (dateOf(b) ?? "").localeCompare(dateOf(a) ?? ""));
-	const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
-	const SortIcon = reverse ? SortAscendingIcon : SortDescendingIcon;
+		.toSorted((a, b) => {
+			const value = (item: typeof a) =>
+				sort.key === "date"
+					? `${dateOf(item.row)}${item.row.time ?? ""}`
+					: sort.key === "name"
+						? item.row.name
+						: sort.key === "amount"
+							? item.row.amount
+							: item[sort.key];
+			const left = value(a);
+			const right = value(b);
+			const result =
+				typeof left === "number" ? left - Number(right) : left.localeCompare(String(right), "zh-TW");
+			return sort.asc ? result : -result;
+		});
+	useEffect(() => {
+		if (!linked) return;
+		const record = transactions.find(row => row.id === linked);
+		if (record && !inRange(record.date, period)) {
+			setPeriod(preset("month", record.date));
+			return;
+		}
+		const index = rows.findIndex(item => item.row.id === linked);
+		if (index >= 0) setPage(Math.floor(index / pageSize));
+		setLinked("");
+	}, [linked, period, rows, setPeriod, transactions]);
+	const current = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
+	const SortIcon = sort.asc ? SortAscendingIcon : SortDescendingIcon;
+	function change(set: (value: string) => void, value: string) {
+		set(value);
+		setPage(0);
+	}
 	function download() {
-		const csv = Papa.unparse(
-			rows.map(row => ({
+		exportCsv(
+			"交易明細",
+			rows.map(({ row, account, payment, status, category }) => ({
 				交易日: row.date,
-				入帳日: row.posted ?? "",
+				入帳日: row.posted,
 				名稱: row.name,
-				原始摘要: row.raw ?? "",
-				帳戶: findAccount(row.account)?.name,
+				原始摘要: row.raw,
+				扣款帳戶: account,
 				幣別: findAccount(row.account)?.currency,
 				金額: row.amount,
 				類型: kindLabels[row.kind],
-				分類: row.category ?? "",
-				狀態: statusLabels[row.status],
+				分類: category,
+				結帳方式: payment,
+				狀態: status,
 				轉入帳戶: row.peer && findAccount(row.peer.account)?.name,
-				轉入金額: row.peer?.amount ?? "",
-				備註: row.memo ?? ""
-			})),
-			{ escapeFormulae: true }
+				轉入金額: row.peer?.amount,
+				備註: row.memo
+			}))
 		);
-		const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
-		const anchor = document.createElement("a");
-		anchor.href = url;
-		anchor.download = "em-money-交易明細.csv";
-		anchor.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
 	return (
 		<>
-			<PageHead title="交易明細" description="查詢交易日、入帳日、來源與分類。">
+			<PageHead title="交易明細">
+				<PeriodPicker />
 				<Button onClick={download} disabled={!rows.length}>
-					<DownloadSimpleIcon size={18} />
+					<DownloadSimpleIcon size={17} />
 					匯出 CSV
 				</Button>
+				<Button onClick={hermes}>Hermes 暫存</Button>
 				<AddButton onClick={add} />
 			</PageHead>
 			<section className="panel" aria-label="交易明細清單">
-				<div className="ledger-toolbar">
-					<Search
-						value={query}
-						placeholder="搜尋交易…"
-						aria-label="搜尋交易"
-						onChange={event => {
-							setQuery(event.target.value);
-							setPage(0);
-						}}
-					/>
-					<Select
-						aria-label="交易類型"
-						value={kind}
-						onChange={event => {
-							setKind(event.target.value);
-							setPage(0);
-						}}
-					>
-						<option value="">全部類型</option>
-						{Object.entries(kindLabels).map(([key, label]) => (
-							<option key={key} value={key}>
-								{label}
-							</option>
-						))}
-					</Select>
-					<Select
-						aria-label="帳戶篩選"
-						value={accountId}
-						onChange={event => {
-							setAccountId(event.target.value);
-							setPage(0);
-						}}
-					>
-						<option value="">全部帳戶</option>
-						{accounts.map(account => (
-							<option key={account.id} value={account.id}>
-								{account.name}
-							</option>
-						))}
-					</Select>
-					<Select
-						aria-label="核對狀態"
-						value={status}
-						onChange={event => {
-							setStatus(event.target.value);
-							setPage(0);
-						}}
-					>
-						<option value="">全部狀態</option>
-						{Object.entries(statusLabels).map(([key, label]) => (
-							<option key={key} value={key}>
-								{label}
-							</option>
-						))}
-					</Select>
-					<Select
-						aria-label="日期口徑"
-						value={basis}
-						onChange={event => {
-							setBasis(event.target.value);
-							setPage(0);
-						}}
-					>
-						<option value="date">依交易日</option>
-						<option value="posted">依入帳日</option>
-					</Select>
+				<div className="ledger-views segmented" aria-label="依狀態篩選交易">
+					{Object.entries(views).map(([key, label]) => (
+						<button key={key} type="button" aria-pressed={view === key} onClick={() => change(setView, key)}>
+							{label}
+							{key === "pending" && ` ${scoped.filter(item => item.row.status !== "done").length}`}
+						</button>
+					))}
+				</div>
+				<div className="ledger-toolbar ledger-filters">
+					<Field label="搜尋交易">
+						<Search
+							value={query}
+							placeholder="店名、帳戶或原始備註"
+							onChange={event => change(setQuery, event.target.value)}
+						/>
+					</Field>
+					<Field label="扣款帳戶">
+						<Select value={accountId} onChange={event => change(setAccountId, event.target.value)}>
+							<option value="">全部</option>
+							{accounts.map(account => (
+								<option key={account.id} value={account.id}>
+									{account.name}
+								</option>
+							))}
+						</Select>
+					</Field>
+					<Field label="分類">
+						<Select value={category} onChange={event => change(setCategory, event.target.value)}>
+							<option value="">全部</option>
+							{values(scoped.map(item => item.category)).map(value => (
+								<option key={value}>{value}</option>
+							))}
+						</Select>
+					</Field>
+					<Field label="結帳方式">
+						<Select value={payment} onChange={event => change(setPayment, event.target.value)}>
+							<option value="">全部</option>
+							{values(scoped.map(item => item.payment)).map(value => (
+								<option key={value}>{value}</option>
+							))}
+						</Select>
+					</Field>
+					<Field label="狀態">
+						<Select value={status} onChange={event => change(setStatus, event.target.value)}>
+							<option value="">全部</option>
+							{statuses.map(value => (
+								<option key={value}>{value}</option>
+							))}
+						</Select>
+					</Field>
+					<Field label="交易類型">
+						<Select value={kind} onChange={event => change(setKind, event.target.value)}>
+							<option value="">全部</option>
+							{Object.entries(kindLabels).map(([key, label]) => (
+								<option key={key} value={key}>
+									{label}
+								</option>
+							))}
+						</Select>
+					</Field>
+					<Field label="日期口徑">
+						<Select value={basis} onChange={event => change(setBasis, event.target.value)}>
+							<option value="date">依交易日</option>
+							<option value="posted">依入帳日</option>
+						</Select>
+					</Field>
 				</div>
 				{rows.length ? (
 					<div className="table-scroll">
 						<table className="table data-table ledger-table">
 							<thead>
 								<tr>
-									<th scope="col" aria-sort={reverse ? "ascending" : "descending"}>
-										<button
-											type="button"
-											className="sort-control"
-											onClick={() => {
-												setReverse(!reverse);
-												setPage(0);
-											}}
+									{(Object.entries(columns) as [Column, string][]).map(([key, label]) => (
+										<th
+											key={key}
+											scope="col"
+											aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : undefined}
+											className={key === "amount" ? "numeric-col" : ""}
 										>
-											{basis === "posted" ? "入帳日" : "交易日"}
-											<SortIcon size={15} />
-										</button>
-									</th>
-									<th scope="col">交易明細</th>
-									<th scope="col">帳戶</th>
-									<th scope="col">分類</th>
-									<th scope="col" className="numeric-col">
-										金額
-									</th>
-									<th scope="col">狀態</th>
+											<button
+												type="button"
+												className="sort-control"
+												onClick={() => {
+													setSort({
+														key,
+														asc: sort.key === key ? !sort.asc : key !== "date" && key !== "amount"
+													});
+													setPage(0);
+												}}
+											>
+												{key === "date" && basis === "posted" ? "入帳日" : label}
+												{sort.key === key ? (
+													<SortIcon size={14} />
+												) : (
+													<span className="sort-idle" aria-hidden>
+														↕
+													</span>
+												)}
+											</button>
+										</th>
+									))}
 									<th scope="col" className="end-col">
 										操作
 									</th>
 								</tr>
 							</thead>
 							<tbody>
-								{rows.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map(row => {
-									const account = findAccount(row.account);
-									const Icon = kindIcon[row.kind];
-									const positive = row.kind === "income" || row.kind === "repayment";
-									return (
-										<tr key={row.id}>
-											<td className="muted tabular">{dateOf(row) ? shortDate(dateOf(row)!) : "—"}</td>
-											<td>
-												<div className="row-identity">
-													<Glyph tone={account?.tone}>
-														<Icon size={17} />
-													</Glyph>
-													<div>
-														<span className="row-name">{row.name}</span>
-														{(row.raw || row.memo || row.peer) && (
-															<span className="row-sub">
-																{row.raw ?? row.memo ?? `→ ${findAccount(row.peer!.account)?.name}`}
-															</span>
-														)}
-													</div>
-												</div>
-											</td>
-											<td>
-												<AccountName account={account} />
-											</td>
-											<td>{row.category ?? kindLabels[row.kind]}</td>
-											<td className={`numeric-col ${positive ? "positive" : ""}`}>
-												{positive ? "+" : row.kind === "transfer" ? "" : "−"}
-												{money(row.amount, account?.currency)}
-											</td>
-											<td>
-												<Badge
-													tone={
-														row.status === "pending" ? "lime" : row.status === "waiting" ? "amber" : "grey"
-													}
-												>
-													{statusLabels[row.status]}
-												</Badge>
-											</td>
-											<td className="end-col">
-												<Button variant="icon" aria-label={`編輯 ${row.name}`} onClick={() => edit(row)}>
-													<PencilSimpleIcon size={17} />
-												</Button>
-											</td>
-										</tr>
-									);
-								})}
+								{rows
+									.slice(current * pageSize, (current + 1) * pageSize)
+									.map(({ row, category, account, payment, status }) => {
+										const isOpen = open === row.id;
+										const income = row.kind === "income" || row.kind === "repayment";
+										return (
+											<Fragment key={row.id}>
+												<tr>
+													<td className="muted tabular">{shortDate(dateOf(row)!)}</td>
+													<td>
+														<button
+															type="button"
+															className="expand-trigger"
+															aria-expanded={isOpen}
+															onClick={() => setOpen(isOpen ? "" : row.id)}
+														>
+															{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
+															<span className="row-name">{row.name}</span>
+														</button>
+													</td>
+													<td className={`numeric-col ${income ? "positive" : ""}`}>
+														{income ? "+" : row.kind === "transfer" ? "" : "−"}
+														{money(row.amount, findAccount(row.account)?.currency)}
+													</td>
+													<td>{account}</td>
+													<td>
+														{category}
+														{row.meal && ` · ${row.meal}`}
+													</td>
+													<td>{payment}</td>
+													<td>
+														<Badge
+															tone={
+																row.status === "pending"
+																	? "amber"
+																	: row.status === "waiting"
+																		? "blue"
+																		: "grey"
+															}
+														>
+															{status}
+														</Badge>
+													</td>
+													<td className="end-col">
+														<Button variant="icon" aria-label={`編輯 ${row.name}`} onClick={() => edit(row)}>
+															<PencilSimpleIcon size={17} />
+														</Button>
+													</td>
+												</tr>
+												{isOpen && (
+													<tr className="inline-row">
+														<td colSpan={8}>
+															<EntryDetail data={data} row={row} edit={() => edit(row)} repay={repay} />
+														</td>
+													</tr>
+												)}
+											</Fragment>
+										);
+									})}
 							</tbody>
 						</table>
 					</div>
 				) : (
 					<Empty
-						text="沒有符合條件的交易"
+						text="找不到符合條件的交易"
 						action={
 							<Button
 								onClick={() => {
@@ -255,6 +352,9 @@ export default function Ledger({
 									setKind("");
 									setAccountId("");
 									setStatus("");
+									setCategory("");
+									setPayment("");
+									setView("all");
 									setPage(0);
 								}}
 							>
@@ -263,8 +363,41 @@ export default function Ledger({
 						}
 					/>
 				)}
-				<Pagination count={rows.length} page={currentPage} size={pageSize} onChange={setPage} />
+				<Pagination
+					count={rows.length}
+					page={current}
+					size={pageSize}
+					onChange={index => {
+						setPage(index);
+						setOpen("");
+					}}
+				/>
 			</section>
+			{scoped.some(item => item.row.status === "waiting") && (
+				<section className="panel later-panel">
+					<div className="panel-title">
+						<h2>等待入帳</h2>
+						<button type="button" className="text-link" onClick={() => change(setView, "pending")}>
+							查看待處理
+						</button>
+					</div>
+					<dl className="amount-list panel-inner">
+						{scoped
+							.filter(item => item.row.status === "waiting")
+							.slice(0, 5)
+							.map(({ row, account }) => (
+								<div key={row.id}>
+									<dt>
+										<a className="text-link" href={`#/review?view=waiting&item=${row.id}`}>
+											{row.name} · {account}
+										</a>
+									</dt>
+									<dd>{money(row.amount, findAccount(row.account)?.currency)}</dd>
+								</div>
+							))}
+					</dl>
+				</section>
+			)}
 		</>
 	);
 }

@@ -14,8 +14,8 @@ export default defineConfig({
 				name: "em$ 記帳",
 				short_name: "em$",
 				lang: "zh-Hant",
-				theme_color: "#141419",
-				background_color: "#141419",
+				theme_color: "#f7f7f2",
+				background_color: "#f7f7f2",
 				display: "standalone",
 				icons: [
 					{ src: "icon-192.png", sizes: "192x192", type: "image/png" },

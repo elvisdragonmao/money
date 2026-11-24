@@ -1,34 +1,30 @@
 import {
 	ArrowRightIcon,
-	ArrowsLeftRightIcon,
-	BankIcon,
 	CreditCardIcon,
 	PencilSimpleIcon,
-	PlusIcon,
 	TrendUpIcon,
 	WalletIcon
 } from "@phosphor-icons/react";
 import { type FormEvent, useState } from "react";
+import { AssetHero } from "@/features/insights/FinancialPanels";
+import { PaymentReminders } from "@/features/insights/PaymentReminders";
+import { assetSummary } from "@/data/model";
 import {
 	type Account,
 	accountSchema,
 	balanceFor,
 	currencies,
 	money,
-	outstanding,
 	rates,
 	shortDate,
-	type Transaction,
 	type Workspace
 } from "@/data/model";
 import {
-	AccountName,
 	accountIcon,
 	AddButton,
 	Badge,
 	Button,
 	Dialog,
-	Empty,
 	Field,
 	Glyph,
 	PageHead,
@@ -36,185 +32,10 @@ import {
 	Select
 } from "@/ui/components";
 
-export function Flows({ data, repay }: { data: Workspace; repay: (row: Transaction) => void }) {
-	const [tab, setTab] = useState<"open" | "all">("open");
-	const { transactions, accounts } = data;
-	const account = (id: string) => accounts.find(item => item.id === id);
-	const transfers = transactions
-		.filter(row => row.kind === "transfer" && row.peer)
-		.toSorted((a, b) => b.date.localeCompare(a.date));
-	const advances = transactions
-		.filter(row => row.kind === "advance" && row.status === "done")
-		.map(row => ({ row, remaining: outstanding(transactions, row) }));
-	const due = advances.reduce(
-		(sum, { row, remaining }) => sum + remaining * rates[account(row.account)?.currency ?? "TWD"],
-		0
-	);
-	const recovered = transactions
-		.filter(row => row.kind === "repayment" && row.status === "done")
-		.reduce((sum, row) => sum + row.amount * rates[account(row.account)?.currency ?? "TWD"], 0);
-	const visible = advances.filter(item => tab === "all" || item.remaining);
-	return (
-		<>
-			<PageHead title="資金流向" description="追蹤本人互轉、提款與代墊回收。" />
-			<div className="stat-grid three">
-				<section className="stat-card stat-marked">
-					<div className="stat-label">
-						<Glyph tone="lime">
-							<WalletIcon size={18} />
-						</Glyph>
-						待收代墊
-					</div>
-					<strong>{money(due)}</strong>
-					<p>{advances.filter(item => item.remaining).length} 筆尚待回收</p>
-				</section>
-				<section className="stat-card">
-					<div className="stat-label">
-						<Glyph tone="green">
-							<BankIcon size={18} />
-						</Glyph>
-						已收回
-					</div>
-					<strong>{money(recovered)}</strong>
-					<p>列入現金流，沖銷應收</p>
-				</section>
-				<section className="stat-card">
-					<div className="stat-label">
-						<Glyph tone="blue">
-							<ArrowsLeftRightIcon size={18} />
-						</Glyph>
-						已配對互轉
-					</div>
-					<strong>{transfers.filter(row => row.status === "done").length} 筆</strong>
-					<p>不計入收入與支出</p>
-				</section>
-			</div>
-			<section className="panel">
-				<PanelTitle
-					actions={
-						<div className="segmented">
-							<button type="button" aria-pressed={tab === "open"} onClick={() => setTab("open")}>
-								待收回
-							</button>
-							<button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>
-								全部
-							</button>
-						</div>
-					}
-				>
-					代墊與應收
-				</PanelTitle>
-				{visible.length ? (
-					<div className="table-scroll">
-						<table className="table data-table general-table">
-							<thead>
-								<tr>
-									<th scope="col">日期</th>
-									<th scope="col">代墊項目</th>
-									<th scope="col" className="numeric-col">
-										總付款
-									</th>
-									<th scope="col" className="numeric-col">
-										個人自付
-									</th>
-									<th scope="col" className="numeric-col">
-										尚待回收
-									</th>
-									<th scope="col" className="end-col">
-										操作
-									</th>
-								</tr>
-							</thead>
-							<tbody>
-								{visible.map(({ row, remaining }) => {
-									const currency = account(row.account)?.currency;
-									return (
-										<tr key={row.id}>
-											<td className="muted">{shortDate(row.date)}</td>
-											<td>
-												<span className="row-name">{row.name}</span>
-												<span className="row-sub">{account(row.account)?.name}</span>
-											</td>
-											<td className="numeric-col">{money(row.amount, currency)}</td>
-											<td className="numeric-col">{money(row.own ?? 0, currency)}</td>
-											<td className="numeric-col">{money(remaining, currency)}</td>
-											<td className="end-col">
-												{remaining ? (
-													<Button onClick={() => repay(row)}>
-														<PlusIcon size={16} />
-														登記回款
-													</Button>
-												) : (
-													<Badge tone="green">已結清</Badge>
-												)}
-											</td>
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
-					</div>
-				) : (
-					<Empty text="這個檢視沒有代墊記錄" />
-				)}
-			</section>
-			<section className="panel later-panel">
-				<PanelTitle>帳戶互轉</PanelTitle>
-				{transfers.length ? (
-					<div className="table-scroll">
-						<table className="table data-table general-table">
-							<thead>
-								<tr>
-									<th scope="col">日期</th>
-									<th scope="col">轉帳明細</th>
-									<th scope="col">帳戶流向</th>
-									<th scope="col" className="numeric-col">
-										轉出金額
-									</th>
-									<th scope="col" className="end-col">
-										狀態
-									</th>
-								</tr>
-							</thead>
-							<tbody>
-								{transfers.map(row => (
-									<tr key={row.id}>
-										<td className="muted">{shortDate(row.date)}</td>
-										<td>
-											<span className="row-name">{row.name}</span>
-										</td>
-										<td>
-											<span className="transfer-route">
-												<AccountName account={account(row.account)} />
-												<ArrowRightIcon size={16} />
-												<AccountName account={account(row.peer!.account)} />
-											</span>
-										</td>
-										<td className="numeric-col">{money(row.amount, account(row.account)?.currency)}</td>
-										<td className="end-col">
-											{row.status === "done" ? (
-												<Badge tone="green">已配對</Badge>
-											) : (
-												<a href="#/review" className="text-link">
-													前往核對 <ArrowRightIcon size={14} />
-												</a>
-											)}
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				) : (
-					<Empty text="目前沒有互轉記錄" />
-				)}
-			</section>
-		</>
-	);
-}
-
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
+	const [position, setPosition] = useState(false);
+	const value = assetSummary(data);
 	const { accounts, transactions } = data;
 	const mapped = accounts.map(account => ({ account, balance: balanceFor(account, transactions) }));
 	const investment = mapped.filter(({ account }) => account.type === "投資");
@@ -224,9 +45,14 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 		rows.reduce((sum, { account, balance }) => sum + balance * rates[account.currency], 0);
 	return (
 		<>
-			<PageHead title="帳戶與資產" description="檢視原幣餘額、卡費及投資估值。">
+			<PageHead title="帳戶與資產">
+				<a className="btn control" href="#/sync">
+					資料來源
+				</a>
 				<AddButton onClick={() => setEditor("new")} label="新增帳戶" />
 			</PageHead>
+			<AssetHero data={data} />
+			<PaymentReminders data={data} onAccount={setEditor} />
 			<div className="stat-grid three">
 				<section className="stat-card stat-marked">
 					<div className="stat-label">
@@ -278,7 +104,9 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 				</section>
 			</div>
 			<section className="panel">
-				<PanelTitle>帳戶清冊</PanelTitle>
+				<PanelTitle actions={<Button onClick={() => setPosition(true)}>查看部位明細</Button>}>
+					帳戶清冊
+				</PanelTitle>
 				<div className="table-scroll">
 					<table className="table data-table general-table">
 						<thead>
@@ -336,10 +164,67 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 						</tbody>
 					</table>
 				</div>
-				<p className="panel-caption">示範匯率：1 USD / USDC = NT$ {rates.USD}</p>
+				<p className="panel-caption">折算匯率 1 USD / USDC = NT$ {rates.USD}</p>
 			</section>
+			<section className="panel later-panel">
+				<PanelTitle
+					actions={
+						<a className="text-link" href="#/flows">
+							核銷明細 <ArrowRightIcon size={15} />
+						</a>
+					}
+				>
+					負債、應收與部位
+				</PanelTitle>
+				<dl className="amount-list panel-inner">
+					<div>
+						<dt>信用卡應付</dt>
+						<dd>{money(-value.debt)}</dd>
+					</div>
+					<div>
+						<dt>刷卡授權保留</dt>
+						<dd>{money(-value.reserved)}</dd>
+					</div>
+					<div>
+						<dt>代墊應收</dt>
+						<dd>{money(value.receivable)}</dd>
+					</div>
+					<div>
+						<dt>投資估值</dt>
+						<dd>{money(value.investing)}</dd>
+					</div>
+				</dl>
+			</section>
+			{position && (
+				<Dialog title="投資部位明細" close={() => setPosition(false)}>
+					<div className="dialog-form">
+						{investment.map(({ account, balance }) => (
+							<section key={account.id}>
+								<h2>{account.name}</h2>
+								<dl className="amount-list">
+									<div>
+										<dt>投入本金</dt>
+										<dd>{money(account.cost ?? balance, account.currency)}</dd>
+									</div>
+									<div>
+										<dt>目前估值</dt>
+										<dd>
+											{money(balance, account.currency)} · {money(balance * rates[account.currency])}
+										</dd>
+									</div>
+									<div>
+										<dt>未實現損益</dt>
+										<dd>{money((balance - (account.cost ?? balance)) * rates[account.currency])}</dd>
+									</div>
+								</dl>
+							</section>
+						))}
+					</div>
+				</Dialog>
+			)}
 			{editor && (
 				<AccountEditor
+					data={data}
 					account={editor === "new" ? undefined : editor}
 					close={() => setEditor(undefined)}
 					onSave={account => {
@@ -353,10 +238,12 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 }
 
 function AccountEditor({
+	data,
 	account,
 	close,
 	onSave
 }: {
+	data: Workspace;
 	account?: Account;
 	close: () => void;
 	onSave: (account: Account) => void;
@@ -365,17 +252,18 @@ function AccountEditor({
 	const [error, setError] = useState(false);
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		const data = new FormData(event.currentTarget);
+		const fields = new FormData(event.currentTarget);
 		const parsed = accountSchema.safeParse({
 			...account,
 			id: account?.id ?? crypto.randomUUID(),
 			tone: account?.tone ?? "blue",
-			name: data.get("name"),
+			name: fields.get("name"),
 			type,
-			currency: account?.currency ?? data.get("currency"),
-			balance: Number(data.get("balance")),
-			cost: data.get("cost") ? Number(data.get("cost")) : undefined,
-			due: data.get("due") || undefined
+			currency: account?.currency ?? fields.get("currency"),
+			balance: Number(fields.get("balance")),
+			cost: fields.get("cost") ? Number(fields.get("cost")) : undefined,
+			due: fields.get("due") || undefined,
+			paymentAccount: fields.get("paymentAccount") || undefined
 		});
 		if (parsed.success) onSave(parsed.data);
 		else setError(true);
@@ -426,6 +314,20 @@ function AccountEditor({
 					{type === "信用卡" && (
 						<Field label="繳款日">
 							<input className="input field-control" name="due" type="date" defaultValue={account?.due} />
+						</Field>
+					)}
+					{type === "信用卡" && (
+						<Field label="扣款帳戶">
+							<Select name="paymentAccount" defaultValue={account?.paymentAccount ?? ""}>
+								<option value="">未指定</option>
+								{data.accounts
+									.filter(item => item.type === "銀行帳戶" && item.currency === (account?.currency ?? "TWD"))
+									.map(item => (
+										<option key={item.id} value={item.id}>
+											{item.name}
+										</option>
+									))}
+							</Select>
 						</Field>
 					)}
 				</div>

@@ -2,6 +2,8 @@ import {
 	BarChart,
 	LineChart,
 	PieChart,
+	TreemapChart,
+	type TreemapSeriesOption,
 	type BarSeriesOption,
 	type LineSeriesOption,
 	type PieSeriesOption
@@ -16,31 +18,36 @@ import { type ComposeOption, type EChartsType, init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 
-use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, CanvasRenderer]);
+use([BarChart, LineChart, PieChart, TreemapChart, GridComponent, TooltipComponent, CanvasRenderer]);
 export type ChartOption = ComposeOption<
-	BarSeriesOption | LineSeriesOption | PieSeriesOption | GridComponentOption | TooltipComponentOption
+	| BarSeriesOption
+	| LineSeriesOption
+	| PieSeriesOption
+	| TreemapSeriesOption
+	| GridComponentOption
+	| TooltipComponentOption
 >;
 export const plotColors = [
-	"#d9f6a7",
-	"#8bc6cd",
-	"#aaa0ec",
-	"#e5ba7d",
-	"#d79bb7",
-	"#8091b2",
-	"#8c9b80",
-	"#c4a298",
-	"#738a8a"
+	"#3e6f7c",
+	"#82945f",
+	"#a67e62",
+	"#ba8e52",
+	"#957788",
+	"#6d8c9d",
+	"#889d91",
+	"#b75b45",
+	"#65808b"
 ];
 export const axis = {
 	axisLine: { show: false },
 	axisTick: { show: false },
-	axisLabel: { color: "#a09fa7", fontSize: 12, margin: 12 },
-	splitLine: { lineStyle: { color: "#2e2e36", type: "dashed" } }
+	axisLabel: { color: "#526375", fontSize: 12, margin: 12 },
+	splitLine: { lineStyle: { color: "#dde5e5", type: "dashed" } }
 } as const;
 export const tooltip = {
-	backgroundColor: "#23232a",
-	borderColor: "#42424c",
-	textStyle: { color: "#f1f1f4" },
+	backgroundColor: "#ffffff",
+	borderColor: "#c6d3d7",
+	textStyle: { color: "#1f2933" },
 	confine: true
 } as const;
 export const plotGrid = { top: 24, left: 60, right: 20, bottom: 32 };
@@ -48,11 +55,13 @@ export const plotGrid = { top: 24, left: 60, right: 20, bottom: 32 };
 export default function Chart({
 	option,
 	label,
-	className = ""
+	className = "",
+	onSelect
 }: {
 	option: ChartOption;
 	label: string;
 	className?: string;
+	onSelect?: (name: string, dataIndex: number) => void;
 }) {
 	const element = useRef<HTMLDivElement>(null);
 	const chart = useRef<EChartsType>(null);
@@ -82,5 +91,14 @@ export default function Chart({
 			{ notMerge: true }
 		);
 	}, [option]);
+	useEffect(() => {
+		const instance = chart.current;
+		if (!instance || !onSelect) return;
+		const select = (event: { name: string; dataIndex: number }) => onSelect(event.name, event.dataIndex);
+		instance.on("click", select);
+		return () => {
+			instance.off("click", select);
+		};
+	}, [onSelect]);
 	return <div className={`chart ${className}`} ref={element} role="img" aria-label={label} />;
 }

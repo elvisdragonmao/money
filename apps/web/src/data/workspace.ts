@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Workspace, workspaceSchema } from "@/data/model";
+import { additionalSources } from "@/features/sync/sourceCatalog";
 import { seed } from "@/data/seed";
 
 const storageKey = "em-money-demo/v1";
@@ -9,7 +10,14 @@ const initial = loadWorkspace();
 function loadWorkspace() {
 	try {
 		const parsed = workspaceSchema.safeParse(JSON.parse(localStorage.getItem(storageKey) ?? "null"));
-		if (parsed.success) return parsed.data;
+		if (parsed.success)
+			return {
+				...parsed.data,
+				sources: [
+					...parsed.data.sources,
+					...additionalSources.filter(source => !parsed.data.sources.some(item => item.id === source.id))
+				]
+			};
 	} catch {
 		// Start with the demo if browser storage is unavailable.
 	}
