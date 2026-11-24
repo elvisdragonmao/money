@@ -1,4 +1,3 @@
-import { ArrowRightIcon, CaretRightIcon, TargetIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import {
 	assetSummary,
@@ -15,7 +14,7 @@ import {
 	type Workspace
 } from "@/data/model";
 import Chart, { axis, plotColors, plotGrid, tooltip } from "@/features/insights/Chart";
-import { Badge, Empty, Glyph, PanelTitle } from "@/ui/components";
+import { Badge, Button, Empty, PanelTitle } from "@/ui/components";
 import { dateOffset, duration, inRange, type Period, periodText } from "@/ui/Period";
 
 export const palette = { income: "#68804f", expense: "#b75b45", cash: "#3e6f7c" };
@@ -289,20 +288,30 @@ export function BreakdownTree({
 	data: Workspace;
 	rows: Transaction[];
 }) {
-	const [selected, setSelected] = useState("");
-	const groups = groupRows(rows, data, row => row.category ?? "其他");
-	const current = groups.find(group => group.name === selected);
+	const [selected, select] = useState("");
+	const categories = groupRows(rows, data, row => row.category ?? "其他");
+	const current = categories.find(group => group.name === selected);
+	const nodes = current ? groupRows(current.rows, data, row => row.name) : categories;
 	return (
 		<section className="panel chart-panel">
-			<PanelTitle actions={<strong>{money(groups.reduce((sum, group) => sum + group.value, 0))}</strong>}>
-				{title}
-			</PanelTitle>
-			{groups.length ? (
+			<div className="panel-title">
+				<div className="treemap-heading">
+					{current && (
+						<Button variant="quiet" aria-label={`返回${title}`} onClick={() => select("")}>
+							←
+						</Button>
+					)}
+					<h2>{current?.name ?? title}</h2>
+				</div>
+				<strong>{money(nodes.reduce((sum, item) => sum + item.value, 0))}</strong>
+			</div>
+			{nodes.length ? (
 				<>
 					<Chart
+						key={current?.name ?? "categories"}
 						className="treemap-chart"
-						label={title}
-						onSelect={name => setSelected(selected === name ? "" : name)}
+						label={current ? `${current.name}明細圖` : title}
+						onSelect={current ? undefined : name => select(name)}
 						option={{
 							tooltip: { ...tooltip, trigger: "item", valueFormatter: value => money(Number(value)) },
 							color: plotColors,
@@ -318,36 +327,36 @@ export function BreakdownTree({
 									right: 14,
 									top: 2,
 									bottom: 0,
-									data: groups.map(({ name, value }) => ({ name, value }))
+									data: nodes.map(({ name, value }) => ({ name, value }))
 								}
 							]
 						}}
 					/>
-					<div className="breakdown-buttons">
-						{groups.map(group => (
-							<button
-								type="button"
-								key={group.name}
-								aria-pressed={selected === group.name}
-								onClick={() => setSelected(selected === group.name ? "" : group.name)}
-							>
-								{group.name}
-							</button>
-						))}
-					</div>
-					{current && (
+					{current ? (
 						<div className="panel-inner">
-							<h3>{current.name} · 商家與明細</h3>
 							<dl className="amount-list">
-								{groupRows(current.rows, data, row => row.name).map(group => (
-									<div key={group.name}>
+								{nodes.map(item => (
+									<div key={item.name}>
 										<dt>
-											{group.name} · {group.rows.length} 筆
+											{item.name} · {item.rows.length} 筆
 										</dt>
-										<dd>{money(group.value)}</dd>
+										<dd>{money(item.value)}</dd>
 									</div>
 								))}
 							</dl>
+						</div>
+					) : (
+						<div className="breakdown-buttons">
+							{nodes.map(item => (
+								<button
+									type="button"
+									className="btn btn-ghost btn-sm"
+									key={item.name}
+									onClick={() => select(item.name)}
+								>
+									{item.name}
+								</button>
+							))}
 						</div>
 					)}
 				</>
@@ -468,7 +477,15 @@ export function MealPanel({
 		const key = `${row.date}/${row.meal}`;
 		groups.set(key, (groups.get(key) ?? 0) + standardAmount(row, data.accounts));
 	}
-	const dates = [...new Set([...groups.keys()].map(key => key.split("/")[0]))].sort();
+	const trackedDates = [...new Set([...groups.keys()].map(key => key.split("/")[0]))].sort();
+	const dates = trackedDates.length
+		? Array.from({ length: duration({ start: trackedDates[0], end: trackedDates.at(-1)! }) }, (_, i) =>
+				dateOffset(trackedDates[0], i)
+			)
+		: [];
+	const daily = dates.map(date => meals.reduce((sum, meal) => sum + (groups.get(`${date}/${meal}`) ?? 0), 0));
+	const [picked, setPicked] = useState<number>();
+	const mealColors = ["#608f89", "#687e55", "#b57a61", "#6f7fa0", "#b09252"];
 	const series = meals.map(name => ({
 		name,
 		values: dates.map(date => groups.get(`${date}/${name}`) ?? null)
@@ -505,10 +522,11 @@ export function MealPanel({
 			</div>
 			{dates.length > 0 && (
 				<Chart
-					label="每日各餐別價格"
+					label="餐費堆疊面積圖"
+					onSelect={(_, index) => setPicked(index)}
 					className="short-chart"
 					option={{
-						color: plotColors,
+						color: mealColors,
 						grid: plotGrid,
 						tooltip: {
 							...tooltip,
@@ -517,15 +535,44 @@ export function MealPanel({
 						},
 						xAxis: { ...axis, type: "category", data: dates.map(shortDate) },
 						yAxis: { ...axis, type: "value" },
-						series: series.map(({ name, values }) => ({
-							name,
-							type: "line",
-							data: values,
-							connectNulls: false,
-							symbolSize: 6
-						}))
+						series: [
+							...series.map(({ name, values }, index) => ({
+								name,
+								type: "line" as const,
+								data: values.map(value => value ?? 0),
+								stack: "每日餐費",
+								showSymbol: false,
+								lineStyle: { width: 1 },
+								areaStyle: { opacity: 0.82 },
+								itemStyle: { color: mealColors[index] }
+							})),
+							{
+								name: "每日合計",
+								type: "line",
+								data: daily,
+								z: 5,
+								showSymbol: false,
+								lineStyle: { width: 1, color: "#283d4a" },
+								itemStyle: { color: "#283d4a" }
+							}
+						]
 					}}
 				/>
+			)}
+			{dates.length > 0 && (
+				<div className="chart-legend meal-legend">
+					{meals.map((meal, index) => (
+						<span key={meal}>
+							<i style={{ background: mealColors[index] }} />
+							{meal}
+						</span>
+					))}
+					{picked != null && dates[picked] && (
+						<strong role="status">
+							{shortDate(dates[picked])} 合計 {money(daily[picked])}
+						</strong>
+					)}
+				</div>
 			)}
 			{edit && (
 				<div className="meal-missing">
@@ -537,7 +584,7 @@ export function MealPanel({
 									{shortDate(row.date)} · {row.meal}
 								</span>
 								<a className="btn control" href={`#/review?view=missing&item=${row.id}`}>
-									處理 <ArrowRightIcon size={14} />
+									處理
 								</a>
 							</div>
 						))
@@ -554,15 +601,7 @@ export function GoalPanel({ net }: { net: number }) {
 	const percent = Math.max(0, Math.min(100, (net / goal) * 100));
 	return (
 		<section className="panel inset-panel goal-panel">
-			<PanelTitle
-				actions={
-					<Glyph tone="lime">
-						<TargetIcon size={19} />
-					</Glyph>
-				}
-			>
-				大四畢業存款目標
-			</PanelTitle>
+			<PanelTitle>大四畢業存款目標</PanelTitle>
 			<strong>{money(net)}</strong>
 			<p>目標 {money(goal)}</p>
 			<progress className="progress progress-primary" value={percent} max="100" aria-label="儲蓄目標進度" />
@@ -644,7 +683,6 @@ function HistoryChart({
 }
 
 export function AssetSection({ data }: { data: Workspace }) {
-	const [span, setSpan] = useState<"month" | "year">("month");
 	const [institutionsOpen, setInstitutionsOpen] = useState<string[]>([]);
 	const value = assetSummary(data);
 	const banks = new Map<string, typeof value.tracked>();
@@ -652,14 +690,6 @@ export function AssetSection({ data }: { data: Workspace }) {
 		const id = entry.account.source ?? entry.account.id;
 		banks.set(id, [...(banks.get(id) ?? []), entry]);
 	}
-	const groups = [
-		{ name: "銀行及外幣存款", items: value.tracked.filter(item => item.account.type === "銀行帳戶") },
-		{
-			name: "支付錢包與現金",
-			items: value.tracked.filter(item => ["電子支付", "現金"].includes(item.account.type))
-		},
-		{ name: "投資部位", items: value.tracked.filter(item => item.account.type === "投資") }
-	];
 	const total = (entries: typeof value.tracked) =>
 		entries.reduce((sum, { account, balance }) => sum + balance * rates[account.currency], 0);
 	return (
@@ -667,80 +697,12 @@ export function AssetSection({ data }: { data: Workspace }) {
 			<div className="section-heading">
 				<h2>資產與帳戶</h2>
 				<a className="text-link" href="#/accounts">
-					帳戶清冊 <ArrowRightIcon size={15} />
+					帳戶清冊
 				</a>
 			</div>
-			<div className="asset-board">
-				<section className="panel chart-panel">
-					<PanelTitle
-						actions={
-							<div className="segmented">
-								<button type="button" aria-pressed={span === "month"} onClick={() => setSpan("month")}>
-									近一個月
-								</button>
-								<button type="button" aria-pressed={span === "year"} onClick={() => setSpan("year")}>
-									近一年
-								</button>
-							</div>
-						}
-					>
-						淨資產變化
-					</PanelTitle>
-					<HistoryChart data={data} title="淨資產" balance={value.net} span={span} />
-				</section>
-				<div className="stack">
-					<GoalPanel net={value.net} />
-					<section className="panel asset-groups">
-						<PanelTitle>資產類別</PanelTitle>
-						{groups.map(group => (
-							<details key={group.name} className="asset-details">
-								<summary>
-									<CaretRightIcon size={13} />
-									<span>{group.name}</span>
-									<strong>{money(total(group.items))}</strong>
-								</summary>
-								<dl className="amount-list">
-									{group.items.map(({ account, balance }) => (
-										<div key={account.id}>
-											<dt>
-												{account.name}
-												{account.cost !== undefined &&
-													` · 未實現損益 ${signed((balance - account.cost) * rates[account.currency])}`}
-											</dt>
-											<dd>{money(balance, account.currency)}</dd>
-										</div>
-									))}
-								</dl>
-							</details>
-						))}
-						<details className="asset-details">
-							<summary>
-								<CaretRightIcon size={13} />
-								<span>代墊應收</span>
-								<strong>{money(value.receivable)}</strong>
-							</summary>
-							<a className="text-link" href="#/flows">
-								查看代墊與應收 <ArrowRightIcon size={14} />
-							</a>
-						</details>
-						<details className="asset-details">
-							<summary>
-								<CaretRightIcon size={13} />
-								<span>信用卡應付</span>
-								<strong>{money(-value.debt)}</strong>
-							</summary>
-							<dl className="amount-list">
-								<div>
-									<dt>刷卡保留額</dt>
-									<dd>{money(value.reserved)}</dd>
-								</div>
-							</dl>
-						</details>
-					</section>
-				</div>
-			</div>
+			<GoalPanel net={value.net} />
 			<section className="panel institution-list">
-				<PanelTitle>依機構與帳戶</PanelTitle>
+				<PanelTitle>機構與帳戶</PanelTitle>
 				{[...banks].map(([id, entries]) => {
 					const label = data.sources.find(source => source.id === id)?.name ?? entries[0].account.name;
 					return (
@@ -755,7 +717,9 @@ export function AssetSection({ data }: { data: Workspace }) {
 							}}
 						>
 							<summary>
-								<CaretRightIcon size={15} />
+								<span aria-hidden="true" className="details-caret">
+									▸
+								</span>
 								<span>
 									{label} <Badge>{entries.length} 個項目</Badge>
 								</span>
@@ -767,7 +731,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 										<div key={account.id}>
 											<dt>
 												<a className="text-link" href={`#/ledger?account=${account.id}`}>
-													{account.name} <ArrowRightIcon size={14} />
+													{account.name}
 												</a>
 											</dt>
 											<dd>
@@ -782,7 +746,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 										data={data}
 										title={`${label}餘額變化`}
 										balance={total(entries)}
-										span={span}
+										span="month"
 										accountIds={entries.map(entry => entry.account.id)}
 									/>
 								)}

@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @plugin "daisyui" {
 	themes: false;
-	include: button, badge, checkbox, input, select, fileinput, table, modal, progress;
+	include:
+		button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset;
 	logs: false;
 }
 @plugin "daisyui/theme" {
@@ -14,11 +15,28 @@
 	--color-base-content: #1f2933;
 	--color-primary: #3e6f7c;
 	--color-primary-content: #ffffff;
+	--color-secondary: #546850;
+	--color-secondary-content: #fff;
+	--color-accent: #b75b45;
+	--color-accent-content: #fff;
+	--color-neutral: #1f2933;
+	--color-neutral-content: #f3f6f6;
+	--color-info: #3e6f7c;
+	--color-info-content: #fff;
 	--color-success: #38634e;
-	--color-warning: #a96920;
+	--color-success-content: #fff;
+	--color-warning: #f2d6a7;
+	--color-warning-content: #693f12;
 	--color-error: #a34c40;
+	--color-error-content: #fff;
+	--radius-selector: 0.5rem;
 	--radius-field: 0.5rem;
 	--radius-box: 0.75rem;
+	--size-selector: 0.25rem;
+	--size-field: 0.25rem;
+	--border: 1px;
+	--depth: 0;
+	--noise: 0;
 }
 
 :root {
@@ -2845,5 +2863,149 @@ details summary::-webkit-details-marker {
 	.review-toolbar .expand-all-review {
 		padding-inline: 5px;
 		min-width: 67px;
+	}
+}
+
+.login-form {
+	width: min(100%, 360px);
+	display: grid;
+	gap: 18px;
+	padding: 30px;
+}
+.login-form h1 {
+	font-size: 27px;
+	font-weight: 700;
+	margin: 0;
+}
+.content {
+	min-width: 0;
+}
+.sidebar .sync-error-count {
+	margin-left: auto;
+	min-width: 23px;
+}
+.sidebar .mobile-close {
+	min-width: 46px;
+}
+.settings-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	align-items: start;
+}
+.sync-checklist {
+	padding: 8px 15px;
+}
+.sync-checklist > li {
+	display: grid;
+	grid-template-columns: minmax(100px, 1fr) minmax(0, 1fr) auto;
+	align-items: center;
+	padding: 6px;
+	gap: 8px;
+}
+.sync-checklist li + li {
+	border-top: 1px solid var(--line);
+}
+.clickable-row {
+	cursor: pointer;
+}
+.data-table .sync-caret {
+	width: 40px;
+	min-width: 30px;
+	padding-inline: 4px;
+}
+@media (max-width: 970px) {
+	.work-body > .mobile-toggle {
+		display: inline-flex !important;
+		margin: 12px 16px -8px;
+	}
+}
+@media (max-width: 700px) {
+	.settings-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.treemap-heading {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.treemap-heading > .btn {
+	min-width: 35px;
+	padding-inline: 6px;
+}
+.donut-layout {
+	grid-template-columns: minmax(105px, 145px) minmax(0, 300px);
+	justify-content: center;
+	gap: 16px;
+}
+.donut-legend {
+	max-height: 168px;
+	min-width: 0;
+	overflow: auto;
+	padding-right: 4px;
+}
+.donut-legend li > span {
+	overflow-wrap: anywhere;
+}
+.chart-legend.meal-legend {
+	flex-wrap: wrap;
+	row-gap: 4px;
+	margin-block: 8px;
+}
+.meal-grid {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.asset-section > .goal-panel {
+	margin-bottom: 15px;
+}
+.institution-grid {
+	align-items: start;
+}
+.institution-grid > .amount-list {
+	margin-top: 9px;
+}
+.asset-details[open] .details-caret {
+	transform: rotate(90deg);
+}
+@media (max-width: 575px) {
+	.meal-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.donut-layout {
+		gap: 8px;
+	}
+}
+
+.account-available {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	padding: 18px;
+	margin-bottom: 15px;
+	border-radius: var(--radius-box);
+	background: var(--sidebar);
+	color: var(--color-neutral-content);
+}
+.account-available > div {
+	display: grid;
+	gap: 5px;
+}
+.account-available strong {
+	font-variant-numeric: tabular-nums;
+	font-size: clamp(20px, 3.5vw, 38px);
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+.asset-stat-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 14px;
+	margin-bottom: 15px;
+}
+@media (max-width: 785px) {
+	.asset-stat-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }

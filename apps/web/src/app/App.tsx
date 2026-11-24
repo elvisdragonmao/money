@@ -1,32 +1,13 @@
-import {
-	ArrowsClockwiseIcon,
-	ArrowsLeftRightIcon,
-	ArrowRightIcon,
-	BookOpenIcon,
-	BookBookmarkIcon,
-	ChartBarIcon,
-	CheckCircleIcon,
-	ClipboardTextIcon,
-	CloudArrowDownIcon,
-	GearSixIcon,
-	ListIcon,
-	ReceiptIcon,
-	SignOutIcon,
-	SquaresFourIcon,
-	WalletIcon,
-	XIcon
-} from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { type Transaction, type Workspace } from "@/data/model";
+import { type Transaction, type Workspace, syncErrorCount } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
 import { useWorkspace } from "@/data/workspace";
 import Review from "@/features/review/Review";
-import { Brand, Button } from "@/ui/components";
+import { Brand, Button, Field } from "@/ui/components";
 import { PeriodProvider } from "@/ui/Period";
 
 const Overview = lazy(() => import("@/features/insights/Overview"));
-const Analysis = lazy(() => import("@/features/insights/Analysis"));
 const Flows = lazy(() => import("@/features/insights/Flows"));
 const Accounts = lazy(() =>
 	import("@/features/insights/Assets").then(module => ({ default: module.Accounts }))
@@ -35,21 +16,17 @@ const Ledger = lazy(() => import("@/features/ledger/Ledger"));
 const TransactionForm = lazy(() => import("@/features/ledger/TransactionForm"));
 const Sources = lazy(() => import("@/features/sync/Sources"));
 const Settings = lazy(() => import("@/features/sync/Settings"));
-const McpSettings = lazy(() => import("@/features/sync/McpSettings"));
-const Journal = lazy(() => import("@/features/journal/Journal"));
 
 const navigation = [
-	{ id: "overview", label: "財務總覽", icon: SquaresFourIcon },
-	{ id: "review", label: "每日核對", icon: ClipboardTextIcon },
-	{ id: "ledger", label: "交易明細", icon: ReceiptIcon },
-	{ id: "journal", label: "複式分錄", icon: BookBookmarkIcon },
-	{ id: "analysis", label: "收支分析", icon: ChartBarIcon },
-	{ id: "flows", label: "資金流向", icon: ArrowsLeftRightIcon },
-	{ id: "accounts", label: "帳戶與資產", icon: WalletIcon },
-	{ id: "sync", label: "資料同步", icon: CloudArrowDownIcon },
-	{ id: "settings", label: "設定", icon: GearSixIcon }
+	{ id: "overview", label: "財務總覽" },
+	{ id: "review", label: "每日核對" },
+	{ id: "ledger", label: "交易明細" },
+	{ id: "flows", label: "資金流向" },
+	{ id: "accounts", label: "帳戶與資產" },
+	{ id: "sync", label: "資料同步" },
+	{ id: "settings", label: "設定" }
 ] as const;
-type Route = (typeof navigation)[number]["id"] | "login" | "mcp";
+type Route = (typeof navigation)[number]["id"] | "login";
 const authKey = "em-money-demo/session";
 function loadSession() {
 	try {
@@ -68,10 +45,16 @@ type TransactionEdit = { existing?: Transaction; advance?: Transaction; hermes?:
 export function App() {
 	const hash = useSyncExternalStore(subscribe, getHash);
 	const requested = hash.slice(2).split("?")[0];
+	const redirected =
+		requested === "journal"
+			? "flows"
+			: requested === "analysis"
+				? "overview"
+				: requested === "mcp"
+					? "settings"
+					: requested;
 	const route: Route =
-		requested === "login" || requested === "mcp"
-			? requested
-			: (navigation.find(link => link.id === requested)?.id ?? "review");
+		redirected === "login" ? "login" : (navigation.find(link => link.id === redirected)?.id ?? "review");
 	const [signedIn, setSignedIn] = useState(loadSession);
 	const [mobile, setMobile] = useState(false);
 	const [editor, setEditor] = useState<TransactionEdit>();
@@ -82,9 +65,9 @@ export function App() {
 	const workspace = useWorkspace();
 	const { data, save: update } = workspace;
 	const reducedMotion = useReducedMotion();
-	const active = navigation.find(link => link.id === (route === "mcp" ? "settings" : route));
+	const active = navigation.find(link => link.id === route);
 	const pending = data.transactions.filter(row => row.status === "pending").length;
-	const blocked = data.sources.filter(source => source.status === "auth").length;
+	const syncErrors = syncErrorCount(data);
 	const loggedOut = !signedIn || route === "login";
 
 	useEffect(() => {
@@ -184,16 +167,10 @@ export function App() {
 	let screen;
 	switch (route) {
 		case "overview":
-			screen = <Overview data={data} add={add} hermes={hermes} />;
+			screen = <Overview data={data} add={add} />;
 			break;
 		case "ledger":
 			screen = <Ledger key={hash} data={data} add={add} edit={edit} hermes={hermes} repay={repay} />;
-			break;
-		case "journal":
-			screen = <Journal key={hash} data={data} />;
-			break;
-		case "analysis":
-			screen = <Analysis data={data} />;
 			break;
 		case "flows":
 			screen = (
@@ -236,32 +213,17 @@ export function App() {
 			break;
 		case "sync":
 			screen = (
-				<Sources
-					key={hash}
-					hermes={hermes}
-					data={data}
-					update={update}
-					notify={notify}
-					sync={sync}
-					syncing={syncing}
-				/>
+				<Sources key={hash} data={data} update={update} notify={notify} sync={sync} syncing={syncing} />
 			);
 			break;
-		case "mcp":
-			screen = (
-				<McpSettings
-					data={data}
-					notify={notify}
-					save={mcp => commit(current => ({ ...current, mcp }), "已儲存連線設定")}
-				/>
-			);
-			break;
+
 		case "settings":
 			screen = (
 				<Settings
 					key={hash}
 					data={data}
-					saveRules={rules => commit(current => ({ ...current, rules }), "已更新商家對照")}
+					update={update}
+					notify={notify}
 					reset={() => commit(seed, "已還原帳本")}
 					logout={() => session(false)}
 					syncing={syncing}
@@ -317,11 +279,11 @@ export function App() {
 							aria-label="關閉導覽"
 							onClick={() => setMobile(false)}
 						>
-							<XIcon size={19} />
+							關閉
 						</Button>
 					</div>
 					<nav aria-label="主要導覽">
-						{navigation.map(({ id, label, icon: Icon }) => (
+						{navigation.map(({ id, label }) => (
 							<a
 								key={id}
 								href={`#/${id}`}
@@ -329,58 +291,55 @@ export function App() {
 								className={`${active?.id === id ? "nav-active" : ""} ${id === "sync" ? "nav-secondary" : ""}`}
 								onClick={() => setMobile(false)}
 							>
-								<Icon size={20} weight={route === id ? "duotone" : "regular"} />
 								<span>{label}</span>
 								{id === "review" && pending > 0 && <span className="nav-count">{pending}</span>}
+								{id === "sync" && syncErrors > 0 && (
+									<span
+										className="badge badge-warning sync-error-count"
+										aria-label={`${syncErrors} 個排程同步失敗`}
+									>
+										{syncErrors}
+									</span>
+								)}
 							</a>
 						))}
 					</nav>
 					<div className="sidebar-bottom">
-						<div className="user-summary">
-							<span className="avatar-mark" aria-hidden="true">
-								EM
-							</span>
-							<span className="user-name">毛哥 EM</span>
-							<Button variant="quiet" className="sign-out" onClick={() => session(false)}>
-								<SignOutIcon size={17} />
-								登出
-							</Button>
-						</div>
+						<Button variant="quiet" onClick={() => session(false)}>
+							Logout
+						</Button>
 					</div>
 				</aside>
 				<div className="work-body" inert={mobile}>
-					<header className="topbar">
-						<div className="topbar-name">
-							<Button
-								className="mobile-toggle"
-								variant="icon"
-								aria-label="開啟導覽"
-								aria-expanded={mobile}
-								aria-controls="workspace-nav"
-								onClick={() => setMobile(!mobile)}
-							>
-								<ListIcon size={23} />
-							</Button>
-							<BookOpenIcon className="workspace-book" size={20} />
-							<span>個人帳本</span>
-						</div>
-						<a className="sync-indicator" href="#/sync">
-							<i className={`status-dot ${blocked ? "status-warn" : ""}`} />
-							{syncing ? "同步中" : blocked ? `${blocked} 個來源需授權` : "查看同步狀態"}
-							<ArrowRightIcon size={15} />
-						</a>
-					</header>
+					<Button
+						className="mobile-toggle"
+						aria-label="開啟導覽"
+						aria-expanded={mobile}
+						aria-controls="workspace-nav"
+						onClick={() => setMobile(true)}
+					>
+						選單
+					</Button>
 					<main className="content" id="workspace-main" tabIndex={-1}>
-						<Suspense
-							fallback={
-								<div className="loading-state" role="status">
-									<ArrowsClockwiseIcon className="spinning" size={23} />
-									載入頁面中…
-								</div>
-							}
-						>
-							{screen}
-						</Suspense>
+						<AnimatePresence initial={false} mode="wait">
+							<motion.div
+								key={route}
+								initial={reducedMotion ? false : { opacity: 0 }}
+								animate={{ opacity: 1 }}
+								exit={{ opacity: reducedMotion ? 1 : 0 }}
+								transition={{ duration: reducedMotion ? 0 : 0.14 }}
+							>
+								<Suspense
+									fallback={
+										<div className="loading-state" role="status">
+											載入頁面中…
+										</div>
+									}
+								>
+									{screen}
+								</Suspense>
+							</motion.div>
+						</AnimatePresence>
 					</main>
 				</div>
 				<Suspense fallback={null}>
@@ -421,7 +380,6 @@ export function App() {
 								exit={{ opacity: 0 }}
 								transition={{ duration: reducedMotion ? 0 : 0.16 }}
 							>
-								<CheckCircleIcon size={21} className="positive" />
 								<span>{notice.message}</span>
 								{notice.undo && (
 									<Button
@@ -435,7 +393,7 @@ export function App() {
 									</Button>
 								)}
 								<Button variant="icon" aria-label="關閉通知" onClick={() => setNotice(undefined)}>
-									<XIcon size={17} />
+									×
 								</Button>
 							</motion.div>
 						)}
@@ -448,26 +406,29 @@ export function App() {
 
 function Login({ signIn }: { signIn: () => void }) {
 	return (
-		<main className="login-page">
-			<section className="login-area">
+		<main className="grid min-h-screen place-items-center px-5">
+			<form
+				className="card panel login-form"
+				onSubmit={event => {
+					event.preventDefault();
+					signIn();
+				}}
+			>
 				<Brand />
-				<div className="login-content">
-					<h1>登入個人帳本</h1>
-
-					<Button variant="primary" onClick={signIn}>
-						登入 <ArrowRightIcon size={18} />
-					</Button>
-				</div>
-			</section>
-			<div className="login-art" aria-hidden="true">
-				<div className="login-plot">
-					<div className="login-step one" />
-					<div className="login-step two" />
-					<div className="login-step three" />
-					<div className="login-step four" />
-					<div className="login-step five" />
-				</div>
-			</div>
+				<h1>登入</h1>
+				<Field label="密碼">
+					<input
+						className="input field-control"
+						name="password"
+						type="password"
+						autoComplete="current-password"
+						required
+					/>
+				</Field>
+				<Button variant="primary" type="submit">
+					登入
+				</Button>
+			</form>
 		</main>
 	);
 }

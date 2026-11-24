@@ -1,22 +1,11 @@
-import {
-	ArrowRightIcon,
-	CreditCardIcon,
-	PencilSimpleIcon,
-	TrendUpIcon,
-	WalletIcon
-} from "@phosphor-icons/react";
 import { type FormEvent, useState } from "react";
-import { AssetHero } from "@/features/insights/FinancialPanels";
-import { PaymentReminders } from "@/features/insights/PaymentReminders";
-import { assetSummary } from "@/data/model";
 import {
 	type Account,
 	accountSchema,
-	balanceFor,
+	assetSummary,
 	currencies,
 	money,
 	rates,
-	shortDate,
 	type Workspace
 } from "@/data/model";
 import {
@@ -26,7 +15,6 @@ import {
 	Button,
 	Dialog,
 	Field,
-	Glyph,
 	PageHead,
 	PanelTitle,
 	Select
@@ -34,81 +22,45 @@ import {
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
-	const [position, setPosition] = useState(false);
 	const value = assetSummary(data);
-	const { accounts, transactions } = data;
-	const mapped = accounts.map(account => ({ account, balance: balanceFor(account, transactions) }));
-	const investment = mapped.filter(({ account }) => account.type === "投資");
-	const card = mapped.filter(({ account }) => account.type === "信用卡");
-	const cash = mapped.filter(({ account }) => account.type !== "投資" && account.type !== "信用卡");
-	const twd = (rows: typeof mapped) =>
-		rows.reduce((sum, { account, balance }) => sum + balance * rates[account.currency], 0);
+	const availableUsd = value.tracked
+		.filter(
+			({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)
+		)
+		.reduce((sum, { balance }) => sum + balance, 0);
 	return (
 		<>
 			<PageHead title="帳戶與資產">
-				<a className="btn control" href="#/sync">
-					資料來源
-				</a>
 				<AddButton onClick={() => setEditor("new")} label="新增帳戶" />
 			</PageHead>
-			<AssetHero data={data} />
-			<PaymentReminders data={data} onAccount={setEditor} />
-			<div className="stat-grid three">
-				<section className="stat-card stat-marked">
-					<div className="stat-label">
-						<Glyph tone="lime">
-							<WalletIcon size={18} />
-						</Glyph>
-						可用資金
-					</div>
-					<strong>{money(twd(cash))}</strong>
-					<p>存款、電子支付與隨身現金</p>
+			<div className="account-available">
+				<div>
+					<span>手頭可用臺幣</span>
+					<strong>{money(value.localCash)}</strong>
+				</div>
+				<div>
+					<span>手頭可用美金</span>
+					<strong>{money(availableUsd, "USD")}</strong>
+				</div>
+			</div>
+			<div className="asset-stat-grid">
+				<section className="stat-card">
+					<div className="stat-label">投資</div>
+					<strong>{money(value.investing)}</strong>
+					<p>未實現損益 {money(value.gains)}</p>
 				</section>
 				<section className="stat-card">
-					<div className="stat-label">
-						<Glyph tone="purple">
-							<CreditCardIcon size={18} />
-						</Glyph>
-						信用卡待付款
-					</div>
-					<strong>{money(-twd(card))}</strong>
-					<p>
-						{card[0]?.account.due
-							? `最近繳款日 ${shortDate(
-									card
-										.map(row => row.account.due)
-										.filter(Boolean)
-										.sort()[0]!
-								)}`
-							: "以最新入帳餘額計算"}
-					</p>
-				</section>
-				<section className="stat-card">
-					<div className="stat-label">
-						<Glyph tone="blue">
-							<TrendUpIcon size={18} />
-						</Glyph>
-						投資估值
-					</div>
-					<strong>{money(twd(investment))}</strong>
-					<p>
-						未實現損益{" "}
-						{money(
-							investment.reduce(
-								(sum, { account, balance }) =>
-									sum + (balance - (account.cost ?? balance)) * rates[account.currency],
-								0
-							)
-						)}
-					</p>
+					<div className="stat-label">代墊</div>
+					<strong>{money(value.receivable)}</strong>
+					<a className="text-link" href="#/flows">
+						查看資金流向
+					</a>
 				</section>
 			</div>
 			<section className="panel">
-				<PanelTitle actions={<Button onClick={() => setPosition(true)}>查看部位明細</Button>}>
-					帳戶清冊
-				</PanelTitle>
-				<div className="table-scroll">
-					<table className="table data-table general-table">
+				<PanelTitle>帳戶清冊</PanelTitle>
+				<div className="overflow-x-auto">
+					<table className="table table-sm data-table general-table">
 						<thead>
 							<tr>
 								<th scope="col">帳戶</th>
@@ -126,102 +78,38 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 							</tr>
 						</thead>
 						<tbody>
-							{mapped.map(({ account, balance }) => {
-								const Icon = accountIcon[account.type];
-								return (
-									<tr key={account.id}>
-										<td>
-											<div className="row-identity">
-												<Glyph tone={account.tone}>
-													<Icon size={18} weight="duotone" />
-												</Glyph>
-												<span className="row-name">{account.name}</span>
-											</div>
-										</td>
-										<td>{account.type}</td>
-										<td>
-											<Badge>{account.currency}</Badge>
-										</td>
-										<td className="numeric-col">{money(balance, account.currency)}</td>
-										<td className="numeric-col">{money(balance * rates[account.currency])}</td>
-										<td className="end-col">
-											<div className="inline-actions">
-												<a className="btn control control-quiet" href={`#/ledger?account=${account.id}`}>
-													明細 <ArrowRightIcon size={15} />
-												</a>
-												<Button
-													variant="icon"
-													aria-label={`編輯 ${account.name}`}
-													onClick={() => setEditor(account)}
-												>
-													<PencilSimpleIcon size={16} />
-												</Button>
-											</div>
-										</td>
-									</tr>
-								);
-							})}
+							{value.tracked.map(({ account, balance }) => (
+								<tr key={account.id}>
+									<td>
+										<strong>{account.name}</strong>
+									</td>
+									<td>{account.type}</td>
+									<td>
+										<Badge>{account.currency}</Badge>
+									</td>
+									<td className="numeric-col">{money(balance, account.currency)}</td>
+									<td className="numeric-col">{money(balance * rates[account.currency])}</td>
+									<td>
+										<div className="inline-actions">
+											<a className="btn control control-quiet" href={`#/ledger?account=${account.id}`}>
+												明細
+											</a>
+											<Button
+												variant="quiet"
+												aria-label={`編輯 ${account.name}`}
+												onClick={() => setEditor(account)}
+											>
+												編輯
+											</Button>
+										</div>
+									</td>
+								</tr>
+							))}
 						</tbody>
 					</table>
 				</div>
 				<p className="panel-caption">折算匯率 1 USD / USDC = NT$ {rates.USD}</p>
 			</section>
-			<section className="panel later-panel">
-				<PanelTitle
-					actions={
-						<a className="text-link" href="#/flows">
-							核銷明細 <ArrowRightIcon size={15} />
-						</a>
-					}
-				>
-					負債、應收與部位
-				</PanelTitle>
-				<dl className="amount-list panel-inner">
-					<div>
-						<dt>信用卡應付</dt>
-						<dd>{money(-value.debt)}</dd>
-					</div>
-					<div>
-						<dt>刷卡授權保留</dt>
-						<dd>{money(-value.reserved)}</dd>
-					</div>
-					<div>
-						<dt>代墊應收</dt>
-						<dd>{money(value.receivable)}</dd>
-					</div>
-					<div>
-						<dt>投資估值</dt>
-						<dd>{money(value.investing)}</dd>
-					</div>
-				</dl>
-			</section>
-			{position && (
-				<Dialog title="投資部位明細" close={() => setPosition(false)}>
-					<div className="dialog-form">
-						{investment.map(({ account, balance }) => (
-							<section key={account.id}>
-								<h2>{account.name}</h2>
-								<dl className="amount-list">
-									<div>
-										<dt>投入本金</dt>
-										<dd>{money(account.cost ?? balance, account.currency)}</dd>
-									</div>
-									<div>
-										<dt>目前估值</dt>
-										<dd>
-											{money(balance, account.currency)} · {money(balance * rates[account.currency])}
-										</dd>
-									</div>
-									<div>
-										<dt>未實現損益</dt>
-										<dd>{money((balance - (account.cost ?? balance)) * rates[account.currency])}</dd>
-									</div>
-								</dl>
-							</section>
-						))}
-					</div>
-				</Dialog>
-			)}
 			{editor && (
 				<AccountEditor
 					data={data}

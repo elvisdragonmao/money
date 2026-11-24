@@ -327,7 +327,8 @@ export function seed(): Workspace {
 		["19", "市場採買", 790, "餐飲"],
 		["20", "早餐店", 80, "餐飲", "早餐"],
 		["21", "午間套餐", 185, "餐飲", "午餐"],
-		["22", "鹽酥雞", 140, "餐飲", "宵夜"]
+		["22", "鹽酥雞", 140, "餐飲", "宵夜"],
+		["23", "紅豆餅", 45, "餐飲", "點心"]
 	] as const;
 	const months = ["06", "07", "08", "09", "10", "11"];
 	const factor = [0.91, 0.83, 1.22, 0.76, 1.12, 1];
@@ -497,7 +498,17 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 					result: !sourceId && data.sources.some(source => source.status === "auth") ? "部分完成" : "完成",
 					count: imported,
 					rowIds,
-					sourceId
+					sourceId,
+					trigger: "manual",
+					checks: data.sources
+						.filter(source => source.status !== "manual" && (!sourceId || source.id === sourceId))
+						.map(source => ({
+							sourceId: source.id,
+							name: source.name,
+							status: source.status === "ready" ? "done" : source.status === "auth" ? "error" : "skipped",
+							detail:
+								source.status === "auth" ? "需重新授權" : source.status !== "ready" ? "尚未連線" : undefined
+						}))
 				},
 				...data.runs
 			]

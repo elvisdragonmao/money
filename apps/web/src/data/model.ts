@@ -11,7 +11,7 @@ export const categories = [
 	"信用卡回饋",
 	"其他"
 ] as const;
-export const meals = ["早餐", "午餐", "晚餐", "宵夜"] as const;
+export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
 export const currencies = ["TWD", "USD", "USDC"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };
 export const kindLabels = {
@@ -104,6 +104,17 @@ const runSchema = z.object({
 	result: z.string(),
 	count: z.number().int().nonnegative(),
 	sourceId: z.string().optional(),
+	trigger: z.enum(["manual", "scheduled"]).optional(),
+	checks: z
+		.array(
+			z.object({
+				sourceId: z.string(),
+				name: z.string(),
+				status: z.enum(["done", "error", "skipped"]),
+				detail: z.string().optional()
+			})
+		)
+		.optional(),
 	scope: z
 		.object({ mode: z.enum(["full", "range"]), start: z.iso.date().optional(), end: z.iso.date().optional() })
 		.optional(),
@@ -313,4 +324,27 @@ export function assetSummary(data: Workspace) {
 		available: cash - debt - reserved,
 		net: cash + investing + receivable - debt - reserved
 	};
+}
+
+export function syncChecks(run: SyncRun, sources: Source[]): NonNullable<SyncRun["checks"]> {
+	if (run.checks) return run.checks;
+	const candidates = sources.filter(
+		source =>
+			source.status !== "manual" &&
+			(run.sourceId ? source.id === run.sourceId : source.status === "ready" || source.status === "auth")
+	);
+	const partial = run.result === "部分完成";
+	return candidates.map(source => {
+		const failed = partial && (source.id === "wise" || source.status === "auth");
+		return {
+			sourceId: source.id,
+			name: source.name,
+			status: failed ? "error" : "done",
+			detail: failed ? "需重新授權" : undefined
+		};
+	});
+}
+export function syncErrorCount(data: Workspace) {
+	const last = data.runs.find(run => run.trigger === "scheduled" || run.source === "排程同步");
+	return last ? syncChecks(last, data.sources).filter(item => item.status === "error").length : 0;
 }

@@ -1,4 +1,3 @@
-import { ArrowRightIcon } from "@phosphor-icons/react";
 import { type Workspace } from "@/data/model";
 import {
 	AssetHero,
@@ -10,19 +9,10 @@ import {
 	MealPanel,
 	TrendPanel
 } from "@/features/insights/FinancialPanels";
-import { PaymentReminders } from "@/features/insights/PaymentReminders";
-import { AddButton, Button, PageHead, PanelTitle } from "@/ui/components";
+import { AddButton, PageHead, PanelTitle } from "@/ui/components";
 import { inRange, PeriodPicker, usePeriod } from "@/ui/Period";
 
-export default function Overview({
-	data,
-	add,
-	hermes
-}: {
-	data: Workspace;
-	add: () => void;
-	hermes: () => void;
-}) {
+export default function Overview({ data, add }: { data: Workspace; add: () => void }) {
 	const { period } = usePeriod();
 	const rows = data.transactions.filter(row => inRange(row.date, period));
 	const expense = expenseRows(rows);
@@ -52,7 +42,6 @@ export default function Overview({
 		<>
 			<PageHead title="財務總覽">
 				<PeriodPicker />
-				<Button onClick={hermes}>Hermes 暫存</Button>
 				<AddButton onClick={add} label="新增記錄" />
 			</PageHead>
 			<div className="overview-hero-grid">
@@ -63,7 +52,7 @@ export default function Overview({
 				<PanelTitle
 					actions={
 						<a className="text-link" href="#/review">
-							開啟待核對 <ArrowRightIcon size={16} />
+							開啟待核對
 						</a>
 					}
 				>
@@ -79,7 +68,6 @@ export default function Overview({
 					))}
 				</div>
 			</section>
-			<PaymentReminders data={data} />
 			<div className="overview-pair">
 				<BreakdownTree title="花費與商家" data={data} rows={expense} />
 				<BreakdownTree title="收入來源" data={data} rows={income} />
