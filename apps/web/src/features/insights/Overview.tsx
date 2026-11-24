@@ -9,7 +9,7 @@ import {
 	MealPanel,
 	TrendPanel
 } from "@/features/insights/FinancialPanels";
-import { AddButton, PageHead, PanelTitle } from "@/ui/components";
+import { Button, PageHead, PanelTitle } from "@/ui/components";
 import { inRange, PeriodPicker, usePeriod } from "@/ui/Period";
 
 export default function Overview({ data, add }: { data: Workspace; add: () => void }) {
@@ -42,10 +42,12 @@ export default function Overview({ data, add }: { data: Workspace; add: () => vo
 		<>
 			<PageHead title="財務總覽">
 				<PeriodPicker />
-				<AddButton onClick={add} label="新增記錄" />
+				<Button variant="primary" onClick={add}>
+					新增記錄
+				</Button>
 			</PageHead>
 			<div className="overview-hero-grid">
-				<AssetHero data={data} compact />
+				<AssetHero data={data} />
 				<TrendPanel key={period.start + period.end} data={data} rows={rows} period={period} />
 			</div>
 			<section className="panel queue-overview">

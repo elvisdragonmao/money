@@ -359,9 +359,103 @@ export function seed(): Workspace {
 				category: "工作收入"
 			});
 	}
+	transactions.push({
+		id: "fund-friend-out",
+		name: "小林午餐代墊",
+		date: "2026-11-23",
+		posted: "2026-11-23",
+		account: "cash",
+		amount: 350,
+		own: 10,
+		status: "done",
+		kind: "advance",
+		counterparty: "小林",
+		flowLink: { id: "F-FRIEND01", side: "purchase" }
+	});
+	transactions.push({
+		id: "fund-prefunded-in",
+		name: "林子晴桌遊預付款",
+		date: "2026-11-24",
+		posted: "2026-11-24",
+		account: "line",
+		amount: 500,
+		status: "done",
+		kind: "repayment",
+		counterparty: "林子晴",
+		flowLink: { id: "F-PRE01", side: "receive" }
+	});
+
+	const mealSamples = [
+		["2026-11-21", "早餐店", 70, "早餐"],
+		["2026-11-21", "巷口乾麵", 145, "晚餐"],
+		["2026-11-21", "豆花", 45, "點心"],
+		["2026-11-22", "海南雞便當", 160, "午餐"],
+		["2026-11-22", "咖哩飯", 195, "晚餐"]
+	] as const;
+	transactions.push(
+		...mealSamples.map(([date, name, amount, meal], index): Transaction => ({
+			id: `meal-nov-${index + 1}`,
+			name,
+			date,
+			posted: date,
+			account: "cash",
+			amount,
+			meal,
+			category: "餐飲",
+			kind: "expense",
+			status: "done"
+		}))
+	);
+
 	return {
 		accounts,
 		transactions,
+		flowCases: [
+			{
+				id: "F-FRIEND01",
+				name: "幫小林買午餐",
+				kind: "advance",
+				currency: "TWD",
+				from: "小林",
+				via: "我",
+				to: "巷口便當店",
+				expectedIn: 340,
+				expectedOut: 350
+			},
+			{
+				id: "F-FRIEND02",
+				name: "小林幫我買晚餐",
+				kind: "payable",
+				currency: "TWD",
+				from: "我",
+				via: "小林",
+				to: "小葉麵店",
+				expectedIn: 185,
+				expectedOut: 185,
+				externalPaid: 185
+			},
+			{
+				id: "F-PRE01",
+				name: "幫林子晴買桌遊",
+				kind: "prefunded",
+				currency: "TWD",
+				from: "林子晴",
+				via: "我",
+				to: "桌遊店",
+				expectedIn: 500,
+				expectedOut: 500
+			},
+			{
+				id: "F-WEB01",
+				name: "網站設計尾款",
+				kind: "receivable",
+				currency: "TWD",
+				from: "青禾工作室",
+				to: "我",
+				expectedIn: 12500,
+				expectedOut: 0
+			}
+		],
 		sources: [
 			{
 				id: "cathay",
@@ -415,8 +509,34 @@ export function seed(): Workspace {
 			...additionalSources
 		],
 		runs: [
-			{ id: "run1", date: "2026-11-24 05:00", source: "排程同步", result: "部分完成", count: 8 },
-			{ id: "run2", date: "2026-11-23 05:00", source: "排程同步", result: "完成", count: 6 },
+			{
+				id: "run1",
+				date: "2026-11-24 05:00",
+				source: "排程同步",
+				trigger: "scheduled",
+				result: "部分完成",
+				count: 8,
+				checks: [
+					{ sourceId: "cathay", name: "國泰世華", status: "done" },
+					{ sourceId: "line", name: "LINE Bank", status: "done" },
+					{ sourceId: "ipass", name: "一卡通 iPASS MONEY", status: "done" },
+					{ sourceId: "wise", name: "Wise", status: "error", detail: "需重新授權" }
+				]
+			},
+			{
+				id: "run2",
+				date: "2026-11-23 05:00",
+				source: "排程同步",
+				trigger: "scheduled",
+				result: "完成",
+				count: 6,
+				checks: [
+					{ sourceId: "cathay", name: "國泰世華", status: "done" },
+					{ sourceId: "line", name: "LINE Bank", status: "done" },
+					{ sourceId: "ipass", name: "一卡通 iPASS MONEY", status: "done" },
+					{ sourceId: "wise", name: "Wise", status: "done" }
+				]
+			},
 			{ id: "run3", date: "2026-11-22 16:20", source: "CSV 匯入", result: "完成", count: 3 }
 		],
 		rules: [

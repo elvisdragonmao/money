@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Workspace, workspaceSchema } from "@/data/model";
+import { allocateAdvanceExpenses } from "@/features/flows/fundFlows";
 import { additionalSources } from "@/features/sync/sourceCatalog";
 import { seed } from "@/data/seed";
 
@@ -34,7 +35,7 @@ export function useWorkspace() {
 	});
 	function save(update: (current: Workspace) => Workspace) {
 		const current = queryClient.getQueryData<Workspace>(key) ?? data;
-		const updated = update(current);
+		const updated = allocateAdvanceExpenses(update(current));
 		queryClient.setQueryData(key, updated);
 		try {
 			localStorage.setItem(storageKey, JSON.stringify(updated));

@@ -1,3 +1,4 @@
+import { flowsFor, linkOf } from "@/features/flows/fundFlows";
 import {
 	CaretDownIcon,
 	CaretRightIcon,
@@ -9,6 +10,7 @@ import {
 import { Fragment, useEffect, useState } from "react";
 import {
 	getPayment,
+	isFlowTransfer,
 	kindLabels,
 	money,
 	shortDate,
@@ -48,13 +50,13 @@ export default function Ledger({
 	data,
 	edit,
 	add,
-	hermes,
+
 	repay
 }: {
 	data: Workspace;
 	edit: (row: Transaction) => void;
 	add: () => void;
-	hermes: () => void;
+
 	repay: (row: Transaction) => void;
 }) {
 	const params = new URLSearchParams(location.hash.split("?")[1]);
@@ -72,6 +74,7 @@ export default function Ledger({
 	const [sort, setSort] = useState<{ key: Column; asc: boolean }>({ key: "date", asc: false });
 	const [basis, setBasis] = useState("date");
 	const { transactions, accounts } = data;
+	const flows = flowsFor(data);
 	const findAccount = (id: string) => accounts.find(account => account.id === id);
 	const dateOf = (row: Transaction) => (basis === "posted" ? row.posted : row.date);
 	const scoped = transactions
@@ -80,7 +83,7 @@ export default function Ledger({
 			row,
 			payment: getPayment(row, accounts, data.rules).channel,
 			status: transactionStatus(row),
-			category: row.category ?? kindLabels[row.kind],
+			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
 			account: findAccount(row.account)?.name ?? "—"
 		}));
 	const values = <T extends string>(rows: T[]) =>
@@ -95,12 +98,15 @@ export default function Ledger({
 			const matchesView =
 				view === "all" ||
 				(view === "pending" && row.status !== "done") ||
-				(view === "expense" && (row.kind === "expense" || row.kind === "split")) ||
-				(view === "income" && row.kind === "income") ||
-				(view === "movement" && !["income", "expense"].includes(row.kind));
+				(view === "expense" && (row.kind === "expense" || row.kind === "split") && !isFlowTransfer(row)) ||
+				(view === "income" && row.kind === "income" && !isFlowTransfer(row)) ||
+				(view === "movement" && (isFlowTransfer(row) || !["income", "expense"].includes(row.kind)));
 			return (
 				matchesView &&
-				(!kind || row.kind === kind) &&
+				(!kind ||
+					(kind === "transfer"
+						? row.kind === kind || isFlowTransfer(row)
+						: row.kind === kind && !isFlowTransfer(row))) &&
 				(!accountId || row.account === accountId || row.peer?.account === accountId) &&
 				(!status || status === item.status) &&
 				(!category || item.category === category) &&
@@ -151,7 +157,8 @@ export default function Ledger({
 				扣款帳戶: account,
 				幣別: findAccount(row.account)?.currency,
 				金額: row.amount,
-				類型: kindLabels[row.kind],
+				類型: isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
+				流向_ID: linkOf(row, flows)?.id,
 				分類: category,
 				結帳方式: payment,
 				狀態: status,
@@ -169,7 +176,7 @@ export default function Ledger({
 					<DownloadSimpleIcon size={17} />
 					匯出 CSV
 				</Button>
-				<Button onClick={hermes}>Hermes 暫存</Button>
+
 				<AddButton onClick={add} />
 			</PageHead>
 			<section className="panel" aria-label="交易明細清單">
@@ -284,6 +291,7 @@ export default function Ledger({
 									.slice(current * pageSize, (current + 1) * pageSize)
 									.map(({ row, category, account, payment, status }) => {
 										const isOpen = open === row.id;
+										const link = linkOf(row, flows);
 										const income = row.kind === "income" || row.kind === "repayment";
 										return (
 											<Fragment key={row.id}>
@@ -299,6 +307,14 @@ export default function Ledger({
 															{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
 															<span className="row-name">{row.name}</span>
 														</button>
+														{link && (
+															<a
+																className="flow-id-link"
+																href={`#/flows?item=${encodeURIComponent(link.id)}`}
+															>
+																{link.id}
+															</a>
+														)}
 													</td>
 													<td className={`numeric-col ${income ? "positive" : ""}`}>
 														{income ? "+" : row.kind === "transfer" ? "" : "−"}

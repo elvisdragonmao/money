@@ -1,323 +1,430 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import {
 	categories,
-	paymentChoices,
+	type Category,
 	DEMO_DAY,
-	type Kind,
+	type FundFlow,
+	type FundLink,
+	fundFlowSchema,
 	kindLabels,
+	matchKeyword,
 	meals,
-	money,
-	outstanding,
 	type Transaction,
 	transactionSchema,
 	type Workspace
 } from "@/data/model";
-import { Button, Checkbox, Dialog, Field, Select } from "@/ui/components";
+import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@/features/flows/fundFlows";
+import { Button, Dialog, Field, Select } from "@/ui/components";
+
+type Mode = Transaction["kind"] | "payable" | "receivable" | "prefunded";
+const createModes = {
+	expense: "現金支出",
+	income: "現金收入",
+	advance: "我幫別人代墊",
+	payable: "別人幫我代墊",
+	prefunded: "收到代購預付款",
+	receivable: "待收款"
+} as const;
+const modeLabel = (mode: Mode) =>
+	mode in createModes
+		? createModes[mode as keyof typeof createModes]
+		: kindLabels[mode as Transaction["kind"]];
+const today = DEMO_DAY;
+
+function infer(name: string) {
+	const incomingFriend = name.match(/^(.+?)(?:幫我|替我)(?:代墊|先墊|買|付)?\s*(.*)$/);
+	const outgoingFriend = name.match(/(?:幫|替)(.+?)(?:代墊|先墊|代購|買|付)\s*(.*)$/);
+	const advance = name.match(/^(.+?)(?:\s*還沒付款|\s*未付款|\s*還欠|\s*待付)/);
+	const meal = meals.find(item => name.includes(item)) ?? (/零食|甜點|餅乾/.test(name) ? "點心" : undefined);
+	const dining = !!meal || /便當|咖啡|餐費|麵店|小吃|手搖/.test(name);
+	let mode: Mode | undefined;
+	let person: string | undefined;
+	let item: string | undefined;
+	if (incomingFriend) {
+		mode = "payable";
+		[, person, item] = incomingFriend;
+	} else if (/預付款|先收款|代購預收/.test(name)) {
+		mode = "prefunded";
+		person = name.match(/^(.+?)(?:給我|先付|預付)/)?.[1];
+	} else if (/待收款|未收款|還沒付款|未付款|還欠|尾款未收/.test(name)) {
+		mode = "receivable";
+		person = advance?.[1];
+	} else if (outgoingFriend || /先墊|代墊/.test(name)) {
+		mode = /收回|還我|報銷回款/.test(name) ? "income" : "advance";
+		person = outgoingFriend?.[1];
+		item = outgoingFriend?.[2];
+	} else if (/收到|收款|退款|收入|還我/.test(name)) mode = "income";
+	return { mode, person, item, meal, category: dining ? ("餐飲" as const) : undefined };
+}
 
 export default function TransactionForm({
 	data,
 	existing,
 	advance,
-	hermes = false,
 	close,
 	onSave
 }: {
 	data: Workspace;
 	existing?: Transaction;
 	advance?: Transaction;
-	hermes?: boolean;
 	close: () => void;
-	onSave: (row: Transaction) => void;
+	onSave: (row?: Transaction, flow?: FundFlow) => void;
 }) {
-	const [kind, setKind] = useState<Kind>(advance ? "repayment" : (existing?.kind ?? "expense"));
-	const [accountId, setAccountId] = useState(
-		existing?.account ?? advance?.account ?? (hermes ? "cube" : "cash")
-	);
-	const [category, setCategory] = useState(existing?.category ?? "餐飲");
+	const flows = flowsFor(data);
+	const originalLink = existing ? linkOf(existing, flows) : advance ? linkOf(advance, flows) : undefined;
+	const cash = data.accounts.filter(account => account.type === "現金");
+	const [mode, setMode] = useState<Mode>(advance ? "income" : (existing?.kind ?? "expense"));
+	const [accountId, setAccountId] = useState(existing?.account ?? cash[0]?.id ?? "");
+	const [category, setCategory] = useState<Category>(existing?.category ?? "其他");
+	const [meal, setMeal] = useState<Transaction["meal"]>(existing?.meal);
+	const [person, setPerson] = useState(existing?.counterparty ?? "");
+	const [merchant, setMerchant] = useState("");
+	const [name, setName] = useState(existing?.name ?? (advance ? `${advance.name}回款` : ""));
+	const [detected, setDetected] = useState("");
 	const [error, setError] = useState("");
-	const currency = data.accounts.find(account => account.id === accountId)?.currency;
-	const availableAdvances = data.transactions.filter(
-		row =>
-			row.kind === "advance" &&
-			row.status === "done" &&
-			(row.id === existing?.reference || outstanding(data.transactions, row) > 0) &&
-			data.accounts.find(account => account.id === row.account)?.currency === currency
-	);
+	const [flowId, setFlowId] = useState(originalLink?.id ?? "");
+	const [side, setSide] = useState<FundLink["side"] | "">(advance ? "receive" : (originalLink?.side ?? ""));
+	const typeGroup = useId();
+	const caseOnly = !existing && (mode === "payable" || mode === "receivable");
+	const createCase = caseOnly || (!existing && !flowId && (mode === "advance" || mode === "prefunded"));
+	const imported = !!existing && (!existing.manual || !cash.some(account => account.id === existing.account));
+	const account = data.accounts.find(item => item.id === accountId);
+	const currency = account?.currency ?? "TWD";
+	const kind: Transaction["kind"] =
+		mode === "prefunded" ? "repayment" : mode === "payable" || mode === "receivable" ? "expense" : mode;
+	const selected = flows.find(flow => flow.id === flowId);
+	const base = {
+		...existing,
+		id: existing?.id ?? "",
+		name,
+		kind,
+		account: accountId,
+		date: existing?.date ?? today,
+		amount: existing?.amount ?? 0,
+		status: existing?.status ?? "done"
+	} satisfies Transaction;
+	const possibleSides = selected ? allowedFlowSides(base, selected, data) : [];
+	const paired = existing?.peer && ["transfer", "settlement"].includes(existing.kind);
+	const modes: Mode[] = !existing
+		? (Object.keys(createModes) as Mode[])
+		: ["income", "repayment"].includes(existing.kind)
+			? ["income", "repayment"]
+			: [...new Set<Mode>(["expense", "advance", existing.kind])];
+	function choose(next: Mode) {
+		setMode(next);
+		setError("");
+	}
+	function classify() {
+		if (!name.trim()) return;
+		const rule = matchKeyword(name, data.rules, "merchant");
+		const parsed = infer(name.trim());
+		const detectedMode = !existing && parsed.mode;
+		if (detectedMode) choose(detectedMode);
+		if (rule?.category || parsed.category) setCategory(rule?.category ?? parsed.category!);
+		if (rule?.meal || parsed.meal) setMeal(rule?.meal ?? parsed.meal);
+		if (parsed.person && !person) setPerson(parsed.person.trim());
+		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
+		setDetected(
+			[
+				detectedMode && modeLabel(detectedMode),
+				rule?.name,
+				rule?.category ?? parsed.category,
+				rule?.meal ?? parsed.meal
+			]
+				.filter(Boolean)
+				.join(" · ")
+		);
+	}
 
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		setError("");
 		const form = new FormData(event.currentTarget);
-		const date = String(form.get("date"));
-		const amount = Number(form.get("amount"));
-		const own = kind === "advance" || kind === "split" ? Number(form.get("own")) : undefined;
-		const reference = kind === "repayment" ? String(form.get("reference")) : undefined;
-		const target = data.accounts.find(account => account.id === form.get("peer"));
-		if (
-			(kind === "transfer" || kind === "settlement") &&
-			(!target ||
-				target.id === accountId ||
-				(target.currency === currency && Number(form.get("peerAmount")) !== amount))
-		) {
-			setError("請確認轉入帳戶。同幣別轉帳的轉入與轉出金額須相同。");
+		const amount = imported && existing ? existing.amount : Number(form.get("amount"));
+		const date = imported && existing ? existing.date : String(form.get("date") ?? existing?.date ?? today);
+		const row = transactionSchema.safeParse({
+			...base,
+			id: existing?.id ?? crypto.randomUUID(),
+			name,
+			date,
+			amount,
+			time: imported ? existing?.time : String(form.get("time") ?? "") || undefined,
+			posted: imported ? existing?.posted : date,
+			category,
+			meal: category === "餐飲" ? meal : undefined,
+			memo: String(form.get("memo") ?? ""),
+			manual: existing ? existing.manual : true,
+			raw: existing?.raw,
+			counterparty: person.trim() || undefined,
+			peer: kind === "transfer" || kind === "settlement" ? existing?.peer : undefined
+		});
+		if (!row.success || !amount || (!caseOnly && !account)) {
+			setError("請確認交易名稱、金額和現金帳戶。");
 			return;
 		}
-		if (kind === "advance" && own != null && own > amount) {
-			setError("個人自付金額須小於或等於交易金額。");
-			return;
-		}
-		if (reference) {
-			const original = availableAdvances.find(row => row.id === reference);
-			const balance = original
-				? outstanding(
-						data.transactions.filter(row => row.id !== existing?.id),
-						original
-					)
-				: 0;
-			if (amount > balance) {
-				setError(`回款金額超過未收金額 ${money(balance, currency)}。`);
+		if (selected && !caseOnly) {
+			if (!possibleSides.some(plan => plan.side === side)) {
+				setError("請選擇與這筆交易的帳戶、方向與幣別相符的環節。");
 				return;
 			}
-		}
-		const waiting = hermes || form.has("waiting");
-		const counterparty = kind === "split" ? String(form.get("counterparty")) : undefined;
-		const parsed = transactionSchema.safeParse({
-			...existing,
-			id: existing?.id ?? crypto.randomUUID(),
-			name: form.get("name"),
-			date,
-			posted: form.get("posted") || undefined,
-			account: accountId,
-			amount,
-			kind,
-			category: kind === "expense" || kind === "income" || kind === "split" ? category : undefined,
-			meal:
-				(kind === "expense" || kind === "split") && category === "餐飲"
-					? form.get("meal") || undefined
-					: undefined,
-			peer:
-				kind === "transfer" || kind === "settlement"
-					? {
-							...existing?.peer,
-							date: existing?.peer?.date ?? date,
-							account: form.get("peer"),
-							amount: Number(form.get("peerAmount"))
-						}
-					: undefined,
-			own,
-			counterparty,
-			payment: String(form.get("payment") ?? "") || undefined,
-			time: String(form.get("time") ?? "") || undefined,
-			reserved: waiting && (form.has("reserved") || existing?.reserved),
-			details:
-				kind === "split"
-					? [
-							{ name: `${counterparty}代付`, amount: -(own ?? amount) },
-							{ name: "先前代付抵銷", amount: (own ?? amount) - amount }
-						]
-					: undefined,
-			reference,
-			memo: form.get("memo"),
-			status: waiting ? "waiting" : existing?.status === "pending" ? "pending" : "done",
-			manual: existing ? existing.manual : true
-		});
-		if (!parsed.success) {
-			setError("請檢查必填欄位與金額。");
+			onSave(connectRow(row.data, selected, side as FundLink["side"]));
 			return;
 		}
-		onSave(parsed.data);
+		if (!createCase) {
+			onSave({
+				...row.data,
+				flowLink: undefined,
+				unlinkedFlow: !!originalLink || existing?.unlinkedFlow,
+				reference: originalLink ? undefined : existing?.reference
+			});
+			return;
+		}
+
+		const expectedIn = mode === "advance" ? Number(form.get("expectedIn")) : amount;
+		const expectedOut =
+			mode === "prefunded" ? Number(form.get("expectedOut")) : mode === "receivable" ? 0 : amount;
+		const flow = fundFlowSchema.safeParse({
+			id: `F-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+			name,
+			kind: mode,
+			currency,
+			from: mode === "payable" ? "我" : person.trim(),
+			via: mode === "receivable" ? undefined : mode === "payable" ? person.trim() : "我",
+			to: mode === "receivable" ? "我" : merchant.trim(),
+			expectedIn,
+			expectedOut,
+			externalPaid: mode === "payable" ? amount : undefined
+		});
+		if (!flow.success) {
+			setError("請確認往來對象、店家與預計金額。");
+			return;
+		}
+		onSave(
+			caseOnly ? undefined : connectRow(row.data, flow.data, mode === "advance" ? "purchase" : "receive"),
+			flow.data
+		);
 	}
+
 	return (
-		<Dialog
-			title={advance ? "登記回款" : existing ? "編輯交易" : hermes ? "新增 Hermes 記錄" : "新增記錄"}
-			close={close}
-		>
+		<Dialog title={existing ? "編輯交易" : "新增記錄"} close={close}>
 			<form className="dialog-form" onSubmit={submit}>
+				<Field label="交易名稱">
+					<input
+						name="name"
+						className="input field-control"
+						value={name}
+						onChange={event => {
+							setName(event.target.value);
+							setDetected("");
+						}}
+						onBlur={classify}
+						required
+					/>
+				</Field>
+				<fieldset className="fieldset transaction-modes">
+					<legend className="fieldset-legend">類型</legend>
+					<div className="transaction-type-group">
+						{(paired ? [existing.kind] : modes).map(value => (
+							<label key={value} className={`btn btn-sm ${mode === value ? "btn-primary" : ""}`}>
+								<input
+									className="radio radio-xs sr-only"
+									name={typeGroup}
+									type="radio"
+									checked={mode === value}
+									onChange={() => choose(value)}
+								/>
+								{existing ? kindLabels[value as Transaction["kind"]] : modeLabel(value)}
+							</label>
+						))}
+					</div>
+				</fieldset>
+				{detected && (
+					<output className="form-recognition" aria-live="polite">
+						已辨識 {detected}
+					</output>
+				)}
 				<div className="form-grid">
-					<Field label="類型">
-						<Select
-							value={kind}
-							onChange={event => {
-								const next = event.target.value as Kind;
-								setKind(next);
-								setCategory(next === "income" ? "工作收入" : "餐飲");
-							}}
-							disabled={!!advance || hermes}
-						>
-							{Object.entries(kindLabels).map(([key, label]) => (
-								<option key={key} value={key}>
-									{label}
-								</option>
-							))}
-						</Select>
-					</Field>
-					<Field label="交易日期">
+					{!caseOnly && (
+						<>
+							<Field label="交易日期">
+								<input
+									className="input field-control"
+									name="date"
+									type="date"
+									defaultValue={existing?.date ?? today}
+									readOnly={imported}
+									required
+								/>
+							</Field>
+							<Field label="帳戶">
+								{existing ? (
+									<input className="input field-control" value={account?.name ?? "—"} readOnly />
+								) : (
+									<Select
+										value={accountId}
+										onChange={event => {
+											setAccountId(event.target.value);
+											setSide("");
+										}}
+										required
+									>
+										{!cash.length && <option value="">請先新增現金帳戶</option>}
+										{cash.map(item => (
+											<option key={item.id} value={item.id}>
+												{item.name}
+											</option>
+										))}
+									</Select>
+								)}
+							</Field>
+						</>
+					)}
+					<Field
+						label={
+							mode === "payable"
+								? `對方已墊金額（${currency}）`
+								: mode === "receivable"
+									? `預計收款（${currency}）`
+									: `金額（${currency}）`
+						}
+					>
 						<input
-							className="input field-control"
-							name="date"
-							type="date"
-							defaultValue={existing?.date ?? DEMO_DAY}
-							required
-						/>
-					</Field>
-					<Field label="交易名稱" wide>
-						<input
-							className="input field-control"
-							name="name"
-							placeholder={kind === "repayment" ? "例如：活動組匯款" : "例如：午餐便當"}
-							required
-							defaultValue={existing?.name ?? (advance ? `${advance.name}回款` : undefined)}
-						/>
-					</Field>
-					<Field label={kind === "transfer" || kind === "settlement" ? "轉出帳戶" : "帳戶"}>
-						<Select value={accountId} onChange={event => setAccountId(event.target.value)}>
-							{data.accounts
-								.filter(account => !advance || account.currency === currency)
-								.map(account => (
-									<option key={account.id} value={account.id}>
-										{account.name}
-									</option>
-								))}
-						</Select>
-					</Field>
-					<Field label={`金額（${currency ?? "TWD"}）`}>
-						<input
-							className="input field-control"
 							name="amount"
+							className="input field-control"
 							type="number"
 							min="0.01"
-							step="any"
+							step="0.01"
+							readOnly={imported}
 							defaultValue={existing?.amount}
 							required
 						/>
 					</Field>
-					{(kind === "income" || kind === "expense" || kind === "split") && (
-						<Field label="分類">
-							<Select
-								value={category}
-								onChange={event => setCategory((event.target.value as Transaction["category"]) ?? "其他")}
-							>
-								{categories.map(item => (
-									<option key={item}>{item}</option>
-								))}
-							</Select>
+					{!caseOnly && (
+						<Field label="交易時間">
+							<input
+								className="input field-control"
+								type="time"
+								name="time"
+								readOnly={imported}
+								defaultValue={existing?.time}
+							/>
 						</Field>
 					)}
-					{(kind === "expense" || kind === "split") && category === "餐飲" && (
-						<Field label="餐別">
-							<Select name="meal" defaultValue={existing?.meal ?? ""}>
-								<option value="">未指定</option>
-								{meals.map(item => (
-									<option key={item}>{item}</option>
-								))}
-							</Select>
-						</Field>
-					)}
-					{(kind === "transfer" || kind === "settlement") && (
+					{createCase && (
 						<>
-							<Field label="轉入帳戶">
-								<Select key={accountId} name="peer" required defaultValue={existing?.peer?.account ?? ""}>
-									<option value="" disabled>
-										選擇帳戶
-									</option>
-									{data.accounts
-										.filter(
-											account =>
-												account.id !== accountId && (kind !== "settlement" || account.type === "信用卡")
-										)
-										.map(account => (
-											<option key={account.id} value={account.id}>
-												{account.name}
-											</option>
-										))}
-								</Select>
-							</Field>
-							<Field label="轉入金額（轉入帳戶原幣）">
+							<Field label={mode === "receivable" ? "客戶" : "往來對象"}>
 								<input
 									className="input field-control"
-									name="peerAmount"
-									type="number"
-									min="0.01"
-									step="any"
-									defaultValue={existing?.peer?.amount}
+									value={person}
+									onChange={event => setPerson(event.target.value)}
 									required
 								/>
 							</Field>
+							{mode !== "receivable" && (
+								<Field label="店家或用途">
+									<input
+										className="input field-control"
+										value={merchant}
+										onChange={event => setMerchant(event.target.value)}
+										required
+									/>
+								</Field>
+							)}
+							{mode === "advance" && (
+								<Field label="預計收回">
+									<input
+										name="expectedIn"
+										className="input field-control"
+										type="number"
+										min="0.01"
+										step="0.01"
+										required
+									/>
+								</Field>
+							)}
+							{mode === "prefunded" && (
+								<Field label="預計付款">
+									<input
+										name="expectedOut"
+										className="input field-control"
+										type="number"
+										min="0.01"
+										step="0.01"
+										required
+									/>
+								</Field>
+							)}
 						</>
 					)}
-					{(kind === "advance" || kind === "split") && (
-						<Field label="個人自付">
-							<input
-								className="input field-control"
-								name="own"
-								type="number"
-								min="0"
-								step="any"
-								defaultValue={existing?.own ?? 0}
-								required
-							/>
-						</Field>
-					)}
-					{kind === "split" && (
-						<Field label="往來對象">
-							<input
-								className="input field-control"
-								name="counterparty"
-								defaultValue={existing?.counterparty}
-								required
-							/>
-						</Field>
-					)}
-					{kind === "repayment" && (
-						<Field label="對應代墊" wide>
-							<Select
-								key={accountId}
-								name="reference"
-								required
-								defaultValue={advance?.id ?? existing?.reference ?? ""}
-							>
-								<option value="" disabled>
-									{availableAdvances.length ? "選擇代墊記錄" : "此幣別沒有可回收代墊"}
-								</option>
-								{availableAdvances.map(row => (
-									<option key={row.id} value={row.id}>
-										{row.name} · 尚待 {money(outstanding(data.transactions, row), currency)}
-									</option>
-								))}
-							</Select>
-						</Field>
-					)}
-					{!advance && (
-						<Field label="入帳日期">
-							<input
-								className="input field-control"
-								name="posted"
-								type="date"
-								defaultValue={existing?.posted}
-							/>
-						</Field>
-					)}
-					<Field label="交易時間">
-						<input className="input field-control" name="time" type="time" defaultValue={existing?.time} />
-					</Field>
-					<Field label="結帳方式">
-						<Select name="payment" defaultValue={existing?.payment ?? ""}>
-							<option value="">自動辨識</option>
-							{[...new Set([...paymentChoices, ...(existing?.payment ? [existing.payment] : [])])].map(
-								choice => (
-									<option key={choice}>{choice}</option>
-								)
+					{!caseOnly && !paired && (
+						<>
+							<Field label="分類">
+								<Select value={category} onChange={event => setCategory(event.target.value as Category)}>
+									{categories.map(value => (
+										<option key={value}>{value}</option>
+									))}
+								</Select>
+							</Field>
+							{category === "餐飲" && (
+								<Field label="餐別">
+									<Select
+										value={meal ?? ""}
+										onChange={event => setMeal((event.target.value || undefined) as Transaction["meal"])}
+									>
+										<option value="">未指定</option>
+										{meals.map(value => (
+											<option key={value}>{value}</option>
+										))}
+									</Select>
+								</Field>
 							)}
-						</Select>
-					</Field>
-					<Field label={hermes ? "消費備註" : "備註"} wide>
-						<input className="input field-control" name="memo" defaultValue={existing?.memo} />
-					</Field>
-					{!hermes && kind === "expense" && !existing?.review && (
-						<label className="check-label field-wide">
-							<Checkbox name="waiting" defaultChecked={existing?.status === "waiting"} />
-							先暫存，等待入帳明細
-						</label>
+						</>
 					)}
+					{!caseOnly && (
+						<>
+							<Field label="連結資金流向" wide>
+								<Select
+									value={flowId}
+									onChange={event => {
+										const id = event.target.value;
+										const flow = flows.find(item => item.id === id);
+										const compatible = flow ? allowedFlowSides(base, flow, data) : [];
+										setFlowId(id);
+										setSide(compatible.length === 1 ? compatible[0].side : "");
+										setError("");
+									}}
+								>
+									<option value="" disabled={paired && existing?.kind === "transfer"}>
+										不連結
+									</option>
+									{flows.map(flow => (
+										<option key={flow.id} value={flow.id}>
+											{flow.id} · {flowLabels[flow.kind]} · {flow.name}
+										</option>
+									))}
+								</Select>
+							</Field>
+							{selected && (
+								<Field label="對應環節" wide>
+									<Select
+										value={possibleSides.some(plan => plan.side === side) ? side : ""}
+										required
+										onChange={event => setSide(event.target.value as FundLink["side"])}
+									>
+										<option value="">{possibleSides.length ? "選擇環節" : "交易帳戶、方向或幣別不符"}</option>
+										{possibleSides.map(plan => (
+											<option key={plan.side} value={plan.side}>
+												{plan.label}
+											</option>
+										))}
+									</Select>
+								</Field>
+							)}
+						</>
+					)}
+					<Field label="備註" wide>
+						<input name="memo" className="input field-control" defaultValue={existing?.memo} />
+					</Field>
 				</div>
 				{error && (
 					<p className="form-error" role="alert">
@@ -325,32 +432,9 @@ export default function TransactionForm({
 					</p>
 				)}
 				<div className="form-actions">
-					{hermes && data.transactions.some(row => row.status === "waiting") && (
-						<Button
-							onClick={event => {
-								const draft = data.transactions.find(row => row.status === "waiting");
-								const form = event.currentTarget.form;
-								if (!draft || !form) return;
-								for (const [key, value] of Object.entries({
-									name: draft.name,
-									amount: String(draft.amount),
-									memo: draft.memo ?? ""
-								})) {
-									const input = form.elements.namedItem(key);
-									if (input instanceof HTMLInputElement) input.value = value;
-								}
-								setAccountId(draft.account);
-								setCategory(draft.category ?? "餐飲");
-							}}
-						>
-							沿用上筆暫存
-						</Button>
-					)}
-					<Button variant="quiet" onClick={close}>
-						取消
-					</Button>
-					<Button variant="primary" type="submit">
-						{hermes ? "保存待配對記錄" : "儲存記錄"}
+					<Button onClick={close}>取消</Button>
+					<Button type="submit" variant="primary">
+						儲存記錄
 					</Button>
 				</div>
 			</form>

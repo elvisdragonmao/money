@@ -9,13 +9,23 @@ import {
 	type Transaction,
 	type Workspace
 } from "@/data/model";
-import { PostingTable } from "@/features/journal/PostingTable";
+import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
 import { AccountName, Badge, Button } from "@/ui/components";
 
-export function RepaymentHistory({ advance, data }: { advance: Transaction; data: Workspace }) {
+function RepaymentHistory({ advance, data }: { advance: Transaction; data: Workspace }) {
 	const account = data.accounts.find(row => row.id === advance.account);
+	const flows = flowsFor(data);
+	const link = linkOf(advance, flows);
 	const history = data.transactions
-		.filter(row => row.kind === "repayment" && row.reference === advance.id && row.status === "done")
+		.filter(row => {
+			const payment = linkOf(row, flows);
+			return (
+				row.status === "done" &&
+				(link
+					? payment?.id === link.id && payment?.side === "receive"
+					: row.kind === "repayment" && row.reference === advance.id)
+			);
+		})
 		.toSorted((a, b) => a.date.localeCompare(b.date));
 	return (
 		<details className="calculation-details">
@@ -78,24 +88,32 @@ export default function EntryDetail({
 	data,
 	edit,
 	repay,
-	confirm,
-	showPostings = true
+	confirm
 }: {
 	row: Transaction;
 	data: Workspace;
 	edit?: () => void;
 	repay?: (advance: Transaction) => void;
 	confirm?: () => void;
-	showPostings?: boolean;
 }) {
 	const account = data.accounts.find(item => item.id === row.account);
+	const flows = flowsFor(data);
+	const flowLink = linkOf(row, flows);
+	const flow = flows.find(item => item.id === flowLink?.id);
+	const position = flow ? summarizeFlow(flow, flowBalances(data, flows)) : undefined;
 	const target = data.accounts.find(item => item.id === row.peer?.account);
 	const payment = getPayment(row, data.accounts, data.rules);
 	const advance =
 		row.kind === "advance"
 			? row
-			: data.transactions.find(item => item.id === row.reference && item.kind === "advance");
-	const remaining = advance ? outstanding(data.transactions, advance) : 0;
+			: data.transactions.find(item => {
+					const link = linkOf(item, flows);
+					return (
+						item.kind === "advance" &&
+						(flowLink ? link?.id === flowLink.id && link?.side === "purchase" : item.id === row.reference)
+					);
+				});
+	const remaining = position?.dueIn ?? (advance ? outstanding(data.transactions, advance) : 0);
 	const advanceUnit = data.accounts.find(item => item.id === advance?.account)?.currency;
 	const positive = row.kind === "income" || row.kind === "repayment";
 	const review = row.status !== "done";
@@ -190,7 +208,7 @@ export default function EntryDetail({
 					<dl className="entry-evidence">
 						<div>
 							<dt>先付款</dt>
-							<dd>{money(advance.amount, advanceUnit)}</dd>
+							<dd>{money(position?.paid.purchase ?? advance.amount, advanceUnit)}</dd>
 						</div>
 						<div>
 							<dt>個人自付</dt>
@@ -198,7 +216,12 @@ export default function EntryDetail({
 						</div>
 						<div>
 							<dt>已收回</dt>
-							<dd>{money(advance.amount - (advance.own ?? 0) - remaining, advanceUnit)}</dd>
+							<dd>
+								{money(
+									position?.paid.receive ?? advance.amount - (advance.own ?? 0) - remaining,
+									advanceUnit
+								)}
+							</dd>
 						</div>
 						<div>
 							<dt>尚待收回</dt>
@@ -226,11 +249,10 @@ export default function EntryDetail({
 					</div>
 				</dl>
 			)}
-			{showPostings && !review && (
-				<details className="calculation-details">
-					<summary>查看複式分錄</summary>
-					<PostingTable row={row} data={data} />
-				</details>
+			{flowLink && (
+				<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(flowLink.id)}`}>
+					流向 ID · {flowLink.id}
+				</a>
 			)}
 			<div className="entry-actions">
 				{edit && <Button onClick={edit}>編輯交易</Button>}

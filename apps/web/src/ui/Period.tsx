@@ -1,4 +1,4 @@
-import { CalendarDotsIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { createContext, type FormEvent, type ReactNode, useContext, useRef, useState } from "react";
 import { DEMO_DAY, shortDate } from "@/data/model";
 import { Button, Field, Select, useDismissDetails } from "@/ui/components";
@@ -107,7 +107,6 @@ export function PeriodPicker() {
 			</Button>
 			<details ref={popover} className="filter-menu period-menu">
 				<summary className="btn control">
-					<CalendarDotsIcon size={17} />
 					{periodText(period)} <CaretDownIcon size={13} />
 				</summary>
 				<div className="filter-popover period-popover" aria-label="時間範圍">

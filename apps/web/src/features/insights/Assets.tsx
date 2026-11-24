@@ -1,3 +1,4 @@
+import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { type FormEvent, useState } from "react";
 import {
 	type Account,
@@ -22,7 +23,7 @@ import {
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
-	const value = assetSummary(data);
+	const value = assetSummary(data, outstandingAdvances(data));
 	const availableUsd = value.tracked
 		.filter(
 			({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)
@@ -31,6 +32,9 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 	return (
 		<>
 			<PageHead title="帳戶與資產">
+				<a className="btn control" href="#/sync">
+					資料來源
+				</a>
 				<AddButton onClick={() => setEditor("new")} label="新增帳戶" />
 			</PageHead>
 			<div className="account-available">

@@ -1,4 +1,3 @@
-import { CaretRightIcon } from "@phosphor-icons/react";
 import { type FormEvent, useState } from "react";
 import {
 	categories,
@@ -10,21 +9,53 @@ import {
 	type Rule,
 	type Workspace
 } from "@/data/model";
-import { Badge, Button, Empty, Field, PanelTitle, Select } from "@/ui/components";
+import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
+
+const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
+type Group = keyof typeof groups;
 
 export default function RuleBook({ data, save }: { data: Workspace; save: (rules: Rule[]) => void }) {
+	const [kind, setKind] = useState<Group>("merchant");
+	const [editing, setEditing] = useState<string>();
+	const [confirm, setConfirm] = useState<string>();
+	const [error, setError] = useState<{ id: string; message: string }>();
 	const [result, setResult] = useState<{
 		merchant: string;
 		category: string;
 		payment: string;
 		source: string;
 	}>();
-	function store(rule: Rule) {
-		save(
-			data.rules.some(item => item.id === rule.id)
-				? data.rules.map(item => (item.id === rule.id ? rule : item))
-				: [...data.rules, rule]
-		);
+	function store(event: FormEvent<HTMLFormElement>, initial?: Rule) {
+		event.preventDefault();
+		const id = initial?.id ?? "new";
+		const fields = new FormData(event.currentTarget);
+		const keyword = String(fields.get("keyword") ?? "").trim();
+		const name = String(fields.get("name") ?? "").trim();
+		if (
+			!keyword ||
+			!name ||
+			data.rules.some(
+				rule =>
+					rule.id !== initial?.id &&
+					(rule.kind ?? "merchant") === kind &&
+					rule.keyword.toLowerCase() === keyword.toLowerCase()
+			)
+		) {
+			setError({ id, message: "請填寫辨識結果和未使用的關鍵字。" });
+			return;
+		}
+		const rule: Rule = {
+			id: initial?.id ?? crypto.randomUUID(),
+			kind,
+			keyword,
+			name,
+			category: (fields.get("category") as Category) || "其他",
+			meal: (fields.get("meal") as Rule["meal"]) || undefined
+		};
+		save(initial ? data.rules.map(item => (item.id === rule.id ? rule : item)) : [...data.rules, rule]);
+		if (!initial) event.currentTarget.reset();
+		setEditing(undefined);
+		setError(undefined);
 	}
 	function test(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -44,54 +75,187 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 			source
 		});
 	}
+	const rows = data.rules.filter(rule => (rule.kind ?? "merchant") === kind);
 	return (
 		<section className="panel later-panel" id="recognition-rules">
-			<PanelTitle>關鍵字辨識規則</PanelTitle>
-			<RuleEditor rules={data.rules} store={store} />
-			{data.rules.length ? (
-				<div className="rule-list">
-					{data.rules.toReversed().map(rule => (
-						<details key={rule.id}>
-							<summary>
-								<CaretRightIcon size={14} />
-								<code>{rule.keyword}</code>
-								<span>{rule.name}</span>
-								<Badge>{rule.kind === "payment" ? "結帳方式" : "商家"}</Badge>
-							</summary>
-							<RuleEditor
-								initial={rule}
-								rules={data.rules}
-								store={store}
-								remove={() => save(data.rules.filter(item => item.id !== rule.id))}
-							/>
-						</details>
-					))}
-				</div>
-			) : (
-				<Empty text="目前沒有辨識規則" />
-			)}
-			<details className="calculation-details panel-inner">
-				<summary>內建結帳方式</summary>
-				<dl className="amount-list">
-					{paymentRules.map(rule => (
-						<div key={rule.keyword}>
-							<dt>{rule.name}</dt>
-							<dd>
-								<code>{rule.keyword}</code>
-							</dd>
-						</div>
-					))}
-				</dl>
-			</details>
+			<PanelTitle
+				actions={
+					<div className="tabs tabs-box" aria-label="規則類型">
+						{(Object.entries(groups) as [Group, string][]).map(([key, label]) => (
+							<button
+								className={`tab ${key === kind ? "tab-active" : ""}`}
+								type="button"
+								key={key}
+								aria-pressed={kind === key}
+								onClick={() => {
+									setKind(key);
+									setEditing(undefined);
+									setConfirm(undefined);
+									setError(undefined);
+								}}
+							>
+								{label}
+							</button>
+						))}
+					</div>
+				}
+			>
+				關鍵字辨識規則
+			</PanelTitle>
+			<div className="overflow-x-auto">
+				<table className="table table-sm data-table recognition-table">
+					<thead>
+						<tr>
+							<th scope="col">備註包含</th>
+							<th scope="col">辨識結果</th>
+							<th scope="col">支出分類</th>
+							<th scope="col">餐別</th>
+							<th scope="col" className="end-col">
+								操作
+							</th>
+						</tr>
+					</thead>
+					<tbody key={kind}>
+						{[undefined, ...rows].map(rule => {
+							const id = rule?.id ?? "new";
+							const active = !rule || editing === rule.id;
+							const form = `recognition-${id}`;
+							return (
+								<tr key={id} className={!rule ? "rule-new" : undefined}>
+									<td>
+										{active ? (
+											<input
+												form={form}
+												name="keyword"
+												aria-label="備註包含"
+												className="input input-sm field-control"
+												required
+												maxLength={75}
+												defaultValue={rule?.keyword}
+											/>
+										) : (
+											<code>{rule.keyword}</code>
+										)}
+									</td>
+									<td>
+										{active ? (
+											<input
+												form={form}
+												name="name"
+												aria-label="辨識結果"
+												className="input input-sm field-control"
+												required
+												maxLength={60}
+												defaultValue={rule?.name}
+											/>
+										) : (
+											rule.name
+										)}
+									</td>
+									<td>
+										{kind === "payment" ? (
+											"—"
+										) : active ? (
+											<Select
+												form={form}
+												name="category"
+												aria-label="支出分類"
+												defaultValue={rule?.category ?? "其他"}
+											>
+												{categories.map(item => (
+													<option key={item}>{item}</option>
+												))}
+											</Select>
+										) : (
+											rule.category
+										)}
+									</td>
+									<td>
+										{kind === "payment" ? (
+											"—"
+										) : active ? (
+											<Select form={form} name="meal" aria-label="餐別" defaultValue={rule?.meal ?? ""}>
+												<option value="">未指定</option>
+												{meals.map(item => (
+													<option key={item}>{item}</option>
+												))}
+											</Select>
+										) : (
+											(rule.meal ?? "—")
+										)}
+									</td>
+									<td className="end-col">
+										{active ? (
+											<form id={form} className="inline-actions" onSubmit={event => store(event, rule)}>
+												{rule && (
+													<Button
+														onClick={() => {
+															setEditing(undefined);
+															setError(undefined);
+														}}
+													>
+														取消
+													</Button>
+												)}
+												<Button variant={rule ? "default" : "primary"} type="submit">
+													{rule ? "更新" : "新增規則"}
+												</Button>
+											</form>
+										) : (
+											<div className="inline-actions">
+												<Button
+													variant="quiet"
+													aria-label={`編輯規則 ${rule.keyword}`}
+													onClick={() => {
+														setEditing(rule.id);
+														setConfirm(undefined);
+														setError(undefined);
+													}}
+												>
+													編輯
+												</Button>
+												<Button
+													variant="quiet"
+													onClick={() => {
+														if (confirm === rule.id) {
+															save(data.rules.filter(item => item.id !== rule.id));
+															setConfirm(undefined);
+														} else setConfirm(rule.id);
+													}}
+												>
+													{confirm === rule.id ? "確認刪除" : "刪除"}
+												</Button>
+											</div>
+										)}
+										{error?.id === id && (
+											<p role="alert" className="form-error">
+												{error.message}
+											</p>
+										)}
+									</td>
+								</tr>
+							);
+						})}
+						{kind === "payment" &&
+							paymentRules.map((rule, index) => (
+								<tr key={`builtin-${index}`}>
+									<td>
+										<code>{rule.keyword}</code>
+									</td>
+									<td>{rule.name}</td>
+									<td>—</td>
+									<td>—</td>
+									<td className="end-col">
+										<Badge>內建</Badge>
+									</td>
+								</tr>
+							))}
+					</tbody>
+				</table>
+			</div>
 			<form className="inline-fields panel-inner rule-test" onSubmit={test}>
 				<Field label="測試原始備註">
-					<input
-						name="memo"
-						className="input field-control"
-						required
-						maxLength={120}
-						defaultValue="LINE PAY * FAMI 032886"
-					/>
+					<input name="memo" className="input field-control" required maxLength={120} />
 				</Field>
 				<Field label="扣款帳戶">
 					<Select name="account" defaultValue="cube">
@@ -125,122 +289,5 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 				</dl>
 			)}
 		</section>
-	);
-}
-
-function RuleEditor({
-	initial,
-	rules,
-	store,
-	remove
-}: {
-	initial?: Rule;
-	rules: Rule[];
-	store: (rule: Rule) => void;
-	remove?: () => void;
-}) {
-	const [kind, setKind] = useState(initial?.kind ?? "merchant");
-	const [error, setError] = useState("");
-	const [confirm, setConfirm] = useState(false);
-	function submit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		const form = new FormData(event.currentTarget);
-		const keyword = String(form.get("keyword")).trim();
-		const name = String(form.get("name")).trim();
-		if (
-			!keyword ||
-			!name ||
-			rules.some(
-				rule =>
-					rule.id !== initial?.id &&
-					(rule.kind ?? "merchant") === kind &&
-					rule.keyword.toLowerCase() === keyword.toLowerCase()
-			)
-		) {
-			setError("請填寫辨識結果和未使用的關鍵字。");
-			return;
-		}
-		store({
-			id: initial?.id ?? crypto.randomUUID(),
-			kind,
-			keyword,
-			name,
-			category: (form.get("category") as Category) || "其他",
-			meal: (form.get("meal") as Rule["meal"]) || undefined
-		});
-		if (!initial) event.currentTarget.reset();
-		setError("");
-	}
-	return (
-		<form className="panel-inner" onSubmit={submit}>
-			<div className="inline-fields rule-form">
-				<Field label="規則類型">
-					<Select value={kind} onChange={event => setKind(event.target.value as "merchant" | "payment")}>
-						<option value="merchant">辨識商家</option>
-						<option value="payment">辨識結帳方式</option>
-					</Select>
-				</Field>
-				<Field label="備註包含">
-					<input
-						name="keyword"
-						required
-						maxLength={75}
-						className="input field-control"
-						defaultValue={initial?.keyword}
-						placeholder="例如 FAMI"
-					/>
-				</Field>
-				<Field label="辨識結果">
-					<input
-						name="name"
-						required
-						maxLength={60}
-						className="input field-control"
-						defaultValue={initial?.name}
-						placeholder={kind === "merchant" ? "商家名稱" : "結帳方式"}
-					/>
-				</Field>
-				{kind === "merchant" && (
-					<>
-						<Field label="支出分類">
-							<Select name="category" defaultValue={initial?.category ?? "其他"}>
-								{categories.map(item => (
-									<option key={item}>{item}</option>
-								))}
-							</Select>
-						</Field>
-						<Field label="餐別">
-							<Select name="meal" defaultValue={initial?.meal ?? ""}>
-								<option value="">未指定</option>
-								{meals.map(item => (
-									<option key={item}>{item}</option>
-								))}
-							</Select>
-						</Field>
-					</>
-				)}
-				<Button type="submit" variant="primary">
-					{initial ? "更新規則" : "新增規則"}
-				</Button>
-				{remove && (
-					<Button
-						variant={confirm ? "danger" : "quiet"}
-						onClick={() => (confirm ? remove() : setConfirm(true))}
-					>
-						{confirm ? "確認刪除" : "刪除規則"}
-					</Button>
-				)}
-				{confirm && (
-					<Button variant="quiet" onClick={() => setConfirm(false)}>
-						取消
-					</Button>
-				)}
-			</div>
-			{error && (
-				<p role="alert" className="form-error">
-					{error}
-				</p>
-			)}
-		</form>
 	);
 }

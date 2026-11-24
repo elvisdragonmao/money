@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Workspace } from "@/data/model";
 import { Badge, Button, Checkbox, Field, type Notify, PanelTitle, Select } from "@/ui/components";
 
@@ -23,25 +23,26 @@ export default function McpSettings({
 	notify: Notify;
 }) {
 	const [selected, select] = useState(clients[0]);
-	const saved = data.mcp?.clients ?? [];
+	const [saved, setSaved] = useState(data.mcp?.clients ?? []);
+	useEffect(() => {
+		setSaved(data.mcp?.clients ?? []);
+	}, [data.mcp]);
 	const permissionsFor = (name: string): Permission[] =>
 		saved.find(item => item.name === name)?.permissions ?? ["read"];
 	const active = permissionsFor(selected);
 	function toggle(key: Permission) {
-		save({
-			url,
+		const next = clients.map(name => ({
+			name,
 			enabled: true,
-			clients: clients.map(name => ({
-				name,
-				enabled: true,
-				permissions:
-					name === selected
-						? active.includes(key)
-							? active.filter(item => item !== key)
-							: [...active, key]
-						: permissionsFor(name)
-			}))
-		});
+			permissions:
+				name === selected
+					? active.includes(key)
+						? active.filter(item => item !== key)
+						: [...active, key]
+					: permissionsFor(name)
+		}));
+		setSaved(next);
+		save({ url, enabled: true, clients: next });
 	}
 	return (
 		<section className="panel">

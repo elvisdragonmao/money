@@ -1,9 +1,11 @@
+import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { useState } from "react";
 import {
 	assetSummary,
 	cashFlow,
 	DEMO_DAY,
 	getPayment,
+	isFlowTransfer,
 	money,
 	meals,
 	rates,
@@ -29,109 +31,78 @@ function amount(value: number | undefined) {
 	return value === undefined ? "—" : money(value);
 }
 
-export function AssetHero({ data, compact = false }: { data: Workspace; compact?: boolean }) {
-	const value = assetSummary(data);
-	const percent = Math.max(0, Math.min(100, (value.net / goal) * 100));
+export function AssetHero({ data }: { data: Workspace }) {
+	const value = assetSummary(data, outstandingAdvances(data));
 	return (
-		<section className={`asset-hero ${compact ? "asset-hero-compact" : "asset-hero-wide"}`}>
+		<section className="asset-hero asset-hero-compact">
 			<div className="hero-total">
 				<h2>淨資產</h2>
 				<strong>{money(value.net)}</strong>
-				{compact ? (
-					<>
-						<div className="asset-composition" role="img" aria-label="資金組成">
-							{[value.available, value.reserved, value.investing + value.receivable].map((part, index) => (
-								<i key={index} style={{ flexGrow: Math.max(0, part) }} />
-							))}
-						</div>
-						<dl className="amount-list hero-amount-list">
-							<div>
-								<dt>可用資金</dt>
-								<dd>{money(value.available)}</dd>
-							</div>
-							<div>
-								<dt>待入帳刷卡保留額</dt>
-								<dd>{money(value.reserved)}</dd>
-							</div>
-							<div>
-								<dt>投資與應收代墊</dt>
-								<dd>{money(value.investing + value.receivable)}</dd>
-							</div>
-						</dl>
-					</>
-				) : (
-					<p>已扣信用卡應付與刷卡保留額</p>
-				)}
-			</div>
-			{compact ? (
-				<div className="hero-bottom">
-					<span>帳上現金 {money(value.cash)}</span>
-					<a
-						className="btn control"
-						href="#/overview?section=assets"
-						onClick={event => {
-							const target = document.getElementById("asset-section");
-							if (target) {
-								event.preventDefault();
-								target.scrollIntoView({ block: "start" });
-								target.focus({ preventScroll: true });
-							}
-						}}
-					>
-						查看帳戶明細
-					</a>
+				<div className="asset-composition" role="img" aria-label="資金組成">
+					{[value.available, value.reserved, value.investing + value.receivable].map((part, index) => (
+						<i key={index} style={{ flexGrow: Math.max(0, part) }} />
+					))}
 				</div>
-			) : (
-				<>
-					<dl className="amount-list">
-						<div>
-							<dt>手頭可用台幣</dt>
-							<dd>{money(value.localCash)}</dd>
-						</div>
-						<div>
-							<dt>預留卡費後</dt>
-							<dd>{money(value.localCash - value.debt - value.reserved)}</dd>
-						</div>
-					</dl>
-					<div className="hero-goal">
-						<h2>大四畢業存款目標</h2>
-						<strong>{percent.toFixed(1)}%</strong>
-						<progress className="progress" value={percent} max={100} aria-label="存款目標進度" />
-						<span>距目標 {money(Math.max(0, goal - value.net))}</span>
+				<dl className="amount-list hero-amount-list">
+					<div>
+						<dt>可用資金</dt>
+						<dd>{money(value.available)}</dd>
 					</div>
-				</>
-			)}
-			{compact && (
-				<details className="calculation-details">
-					<summary>計算明細</summary>
-					<dl className="amount-list">
-						<div>
-							<dt>帳上現金</dt>
-							<dd>{money(value.cash)}</dd>
-						</div>
-						<div>
-							<dt>投資估值</dt>
-							<dd>{money(value.investing)}</dd>
-						</div>
-						<div>
-							<dt>代墊應收</dt>
-							<dd>{money(value.receivable)}</dd>
-						</div>
-						<div>
-							<dt>信用卡應付</dt>
-							<dd>{money(-value.debt)}</dd>
-						</div>
-						<div>
-							<dt>刷卡保留額</dt>
-							<dd>{money(-value.reserved)}</dd>
-						</div>
-					</dl>
-				</details>
-			)}
+					<div>
+						<dt>待入帳刷卡保留額</dt>
+						<dd>{money(value.reserved)}</dd>
+					</div>
+					<div>
+						<dt>投資與應收代墊</dt>
+						<dd>{money(value.investing + value.receivable)}</dd>
+					</div>
+				</dl>
+			</div>
+			<div className="hero-bottom">
+				<span>帳上現金 {money(value.cash)}</span>
+				<a
+					className="btn control"
+					href="#/overview?section=assets"
+					onClick={event => {
+						const target = document.getElementById("asset-section");
+						if (target) {
+							event.preventDefault();
+							target.scrollIntoView({ block: "start" });
+							target.focus({ preventScroll: true });
+						}
+					}}
+				>
+					查看帳戶明細
+				</a>
+			</div>
+			<details className="calculation-details">
+				<summary>計算明細</summary>
+				<dl className="amount-list">
+					<div>
+						<dt>帳上現金</dt>
+						<dd>{money(value.cash)}</dd>
+					</div>
+					<div>
+						<dt>投資估值</dt>
+						<dd>{money(value.investing)}</dd>
+					</div>
+					<div>
+						<dt>代墊應收</dt>
+						<dd>{money(value.receivable)}</dd>
+					</div>
+					<div>
+						<dt>信用卡應付</dt>
+						<dd>{money(-value.debt)}</dd>
+					</div>
+					<div>
+						<dt>刷卡保留額</dt>
+						<dd>{money(-value.reserved)}</dd>
+					</div>
+				</dl>
+			</details>
 		</section>
 	);
 }
-
 function buckets(rows: Transaction[], period: Period) {
 	if (period.mode === "day" || period.start === period.end) {
 		return [0, 6, 12, 18].map(hour => ({
@@ -257,7 +228,7 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 
 export const expenseRows = (rows: Transaction[]) =>
 	rows
-		.filter(row => row.status === "done" && !row.skip)
+		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row))
 		.flatMap(row =>
 			row.kind === "expense"
 				? [row]
@@ -266,7 +237,7 @@ export const expenseRows = (rows: Transaction[]) =>
 					: []
 		);
 export const incomeRows = (rows: Transaction[]) =>
-	rows.filter(row => row.status === "done" && row.kind === "income");
+	rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
 function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {
 	const groups = new Map<string, { value: number; rows: Transaction[] }>();
 	for (const row of rows) {
@@ -631,7 +602,8 @@ function HistoryChart({
 	const dates = Array.from({ length: steps }, (_, i) => dateOffset(DEMO_DAY, -(steps - 1 - i) * stride));
 	const values = dates.map(date => {
 		const later = data.transactions.filter(
-			row => row.date > date && row.date <= DEMO_DAY && row.status === "done" && !row.skip
+			row =>
+				row.date > date && row.date <= DEMO_DAY && row.status === "done" && !row.skip && !isFlowTransfer(row)
 		);
 		const delta = accountIds
 			? later.reduce((sum, row) => {
@@ -684,7 +656,7 @@ function HistoryChart({
 
 export function AssetSection({ data }: { data: Workspace }) {
 	const [institutionsOpen, setInstitutionsOpen] = useState<string[]>([]);
-	const value = assetSummary(data);
+	const value = assetSummary(data, outstandingAdvances(data));
 	const banks = new Map<string, typeof value.tracked>();
 	for (const entry of value.tracked) {
 		const id = entry.account.source ?? entry.account.id;

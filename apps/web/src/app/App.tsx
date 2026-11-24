@@ -1,6 +1,15 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { type Transaction, type Workspace, syncErrorCount } from "@/data/model";
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore
+} from "react";
+import { type FundFlow, type Transaction, type Workspace, syncErrorCount } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
 import { useWorkspace } from "@/data/workspace";
 import Review from "@/features/review/Review";
@@ -40,7 +49,7 @@ function subscribe(listener: () => void) {
 	return () => window.removeEventListener("hashchange", listener);
 }
 const getHash = () => location.hash;
-type TransactionEdit = { existing?: Transaction; advance?: Transaction; hermes?: boolean };
+type TransactionEdit = { existing?: Transaction; advance?: Transaction };
 
 export function App() {
 	const hash = useSyncExternalStore(subscribe, getHash);
@@ -110,9 +119,6 @@ export function App() {
 			trigger?.focus();
 		};
 	}, [mobile]);
-	useEffect(() => {
-		window.scrollTo(0, 0);
-	}, [route]);
 
 	function notify(message: string, undo?: () => void) {
 		setNotice({ message, undo, id: ++noticeId.current });
@@ -160,7 +166,6 @@ export function App() {
 	}
 
 	const add = () => setEditor({});
-	const hermes = () => setEditor({ hermes: true });
 	const edit = (existing: Transaction) => setEditor({ existing });
 	const repay = (advance: Transaction) => setEditor({ advance });
 	if (loggedOut) return <Login signIn={() => session(true)} />;
@@ -170,15 +175,23 @@ export function App() {
 			screen = <Overview data={data} add={add} />;
 			break;
 		case "ledger":
-			screen = <Ledger key={hash} data={data} add={add} edit={edit} hermes={hermes} repay={repay} />;
+			screen = <Ledger key={hash} data={data} add={add} edit={edit} repay={repay} />;
 			break;
 		case "flows":
 			screen = (
 				<Flows
+					key={hash}
 					data={data}
-					repay={repay}
-					hermes={hermes}
-					edit={edit}
+					record={edit}
+					save={flow =>
+						commit(
+							current => ({
+								...current,
+								flowCases: [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow]
+							}),
+							"已儲存資金流向"
+						)
+					}
 					confirm={row =>
 						commit(
 							current => ({
@@ -225,7 +238,6 @@ export function App() {
 					update={update}
 					notify={notify}
 					reset={() => commit(seed, "已還原帳本")}
-					logout={() => session(false)}
 					syncing={syncing}
 				/>
 			);
@@ -235,7 +247,6 @@ export function App() {
 				<Review
 					key={hash}
 					data={data}
-					hermes={hermes}
 					repay={repay}
 					add={add}
 					update={update}
@@ -324,7 +335,7 @@ export function App() {
 						<AnimatePresence initial={false} mode="wait">
 							<motion.div
 								key={route}
-								initial={reducedMotion ? false : { opacity: 0 }}
+								initial={false}
 								animate={{ opacity: 1 }}
 								exit={{ opacity: reducedMotion ? 1 : 0 }}
 								transition={{ duration: reducedMotion ? 0 : 0.14 }}
@@ -336,7 +347,7 @@ export function App() {
 										</div>
 									}
 								>
-									{screen}
+									<RouteContent reducedMotion={!!reducedMotion}>{screen}</RouteContent>
 								</Suspense>
 							</motion.div>
 						</AnimatePresence>
@@ -348,21 +359,19 @@ export function App() {
 							data={data}
 							existing={editor.existing}
 							advance={editor.advance}
-							hermes={editor.hermes}
 							close={() => setEditor(undefined)}
-							onSave={row => {
+							onSave={(row?: Transaction, flow?: FundFlow) => {
 								commit(
 									current => ({
 										...current,
-										transactions: current.transactions.some(item => item.id === row.id)
-											? current.transactions.map(item => (item.id === row.id ? row : item))
-											: [row, ...current.transactions]
+										transactions: row
+											? current.transactions.some(item => item.id === row.id)
+												? current.transactions.map(item => (item.id === row.id ? row : item))
+												: [row, ...current.transactions]
+											: current.transactions,
+										flowCases: flow ? [...(current.flowCases ?? []), flow] : current.flowCases
 									}),
-									row.status === "waiting"
-										? "已儲存至等待入帳"
-										: row.kind === "repayment"
-											? "已登記回款"
-											: "已儲存記錄"
+									flow ? "已儲存資金流向" : "已儲存記錄"
 								);
 								setEditor(undefined);
 							}}
@@ -401,6 +410,22 @@ export function App() {
 				</div>
 			</div>
 		</PeriodProvider>
+	);
+}
+
+function RouteContent({ children, reducedMotion }: { children: ReactNode; reducedMotion: boolean }) {
+	useLayoutEffect(() => {
+		window.scrollTo(0, 0);
+	}, []);
+	return (
+		<motion.div
+			className="route-content"
+			initial={reducedMotion ? false : { opacity: 0 }}
+			animate={{ opacity: 1 }}
+			transition={{ duration: reducedMotion ? 0 : 0.14 }}
+		>
+			{children}
+		</motion.div>
 	);
 }
 

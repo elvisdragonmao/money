@@ -44,6 +44,31 @@ export const accountSchema = z.object({
 	tone: z.enum(["green", "blue", "purple", "amber", "grey"]),
 	source: z.string().optional()
 });
+export const fundFlowSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().trim().min(1),
+	kind: z.enum(["advance", "payable", "prefunded", "receivable", "transfer"]),
+	currency: z.enum(currencies),
+	targetCurrency: z.enum(currencies).optional(),
+	from: z.string().trim().min(1),
+	via: z.string().trim().min(1).optional(),
+	to: z.string().trim().min(1),
+	fromAccount: z.string().optional(),
+	toAccount: z.string().optional(),
+	expectedIn: z.number().nonnegative(),
+	expectedOut: z.number().nonnegative(),
+	externalPaid: z.number().nonnegative().optional(),
+	origin: z.string().optional()
+});
+const fundLinkSchema = z.object({
+	id: z.string(),
+	side: z.enum(["receive", "purchase", "out", "in", "pair"])
+});
+export type FundFlow = z.infer<typeof fundFlowSchema>;
+export type FundLink = z.infer<typeof fundLinkSchema>;
+export function isFlowTransfer(row: Transaction) {
+	return !!row.flowLink && ["out", "in", "pair"].includes(row.flowLink.side);
+}
 export const transactionSchema = z.object({
 	id: z.string(),
 	date: z.iso.date(),
@@ -76,6 +101,8 @@ export const transactionSchema = z.object({
 	deferred: z.boolean().optional(),
 	counterparty: z.string().optional(),
 	externalKey: z.string().optional(),
+	flowLink: fundLinkSchema.optional(),
+	unlinkedFlow: z.boolean().optional(),
 	invoice: z
 		.object({
 			number: z.string(),
@@ -133,6 +160,7 @@ const ruleSchema = z.object({
 });
 export const workspaceSchema = z.object({
 	transactions: z.array(transactionSchema),
+	flowCases: z.array(fundFlowSchema).optional(),
 	accounts: z.array(accountSchema),
 	sources: z.array(sourceSchema),
 	runs: z.array(runSchema),
@@ -188,7 +216,7 @@ export function totals(rows: Transaction[], accounts: Account[]) {
 	let income = 0;
 	let expense = 0;
 	for (const row of rows) {
-		if (row.status !== "done" || row.skip) continue;
+		if (row.status !== "done" || row.skip || isFlowTransfer(row)) continue;
 		if (row.kind === "income") income += standardAmount(row, accounts);
 		if (row.kind === "expense") expense += standardAmount(row, accounts);
 		if (row.kind === "advance" || row.kind === "split")
@@ -278,12 +306,17 @@ export function cashFlow(rows: Transaction[], accounts: Account[]) {
 		if (row.status !== "done" || row.skip) return sum;
 		const amount = standardAmount(row, accounts);
 		if (row.kind === "settlement") return sum - amount;
-		if (row.kind === "transfer" || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資")
+		if (
+			row.kind === "transfer" ||
+			isFlowTransfer(row) ||
+			kinds.get(row.account) === "信用卡" ||
+			kinds.get(row.account) === "投資"
+		)
 			return sum;
 		return sum + (row.kind === "income" || row.kind === "repayment" ? amount : -amount);
 	}, 0);
 }
-export function assetSummary(data: Workspace) {
+export function assetSummary(data: Workspace, advanceReceivable?: number) {
 	const tracked = data.accounts.map(account => ({
 		account,
 		balance: balanceFor(account, data.transactions)
@@ -300,11 +333,13 @@ export function assetSummary(data: Workspace) {
 		.filter(row => row.status === "waiting" && row.reserved)
 		.reduce((total, row) => total + standardAmount(row, data.accounts), 0);
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
-	const receivable = advances.reduce(
-		(total, row) =>
-			total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts),
-		0
-	);
+	const receivable =
+		advanceReceivable ??
+		advances.reduce(
+			(total, row) =>
+				total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts),
+			0
+		);
 	const gains = tracked
 		.filter(({ account }) => account.type === "投資")
 		.reduce(

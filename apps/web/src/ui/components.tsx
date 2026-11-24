@@ -5,7 +5,6 @@ import {
 	ArrowsLeftRightIcon,
 	BankIcon,
 	CaretDownIcon,
-	CheckCircleIcon,
 	CreditCardIcon,
 	MagnifyingGlassIcon,
 	PlusIcon,
@@ -148,7 +147,6 @@ export function Field({
 export function Empty({ text, action }: { text: string; action?: ReactNode }) {
 	return (
 		<div className="empty">
-			<CheckCircleIcon size={28} />
 			<p>{text}</p>
 			{action}
 		</div>

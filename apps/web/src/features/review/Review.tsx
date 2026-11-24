@@ -1,3 +1,4 @@
+import { flowsFor, linkOf } from "@/features/flows/fundFlows";
 import {
 	ArrowsClockwiseIcon,
 	ArrowsLeftRightIcon,
@@ -18,7 +19,6 @@ import {
 import { type FormEvent, Fragment, useRef, useState } from "react";
 import {
 	type Account,
-	assetSummary,
 	DEMO_DAY,
 	getPayment,
 	matchKeyword,
@@ -26,6 +26,7 @@ import {
 	type Rule,
 	totals,
 	categories,
+	isFlowTransfer,
 	kindLabels,
 	meals,
 	money,
@@ -90,7 +91,8 @@ const categoryIcons = { 餐飲: CoffeeIcon, 交通: TrainIcon, 日用: ReceiptIc
 function detailText(row: Transaction, accounts: Account[]) {
 	if (row.skip) return "已標記未用餐";
 	if (row.kind === "transfer" && row.peer)
-		return `→ ${accounts.find(account => account.id === row.peer?.account)?.name ?? "另一帳戶"}`;
+		return `本人互轉 → ${accounts.find(account => account.id === row.peer?.account)?.name ?? "另一帳戶"}`;
+	if (isFlowTransfer(row)) return "本人互轉";
 	if (row.kind === "advance")
 		return `應收 ${money(row.amount - (row.own ?? 0), accounts.find(account => account.id === row.account)?.currency)}`;
 	if (row.category) return [row.category, row.meal].filter(Boolean).join(" / ");
@@ -102,13 +104,13 @@ type ReviewProps = {
 	update: (fn: (data: Workspace) => Workspace) => boolean;
 	notify: Notify;
 	add: () => void;
-	hermes: () => void;
+
 	repay: (row: Transaction) => void;
 	sync: () => void;
 	syncing: boolean;
 };
 
-export default function Review({ data, update, notify, add, hermes, repay, sync, syncing }: ReviewProps) {
+export default function Review({ data, update, notify, add, repay, sync, syncing }: ReviewProps) {
 	const params = new URLSearchParams(location.hash.split("?")[1]);
 	const requested = params.get("view") as ReviewView;
 	const [view, setView] = useState<ReviewView>(Object.hasOwn(reviewViews, requested) ? requested : "open");
@@ -126,6 +128,7 @@ export default function Review({ data, update, notify, add, hermes, repay, sync,
 	const filter = useRef<HTMLDetailsElement>(null);
 	useDismissDetails(filter);
 	const { accounts, transactions } = data;
+	const flows = flowsFor(data);
 
 	const cases = transactions.filter(
 		row => inRange(row.date, period) && (row.status !== "done" || row.review)
@@ -136,7 +139,6 @@ export default function Review({ data, update, notify, add, hermes, repay, sync,
 			cases.filter(row => (key === "open" ? row.status === "pending" : reviewGroup(row) === key)).length
 		])
 	);
-	const value = assetSummary(data);
 	const weekly = totals(
 		transactions.filter(row => inRange(row.date, preset("week", DEMO_DAY))),
 		accounts
@@ -229,34 +231,17 @@ export default function Review({ data, update, notify, add, hermes, repay, sync,
 	return (
 		<>
 			<PageHead title="每日核對">
-				<Button
-					onClick={() => document.getElementById("recognition-rules")?.scrollIntoView({ block: "start" })}
-				>
-					辨識規則
-				</Button>
-				<a className="btn control" href="#/sync">
-					同步紀錄
-				</a>
 				<Button onClick={sync} disabled={syncing}>
 					<ArrowsClockwiseIcon size={18} className={syncing ? "spinning" : ""} />
 					{syncing ? "同步中…" : "立即同步"}
 				</Button>
-				<Button onClick={hermes}>Hermes 暫存</Button>
+
 				<AddButton onClick={add} />
 			</PageHead>
-			<div className="review-metrics" aria-label="核對概況">
-				<section className="stat-card stat-marked">
-					<span>目前淨資產</span>
-					<strong>{money(value.net)}</strong>
-				</section>
+			<div className="review-weekly" aria-label="核對概況">
 				<section className="stat-card">
 					<span>本週已確認支出</span>
 					<strong>{money(weekly.expense)}</strong>
-				</section>
-				<section className="stat-card">
-					<span>手上現金與存款</span>
-					<strong>{money(value.cash)}</strong>
-					<p>扣除卡費後 {money(value.available)}</p>
 				</section>
 			</div>
 			<section className="panel review-panel" aria-label="核對清單">
@@ -408,6 +393,7 @@ export default function Review({ data, update, notify, add, hermes, repay, sync,
 											: (row.category && categoryIcons[row.category as keyof typeof categoryIcons]) ||
 												kindIcon[row.kind];
 									const isOpen = open.includes(row.id);
+									const link = linkOf(row, flows);
 									return (
 										<Fragment key={row.id}>
 											<tr
@@ -449,6 +435,14 @@ export default function Review({ data, update, notify, add, hermes, repay, sync,
 															<span className="row-sub">
 																{row.raw ?? row.memo ?? (row.review === "meal" ? "餐費分析" : "手動記錄")}
 															</span>
+															{link && (
+																<a
+																	className="flow-id-link"
+																	href={`#/flows?item=${encodeURIComponent(link.id)}`}
+																>
+																	{link.id}
+																</a>
+															)}
 															<span className="narrow-row-meta">
 																{shortDate(row.date)} · {account?.name ?? "—"}
 															</span>
@@ -677,9 +671,7 @@ function ReviewEditor({
 	}
 	return (
 		<form className="inline-editor" id={`edit-${row.id}`} onSubmit={submit}>
-			{advance && row.status === "done" && (
-				<EntryDetail row={row} data={data} repay={repay} showPostings={false} />
-			)}
+			{advance && row.status === "done" && <EntryDetail row={row} data={data} repay={repay} />}
 			{row.invoice && <InvoiceDetail row={row} />}
 			{merchant && (
 				<dl className="entry-evidence">
