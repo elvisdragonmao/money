@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { applyRule, currencies, localTimestamp, type Source, type SyncRun, type Transaction, type Workspace } from "../src/data/model.ts";
+import type { SyncMethods } from "../src/data/syncJob.ts";
 
 import type { Verification } from "./syncJobs.ts";
 
@@ -33,6 +34,13 @@ export const bankNames: Record<BankId, string> = {
 	polymarket: "Polymarket"
 };
 export const bankIds = Object.keys(bankUrls) as BankId[];
+
+export function bankSyncMethod(id: BankId): SyncMethods[string] {
+	if (id === "polymarket") return "api";
+	if (id === "jkpay") return "external";
+	if (id === "paypal" || id === "wise" || id === "etherfi") return "report";
+	return "browser";
+}
 
 const sourceType = (id: BankId) => (id === "polymarket" ? ("投資" as const) : ["jkpay", "paypal", "wise", "etherfi"].includes(id) ? ("電子支付" as const) : ("銀行帳戶" as const));
 
@@ -75,7 +83,7 @@ const stmtSchema = z
 		if (batch.transactions.some(item => !keys.has(item.account))) context.addIssue({ code: "custom", message: "Unknown transaction account" });
 	});
 export type BankStatement = z.infer<typeof stmtSchema>;
-export type BankOutcome = { statement: BankStatement } | { status: "error" | "skipped"; detail: string };
+export type BankOutcome = { statement: BankStatement } | { status: "error" | "skipped"; detail: string; requiresAuthorization?: boolean };
 export type BankReader = (bank: BankId, verification?: Verification) => Promise<BankOutcome>;
 
 export function emptyWorkspace(): Workspace {
@@ -200,8 +208,8 @@ export function applySync(data: Workspace, results: { bank: BankId; outcome: Ban
 	for (const { bank, outcome } of results) {
 		const source = sources.get(bank);
 		if (!("statement" in outcome)) {
-			if (source && outcome.status === "error" && outcome.detail === "銀行登入或裝置驗證未完成") sources.set(bank, { ...source, status: "auth" });
-			checks.push({ sourceId: bank, name: bankNames[bank], ...outcome });
+			if (source && outcome.status === "error" && (outcome.requiresAuthorization || outcome.detail === "銀行登入或裝置驗證未完成")) sources.set(bank, { ...source, status: "auth" });
+			checks.push({ sourceId: bank, name: bankNames[bank], status: outcome.status, detail: outcome.detail });
 			continue;
 		}
 		const result = importStatement(updated, bank, outcome.statement);

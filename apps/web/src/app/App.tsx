@@ -3,9 +3,10 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type FundFlow, type Transaction, type Workspace, syncErrorCount, localTimestamp, DEMO_DAY } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
-import { api, getSession } from "@/data/server";
+import { api, getSession, sessionSchema } from "@/data/server";
 import type { SyncJob } from "@/data/syncJob";
 import SyncVerification from "@/features/sync/SyncVerification";
+import { previewSyncMethods } from "@/features/sync/sourceCatalog";
 import { useWorkspace } from "@/data/workspace";
 import Review from "@/features/review/Review";
 import { Brand, Button, Field } from "@/ui/components";
@@ -63,6 +64,7 @@ export function App() {
 	const sessionKey = ["server-session"] as const;
 	const auth = useQuery({ queryKey: sessionKey, queryFn: ({ signal }) => getSession(signal), staleTime: Infinity, retry: false });
 	const live = auth.data?.backend === true;
+	const syncMethods = auth.data?.syncMethods ?? previewSyncMethods;
 	const workspace = useWorkspace(live ? (auth.data?.authenticated ? "live" : "closed") : auth.data === null ? "demo" : "closed");
 	const { data, save: update } = workspace;
 	const reducedMotion = useReducedMotion();
@@ -127,7 +129,7 @@ export function App() {
 			syncRequest.current?.abort();
 			setSyncJob(undefined);
 			workspace.clear();
-			queryClient.setQueryData(sessionKey, result);
+			queryClient.setQueryData(sessionKey, sessionSchema.parse(result));
 		} else {
 			try {
 				localStorage.setItem(authKey, next ? "signed-in" : "signed-out");
@@ -139,10 +141,10 @@ export function App() {
 		setNotice(undefined);
 		location.hash = next ? "/review" : "/login";
 	}
-	async function sync(id?: string) {
+	async function sync(id?: string, authorize = false) {
 		if (syncLock.current || !data) return;
-		if (!live && !data.sources.some(source => source.status === "ready" && (!id || source.id === id))) {
-			notify("目前沒有已啟用的同步來源");
+		if (!data.sources.some(source => syncMethods[source.id] && (authorize || source.status === "ready") && (!id || source.id === id))) {
+			notify(id ? "請先完成此來源的授權" : "目前沒有已授權的同步來源");
 			return;
 		}
 		syncLock.current = true;
@@ -151,8 +153,8 @@ export function App() {
 			if (live) {
 				const request = new AbortController();
 				syncRequest.current = request;
-				const run = await workspace.sync(id, setSyncJob, request.signal);
-				notify(`${run.result} · 新增 ${run.count} 筆待核對記錄`);
+				const run = await workspace.sync(id, authorize, setSyncJob, request.signal);
+				notify(run.detail ?? `${authorize && run.result === "完成" ? "連線完成" : run.result} · 新增 ${run.count} 筆待核對記錄`);
 				return;
 			}
 			await new Promise(resolve => setTimeout(resolve, reducedMotion ? 0 : 420));
@@ -263,7 +265,7 @@ export function App() {
 			);
 			break;
 		case "sync":
-			screen = <Sources key={hash} data={data} update={update} connect={live ? workspace.setConnection : undefined} notify={notify} sync={sync} syncing={syncing} />;
+			screen = <Sources key={hash} data={data} update={update} connect={live ? workspace.setConnection : undefined} notify={notify} sync={sync} syncing={syncing} methods={syncMethods} />;
 			break;
 
 		case "settings":

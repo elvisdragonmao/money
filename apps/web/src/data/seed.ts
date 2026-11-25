@@ -478,16 +478,6 @@ export function seed(): Workspace {
 				tone: "green"
 			},
 			{
-				id: "ipass",
-				name: "一卡通 iPASS MONEY",
-				initial: "i",
-				type: "電子支付",
-				status: "ready",
-				last: "2026-11-24 05:00",
-				report: "錢包交易明細",
-				tone: "blue"
-			},
-			{
 				id: "wise",
 				name: "Wise",
 				initial: "W",
@@ -519,7 +509,6 @@ export function seed(): Workspace {
 				checks: [
 					{ sourceId: "cathay", name: "國泰世華", status: "done" },
 					{ sourceId: "line", name: "LINE Bank", status: "done" },
-					{ sourceId: "ipass", name: "一卡通 iPASS MONEY", status: "done" },
 					{ sourceId: "wise", name: "Wise", status: "error", detail: "需重新授權" }
 				]
 			},
@@ -533,7 +522,6 @@ export function seed(): Workspace {
 				checks: [
 					{ sourceId: "cathay", name: "國泰世華", status: "done" },
 					{ sourceId: "line", name: "LINE Bank", status: "done" },
-					{ sourceId: "ipass", name: "一卡通 iPASS MONEY", status: "done" },
 					{ sourceId: "wise", name: "Wise", status: "done" }
 				]
 			},

@@ -9,6 +9,15 @@ import { bankIds, bankStatement } from "./bankSync.ts";
 import { openVault } from "./vault.ts";
 import { parseDepositTable } from "./browserBanks.ts";
 
+async function completedJob(app: Awaited<ReturnType<typeof createApp>>, headers: { cookie: string }, id: string) {
+	for (let i = 0; i < 20; i++) {
+		const state = (await app.inject({ url: `/api/sync/jobs/${id}`, headers })).json();
+		if (state.status !== "running") return state;
+		await setTimeout(10);
+	}
+	throw new Error("Sync job did not finish");
+}
+
 test("imports provider rows once and rejects stale edits to a synchronized ledger", async () => {
 	const bankData = bankStatement({
 		accounts: [{ key: "checking", name: "銀行帳戶", currency: "TWD", balanceMinor: 75_000 }],
@@ -29,11 +38,19 @@ test("imports provider rows once and rejects stale edits to a synchronized ledge
 		assert.equal(typeof setCookie, "string");
 		const headers = { cookie: String(setCookie).split(";")[0] };
 		const beforeSync = (await app.inject({ url: "/api/workspace", headers })).json();
-		for (const added of [1, 0]) {
-			const sync = await app.inject({ method: "POST", url: "/api/sync", headers, payload: {} });
-			assert.equal(sync.statusCode, 200, sync.body);
-			assert.equal(sync.json().data.runs[0].count, added);
-		}
+		const post = (url: string, payload: object = {}) => app.inject({ method: "POST", url, headers, payload });
+		assert.deepEqual(login.json().syncMethods, { line: "browser" });
+		assert.equal((await post("/api/sync")).statusCode, 409);
+		assert.equal((await post("/api/sync/jobs", { source: "line" })).statusCode, 409);
+		assert.equal((await post("/api/sync/jobs", { source: "jkpay", authorize: true })).statusCode, 409);
+		const authorizing = await post("/api/sync/jobs", { source: "line", authorize: true });
+		assert.equal(authorizing.statusCode, 202, authorizing.body);
+		const authorized = await completedJob(app, headers, authorizing.json().id);
+		assert.equal(authorized.result, "完成");
+		assert.equal(authorized.count, 1);
+		const sync = await post("/api/sync");
+		assert.equal(sync.statusCode, 200, sync.body);
+		assert.equal(sync.json().data.runs[0].count, 0);
 		const synced = (await app.inject({ url: "/api/workspace", headers })).json();
 		assert.equal(synced.data.transactions.length, 1);
 		assert.equal(synced.data.runs[0].duplicates, 1);
@@ -49,6 +66,9 @@ test("imports provider rows once and rejects stale edits to a synchronized ledge
 		assert.equal(save.json().data.accounts.find((item: { source?: string }) => item.source === "line").balance, 750);
 		assert.equal(save.json().data.transactions[0].amount, 55);
 		assert.equal(save.json().data.transactions[0].category, "餐飲");
+		assert.equal((await post("/api/sources/line", { status: "off" })).statusCode, 200);
+		assert.equal((await post("/api/sync/jobs", { source: "line" })).statusCode, 409);
+		assert.equal((await post("/api/sync")).statusCode, 409);
 		await app.inject({ method: "DELETE", url: "/api/session", headers });
 		assert.equal((await app.inject({ url: "/api/workspace", headers })).statusCode, 401);
 	} finally {
@@ -81,6 +101,7 @@ test("validates challenges of parallel providers and scopes images to the initia
 		path: ":memory:",
 		origin: "http://localhost:4317",
 		configuredBanks: new Set(bankIds),
+		workerToken: "fixture-worker-token-with-32-characters",
 		readBank: async (bank: (typeof bankIds)[number], verification?: import("./syncJobs.ts").Verification) => {
 			reads.push(bank);
 			if (bank === "post") supplied.push(await verification?.ask({ kind: "image", image: Buffer.from("fake-png") }));
@@ -97,9 +118,18 @@ test("validates challenges of parallel providers and scopes images to the initia
 		};
 		const headers = await signIn();
 		const other = await signIn();
+		for (const id of ["cathay", "post"]) {
+			const response = await app.inject({
+				method: "POST",
+				url: `/api/connector-result/${id}`,
+				headers: { authorization: `Bearer ${config.workerToken}` },
+				payload: { accounts: [{ key: "checking", name: "銀行帳戶", currency: "TWD" }], transactions: [] }
+			});
+			assert.equal(response.statusCode, 200, response.body);
+		}
 		const started = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: {} });
 		assert.equal(started.statusCode, 202, started.body);
-		assert.deepEqual(reads, bankIds);
+		assert.deepEqual(reads, ["cathay", "post"]);
 		const url = `/api/sync/jobs/${started.json().id}`;
 		const state = (await app.inject({ url, headers })).json();
 		assert.equal(state.challenges.length, 2);
@@ -120,7 +150,7 @@ test("validates challenges of parallel providers and scopes images to the initia
 		assert.equal((await app.inject({ url, headers })).json().status, "done");
 
 		reads.length = 0;
-		assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "wise" } })).statusCode, 202);
+		assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "wise", authorize: true } })).statusCode, 202);
 		assert.deepEqual(reads, ["wise"]);
 	} finally {
 		await app.close();
@@ -161,14 +191,9 @@ test("bank credentials are encrypted by the ledger password and absent from work
 			const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
 			const workspace = await app.inject({ url: "/api/workspace", headers });
 			assert.equal(workspace.body.includes(secret), false);
-			const job = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "line" } });
+			const job = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "line", authorize: true } });
 			assert.equal(job.statusCode, 202);
-			const url = `/api/sync/jobs/${job.json().id}`;
-			let state = (await app.inject({ url, headers })).json();
-			for (let i = 0; i < 20 && state.status === "running"; i++) {
-				await setTimeout(10);
-				state = (await app.inject({ url, headers })).json();
-			}
+			const state = await completedJob(app, headers, job.json().id);
 			assert.equal(state.status, "done");
 			assert.equal(readSecret, secret);
 			assert.equal(readSource, "line");

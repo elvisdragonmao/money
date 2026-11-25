@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { workspaceSchema } from "@/data/model";
+import { syncMethodsSchema } from "@/data/syncJob";
 
-const sessionSchema = z.object({ backend: z.literal(true), authenticated: z.boolean() });
+export const sessionSchema = z.object({ backend: z.literal(true), authenticated: z.boolean(), syncMethods: syncMethodsSchema.default({}) });
 export const stateSchema = z.object({ revision: z.number().int().nonnegative(), data: workspaceSchema });
 export type ServerState = z.infer<typeof stateSchema>;
 

@@ -4,7 +4,7 @@ import { type Workspace, workspaceSchema } from "@/data/model";
 import { ApiError, api, fetchWorkspace, stateSchema, type ServerState } from "@/data/server";
 import { syncJobSchema, type SyncJob } from "@/data/syncJob";
 import { allocateAdvanceExpenses } from "@/features/flows/fundFlows";
-import { additionalSources } from "@/features/sync/sourceCatalog";
+import { additionalSources, ipassMoneySource } from "@/features/sync/sourceCatalog";
 import { seed } from "@/data/seed";
 
 const storageKey = "em-money-demo/v1";
@@ -17,7 +17,10 @@ function loadDemo() {
 		if (parsed.success)
 			return {
 				...parsed.data,
-				sources: [...parsed.data.sources, ...additionalSources.filter(source => !parsed.data.sources.some(item => item.id === source.id))]
+				sources: [
+					...parsed.data.sources.map(source => (source.id === ipassMoneySource.id ? ipassMoneySource : source)),
+					...additionalSources.filter(source => !parsed.data.sources.some(item => item.id === source.id))
+				]
 			};
 	} catch {
 		// Use the preview defaults when browser storage is unavailable.
@@ -77,9 +80,9 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		});
 		return true;
 	}
-	async function sync(source: string | undefined, progress: (job: SyncJob) => void, signal: AbortSignal) {
+	async function sync(source: string | undefined, authorize: boolean, progress: (job: SyncJob) => void, signal: AbortSignal) {
 		await pending.current;
-		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { source }, signal));
+		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { source, authorize }, signal));
 		while (job.status === "running") {
 			progress(job);
 			await new Promise(resolve => setTimeout(resolve, 750));

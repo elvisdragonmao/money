@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @plugin "daisyui" {
 	themes: false;
-	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset;
+	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset, tooltip;
 	logs: false;
 }
 @plugin "daisyui/theme" {
@@ -997,7 +997,30 @@ details summary::-webkit-details-marker {
 	min-width: 590px;
 }
 .source-table {
-	min-width: 550px;
+	min-width: 610px;
+}
+.source-table td {
+	font-size: 13px;
+}
+.source-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	white-space: nowrap;
+}
+.source-name .source-help {
+	color: var(--muted);
+}
+.source-help-popover.tooltip {
+	position: fixed;
+	z-index: 50;
+}
+.source-help-popover p {
+	margin-top: 4px;
+}
+.source-last,
+.source-period {
+	white-space: nowrap;
 }
 .sort-control {
 	display: inline-flex;

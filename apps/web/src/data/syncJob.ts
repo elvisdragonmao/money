@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const syncMethodsSchema = z.record(z.string(), z.enum(["browser", "report", "api", "external"]));
+export type SyncMethods = z.infer<typeof syncMethodsSchema>;
+
 export const syncChallengeSchema = z.object({
 	id: z.string(),
 	source: z.string(),
@@ -9,7 +12,7 @@ export const syncChallengeSchema = z.object({
 export type SyncChallenge = z.infer<typeof syncChallengeSchema>;
 export const syncJobSchema = z.discriminatedUnion("status", [
 	z.object({ id: z.string(), status: z.literal("running"), challenges: z.array(syncChallengeSchema) }),
-	z.object({ id: z.string(), status: z.literal("done"), result: z.string(), count: z.number().int().nonnegative() }),
+	z.object({ id: z.string(), status: z.literal("done"), result: z.string(), count: z.number().int().nonnegative(), detail: z.string().optional() }),
 	z.object({ id: z.string(), status: z.literal("failed") })
 ]);
 export type SyncJob = z.infer<typeof syncJobSchema>;

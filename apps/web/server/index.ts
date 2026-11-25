@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createApp } from "./app.ts";
 import { browserBankReader } from "./browserBanks.ts";
-import { bankIds, connectorReader } from "./bankSync.ts";
+import { bankIds, bankSyncMethod, connectorReader } from "./bankSync.ts";
 
 process.umask(0o077);
 const variables = z
@@ -33,9 +33,15 @@ const variables = z
 const configured = variables.EM_MONEY_CONNECTED_BANKS.split(",")
 	.map(item => item.trim())
 	.filter(Boolean);
-const configuredBanks = new Set(z.array(z.enum(bankIds)).parse(configured));
 const browser = variables.EM_MONEY_BROWSER_DIR && variables.EM_MONEY_CHROMIUM;
 if (configured.length && !variables.EM_MONEY_CONNECTOR && !browser) throw new Error("已設定同步銀行，請提供瀏覽器或同步程式");
+const configuredBanks = new Set(
+	z
+		.array(z.enum(bankIds))
+		.parse(configured)
+		.filter(id => id !== "jkpay" || Boolean(variables.EM_MONEY_CONNECTOR))
+);
+const syncMethods = Object.fromEntries([...configuredBanks].map(id => [id, browser ? bankSyncMethod(id) : "external"] as const));
 const readBank =
 	browser && variables.EM_MONEY_BROWSER_DIR
 		? browserBankReader(
@@ -58,6 +64,7 @@ const app = await createApp({
 	mcpToken: readToken(variables.EM_MONEY_MCP_TOKEN_FILE, variables.EM_MONEY_MCP_TOKEN),
 	readBank,
 	configuredBanks,
+	syncMethods,
 	timer: true
 });
 const address = await app.listen({ host: variables.EM_MONEY_HOST, port: variables.EM_MONEY_PORT });

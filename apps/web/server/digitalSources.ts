@@ -14,7 +14,7 @@ const activity = z.object({
 	pagination: z.object({ has_more: z.boolean(), next_cursor: z.string().nullish() })
 });
 export async function readPolymarket(address: string | undefined, signal?: AbortSignal): Promise<BankOutcome> {
-	if (!address) return { status: "error", detail: "尚未設定 Polymarket 公開錢包地址" };
+	if (!address) return { status: "error", detail: "尚未設定 Polymarket 公開錢包地址", requiresAuthorization: true };
 	const url = new URL("https://data-api.polymarket.com/v2/activity");
 	url.search = new URLSearchParams({ user: address, type: "DEPOSIT,WITHDRAWAL", exclude_deposits_withdrawals: "false", limit: "200" }).toString();
 	const timeout = AbortSignal.timeout(20_000);
@@ -112,9 +112,10 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		.waitFor({ timeout: 10_000 })
 		.catch(() => {});
 	if (await login.count()) {
-		if (provider === "etherfi") return { status: "error", detail: "需在 ether.fi 網頁完成 Passkey 授權" };
+		if (provider === "etherfi") return { status: "error", detail: "需在 ether.fi 網頁完成 Passkey 授權", requiresAuthorization: true };
 		const credentials = verification?.credentials?.();
-		if (!credentials || !verification || !(await loginAtBank(page, provider, credentials, verification))) return { status: "error", detail: "需先建立此來源的已授權瀏覽器工作階段" };
+		if (!credentials || !verification || !(await loginAtBank(page, provider, credentials, verification)))
+			return { status: "error", detail: "需先建立此來源的已授權瀏覽器工作階段", requiresAuthorization: true };
 		await page
 			.locator('input[autocomplete="one-time-code"]:visible')
 			.first()
@@ -126,6 +127,7 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		if (!(await continueBankVerification(page, provider, verification))) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 		if (entry && !(await login.count())) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
 	}
+	if (await login.count()) return { status: "error", detail: "此來源的網頁登入尚未完成", requiresAuthorization: true };
 	if ((await reportAccess.count()) === 1 && !(await exportButton.count())) await reportAccess.click({ timeout: 6000 });
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
 	if ((await exportButton.count()) === 1) await exportButton.click({ timeout: 6000 });

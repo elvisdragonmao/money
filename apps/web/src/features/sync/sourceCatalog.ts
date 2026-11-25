@@ -1,4 +1,42 @@
 import type { Source } from "@/data/model";
+import type { SyncMethods } from "@/data/syncJob";
+
+export const ipassMoneySource: Source = {
+	id: "ipass",
+	name: "一卡通 iPASS MONEY",
+	initial: "i",
+	type: "電子支付",
+	status: "off",
+	report: "錢包交易明細",
+	tone: "blue"
+};
+
+export const previewSyncMethods: SyncMethods = {
+	cathay: "browser",
+	chinatrust: "browser",
+	line: "browser",
+	taishin: "browser",
+	post: "browser",
+	paypal: "report",
+	wise: "report",
+	etherfi: "report",
+	polymarket: "api"
+};
+
+type SourceDetails = { period: string; range: string; input: string };
+export const sourceDetails: Record<string, SourceDetails> = {
+	cathay: { period: "2019 年起", range: "網銀從 2019 年 1 月 1 日起可查，單次最多 12 個月。", input: "登入網銀並讀取臺幣存款明細表。若銀行要求簡訊驗證，驗證視窗會開在帳本內。" },
+	chinatrust: { period: "近 6 個月", range: "網銀可查近 6 個月，單次最多 3 個月、3,000 筆。", input: "登入網銀並讀取臺幣活存明細表。" },
+	line: { period: "上限待驗證", range: "友善網銀的歷史查詢上限待驗證。", input: "登入友善網銀，讀取所選臺幣帳戶的交易明細表。" },
+	taishin: { period: "上限待驗證", range: "網銀的「看更多」可載入較早交易，歷史查詢上限待驗證。", input: "登入 Richart WebBank，讀取臺幣活存明細表。若出現圖形驗證，驗證視窗會開在帳本內。" },
+	post: { period: "近 1 年", range: "網路郵局存簿明細可查近 1 年，單次最多 6 個月。", input: "登入網路郵局並讀取存簿明細表。若出現圖形驗證，驗證視窗會開在帳本內。" },
+	paypal: { period: "報表近 7 年", range: "官方交易活動報表可查近 7 年，每份最多 12 個月。", input: "透過已登入的 PayPal 網頁下載可取得的 CSV 報表。" },
+	wise: { period: "報表單次 365 天", range: "官方交易明細報表單次最多 365 天。", input: "從 Wise 網頁下載目前篩選結果的 CSV。匯出時可能需要再次驗證。" },
+	etherfi: { period: "上限待驗證", range: "網頁可選 3 個月、6 個月或自訂報表區間，自訂上限待驗證。", input: "透過已登入的 ether.fi Cash 網頁下載交易 CSV。登入可能需要 Passkey。" },
+	polymarket: { period: "上限待驗證", range: "依 API 回傳的歷史紀錄分頁讀取，最早日期依錢包而異。", input: "使用公開錢包地址呼叫 Polymarket Data API，只同步入金與出金。" },
+	jkpay: { period: "約 2 年，待驗證", range: "App 的篩選說明標示近 2 年，實際上限待登入驗證。", input: "個人交易紀錄可在街口支付 App 查詢。目前沒有接入可讀取個人交易的同步程式。" },
+	ipass: { period: "App 近 1 年", range: "官方提供近 1 年免費查詢，較早紀錄可另外向一卡通申請。", input: "電支帳戶明細可在 iPASS MONEY App 查詢。目前沒有接入同步程式。" }
+};
 
 export const additionalSources: Source[] = [
 	{

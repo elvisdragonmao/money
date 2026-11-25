@@ -1,32 +1,121 @@
-import { Fragment, useState } from "react";
+import { QuestionIcon } from "@phosphor-icons/react";
+import { Fragment, useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { syncChecks, type Source, type Workspace } from "@/data/model";
+import type { SyncMethods } from "@/data/syncJob";
+import { ipassMoneySource, sourceDetails } from "@/features/sync/sourceCatalog";
 import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, onRowToggle } from "@/ui/components";
 
 type Props = {
 	data: Workspace;
 	update: (fn: (data: Workspace) => Workspace) => boolean;
 	notify: Notify;
-	sync: (id?: string) => void;
+	sync: (id?: string, authorize?: boolean) => void;
 	syncing: boolean;
+	methods: SyncMethods;
 	connect?: (source: string, status: "off" | "auth") => Promise<string | undefined>;
 };
 
-export default function Sources({ data, update, notify, sync, syncing, connect }: Props) {
+const methodNames = { browser: "瀏覽器自動讀取", report: "瀏覽器下載官方報表", api: "公開 API", external: "外部同步程式" };
+const methodNotes = { browser: "目前讀取網銀顯示的查詢結果。", report: "同步範圍以取得的報表為準。", api: "", external: "目前由已設定的外部程式提供明細，實際範圍取決於該程式。" };
+
+function SourceHelp({ source, method }: { source: Source; method?: SyncMethods[string] }) {
+	const id = useId();
+	const [position, setPosition] = useState<{ left: number; top: number; above: boolean }>();
+	const details = sourceDetails[source.id];
+	const visible = !!position;
+	useEffect(() => {
+		if (!visible) return;
+		const close = () => setPosition(undefined);
+		const dismiss = (event: KeyboardEvent) => {
+			if (event.key === "Escape") close();
+		};
+		window.addEventListener("resize", close);
+		window.addEventListener("scroll", close, true);
+		window.addEventListener("keydown", dismiss);
+		return () => {
+			window.removeEventListener("resize", close);
+			window.removeEventListener("scroll", close, true);
+			window.removeEventListener("keydown", dismiss);
+		};
+	}, [visible]);
+	function show(trigger: HTMLButtonElement) {
+		const rect = trigger.getBoundingClientRect();
+		const maxLeft = Math.max(12, document.documentElement.clientWidth - 292);
+		const above = window.innerHeight - rect.bottom < 185 && rect.top > 185;
+		setPosition({ left: Math.min(maxLeft, Math.max(12, rect.left)), top: above ? rect.top : rect.bottom, above });
+	}
+	return (
+		<>
+			<button
+				type="button"
+				className="btn btn-ghost btn-circle btn-xs source-help"
+				aria-label={`${source.name}同步說明`}
+				aria-describedby={id}
+				onPointerEnter={event => {
+					if (event.pointerType === "mouse") show(event.currentTarget);
+				}}
+				onPointerLeave={event => {
+					if (event.currentTarget !== document.activeElement) setPosition(undefined);
+				}}
+				onFocus={event => show(event.currentTarget)}
+				onBlur={() => setPosition(undefined)}
+				onClick={event => show(event.currentTarget)}
+			>
+				<QuestionIcon size={16} aria-hidden="true" />
+			</button>
+			{createPortal(
+				<div
+					className={position ? `source-help-popover tooltip tooltip-open tooltip-start ${position.above ? "tooltip-top" : "tooltip-bottom"}` : "sr-only"}
+					style={position && { left: position.left, top: position.top }}
+				>
+					<div
+						id={id}
+						role="tooltip"
+						className={position ? "tooltip-content" : undefined}
+						style={
+							position && {
+								width: "min(280px, calc(100vw - 24px))",
+								padding: "9px 12px",
+								background: "var(--color-neutral)",
+								color: "var(--color-neutral-content)",
+								textAlign: "start",
+								lineHeight: 1.45,
+								borderRadius: "var(--radius-field)"
+							}
+						}
+					>
+						<strong>{method ? methodNames[method] : "未接入"}</strong>
+						<p>{method === "external" ? methodNotes.external : [details?.input, method && methodNotes[method]].filter(Boolean).join(" ") || "此來源目前沒有同步程式。"}</p>
+						{details?.range && <p>{details.range}</p>}
+					</div>
+				</div>,
+				document.body
+			)}
+		</>
+	);
+}
+
+export default function Sources({ data, update, notify, sync, syncing, connect, methods }: Props) {
 	const [open, setOpen] = useState<string>();
-	const [authorization, setAuthorization] = useState<{ name: string; url: string }>();
 	const [changing, setChanging] = useState(false);
 	const [time, setTime] = useState(data.schedule.time);
 	const [enabled, setEnabled] = useState(data.schedule.enabled);
 	const sources = data.sources.filter(source => source.status !== "manual");
+	if (!sources.some(source => source.id === ipassMoneySource.id)) sources.push(ipassMoneySource);
+	const canSync = sources.some(source => methods[source.id] && source.status === "ready");
 	const runs = data.runs.filter(run => !["等待匯入"].includes(run.result) && !run.source.includes("CSV"));
 	async function toggleConnection(source: Source) {
 		const revoked = source.status === "ready";
 		if (connect) {
+			if (!revoked) {
+				sync(source.id, true);
+				return;
+			}
 			setChanging(true);
 			try {
-				const url = await connect(source.id, revoked ? "off" : "auth");
-				setAuthorization(url ? { name: source.name, url } : undefined);
-				if (revoked) notify(`已停用 ${source.name} 同步`);
+				await connect(source.id, "off");
+				notify(`已停用 ${source.name} 同步`);
 			} catch (error) {
 				notify(error instanceof Error ? error.message : "無法更新資料來源");
 			} finally {
@@ -43,20 +132,13 @@ export default function Sources({ data, update, notify, sync, syncing, connect }
 	return (
 		<>
 			<PageHead title="資料同步">
-				<Button variant="primary" onClick={() => sync()} disabled={syncing}>
+				<Button variant="primary" onClick={() => sync()} disabled={syncing || changing || !canSync}>
 					{syncing ? "同步中…" : "立即同步"}
 				</Button>
 			</PageHead>
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>
-					{authorization && (
-						<div className="panel-inner">
-							<a className="btn control" href={authorization.url} target="_blank" rel="noreferrer">
-								開啟 {authorization.name} 網銀
-							</a>
-						</div>
-					)}
 					<div className="overflow-x-auto">
 						<table className="table table-sm data-table source-table">
 							<thead>
@@ -64,33 +146,47 @@ export default function Sources({ data, update, notify, sync, syncing, connect }
 									<th scope="col">機構</th>
 									<th scope="col">狀態</th>
 									<th scope="col">上次同步</th>
+									<th scope="col">歷史查詢上限</th>
 									<th scope="col" className="end-col">
 										操作
 									</th>
 								</tr>
 							</thead>
 							<tbody>
-								{sources.map(source => (
-									<tr key={source.id}>
-										<td>
-											<strong>{source.name}</strong>
-										</td>
-										<td>
-											<Badge tone={source.status === "ready" ? "green" : "amber"}>{source.status === "ready" ? "已連線" : source.status === "auth" ? "待授權" : "未連線"}</Badge>
-										</td>
-										<td>{source.last ?? "—"}</td>
-										<td>
-											<div className="inline-actions">
-												<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || (connect ? source.status === "off" : source.status !== "ready")}>
-													同步
-												</Button>
-												<Button aria-label={`${source.status === "ready" ? "撤銷" : "重新授權"} ${source.name}`} onClick={() => void toggleConnection(source)} disabled={changing}>
-													{source.status === "ready" ? "撤銷" : "重新授權"}
-												</Button>
-											</div>
-										</td>
-									</tr>
-								))}
+								{sources.map(source => {
+									const method = methods[source.id];
+									const ready = source.status === "ready" && !!method;
+									const connectionAction = ready ? "撤銷" : method === "api" ? "驗證設定" : "重新授權";
+									return (
+										<tr key={source.id}>
+											<td>
+												<span className="source-name">
+													<strong>{source.name}</strong>
+													<SourceHelp source={source} method={method} />
+												</span>
+											</td>
+											<td>
+												<Badge tone={!method ? "grey" : ready ? "green" : "amber"}>
+													{!method ? "未接入" : ready ? "已連線" : method === "api" ? "待設定" : source.status === "auth" ? "待授權" : "未連線"}
+												</Badge>
+											</td>
+											<td className="source-last">{source.last ?? "—"}</td>
+											<td className="source-period">{sourceDetails[source.id]?.period ?? "上限待驗證"}</td>
+											<td>
+												{method && (
+													<div className="inline-actions">
+														<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || changing || !ready}>
+															同步
+														</Button>
+														<Button aria-label={`${connectionAction} ${source.name}`} onClick={() => void toggleConnection(source)} disabled={syncing || changing}>
+															{connectionAction}
+														</Button>
+													</div>
+												)}
+											</td>
+										</tr>
+									);
+								})}
 							</tbody>
 						</table>
 					</div>

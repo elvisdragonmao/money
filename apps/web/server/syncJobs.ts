@@ -13,15 +13,17 @@ type Pending = {
 	image?: Buffer;
 	finish: (code?: string) => void;
 };
+export type SyncScope = { source?: BankId; authorize?: boolean };
+type JobResult = { result: string; count: number; detail?: string };
 const lifetime = { sms: 120_000, image: 90_000, app: 120_000 };
 
-export function createSyncJobs(run: (owner: string, source: BankId | undefined, verification: (bank: BankId) => Verification) => Promise<{ result: string; count: number } | undefined>) {
+export function createSyncJobs(run: (owner: string, scope: SyncScope, verification: (bank: BankId) => Verification) => Promise<JobResult | undefined>) {
 	type Job = {
 		owner: string;
-		source?: BankId;
+		scope: SyncScope;
 		id: string;
 		status: "running" | "done" | "failed";
-		result?: { result: string; count: number };
+		result?: JobResult;
 		controller: AbortController;
 		pending: Map<string, Pending>;
 		completion?: Promise<void>;
@@ -32,9 +34,9 @@ export function createSyncJobs(run: (owner: string, source: BankId | undefined, 
 		if (job.result) return { id: job.id, status: "done", ...job.result };
 		return { id: job.id, status: "failed" };
 	}
-	function start(owner: string, source?: BankId) {
-		if (current?.status === "running") return current.owner === owner && current.source === source ? view(current) : undefined;
-		const job: Job = { owner, source, id: crypto.randomUUID(), status: "running", controller: new AbortController(), pending: new Map() };
+	function start(owner: string, scope: SyncScope) {
+		if (current?.status === "running") return current.owner === owner && current.scope.source === scope.source && !!current.scope.authorize === !!scope.authorize ? view(current) : undefined;
+		const job: Job = { owner, scope, id: crypto.randomUUID(), status: "running", controller: new AbortController(), pending: new Map() };
 		current = job;
 		const { signal } = job.controller;
 		const verification = (bank: BankId): Verification => ({
@@ -61,7 +63,7 @@ export function createSyncJobs(run: (owner: string, source: BankId | undefined, 
 				});
 			}
 		});
-		job.completion = run(owner, source, verification)
+		job.completion = run(owner, scope, verification)
 			.then(
 				result => {
 					job.result = result;

@@ -4,12 +4,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
 import { localTimestamp, workspaceSchema } from "../src/data/model.ts";
+import type { SyncMethods } from "../src/data/syncJob.ts";
 import { allocateAdvanceExpenses } from "../src/features/flows/fundFlows.ts";
-import { applySync, bankIds, bankStatement, bankUrls, emptyWorkspace, withRegisteredSources, type BankId, type BankReader } from "./bankSync.ts";
+import { applySync, bankIds, bankStatement, bankSyncMethod, bankUrls, emptyWorkspace, withRegisteredSources, type BankId, type BankReader } from "./bankSync.ts";
 import { openWorkspace, preserveSyncedData } from "./database.ts";
 import { handleMcp } from "./mcp.ts";
 import { loadModelCatalog } from "./modelCatalog.ts";
-import { createSyncJobs, type Verification } from "./syncJobs.ts";
+import { createSyncJobs, type SyncScope, type Verification } from "./syncJobs.ts";
 import { openVault } from "./vault.ts";
 
 const cookieName = "em_money_session";
@@ -20,6 +21,10 @@ const bankId = z.enum(bankIds);
 const authBody = z.object({ password: z.string().min(1).max(256) });
 const updateBody = z.object({ revision: z.number().int().nonnegative(), data: workspaceSchema });
 const syncBody = z.object({ source: bankId.optional() }).default({});
+const syncJobBody = z
+	.object({ source: bankId.optional(), authorize: z.boolean().optional() })
+	.refine(value => !value.authorize || value.source !== undefined)
+	.default({});
 const jobParams = z.object({ id: z.uuid() });
 const challengeParams = jobParams.extend({ challenge: z.uuid() });
 const challengeBody = z.object({ code: z.string().trim().min(1).max(16) }).nullable();
@@ -32,6 +37,7 @@ export async function createApp(config: {
 	publicDir?: string;
 	readBank: BankReader;
 	configuredBanks: ReadonlySet<string>;
+	syncMethods?: SyncMethods;
 	workerToken?: string;
 	mcpToken?: string;
 	timer?: boolean;
@@ -66,6 +72,8 @@ export async function createApp(config: {
 	const secure = config.origin.startsWith("https:");
 	const failures = { count: 0, reset: 0 };
 	let syncing = false;
+	const syncMethods = config.syncMethods ?? Object.fromEntries(bankIds.filter(id => config.configuredBanks.has(id)).map(id => [id, bankSyncMethod(id)]));
+	const session = (authenticated: boolean) => ({ backend: true as const, authenticated, syncMethods: authenticated ? syncMethods : {} });
 	await app.register(cookie);
 
 	app.addHook("onRequest", async (request, reply) => {
@@ -95,7 +103,7 @@ export async function createApp(config: {
 	app.get("/api/health", () => ({ ok: true }));
 	app.get("/api/session", request => {
 		const token = request.cookies[cookieName];
-		return { backend: true, authenticated: !!token && active(hash(token)) };
+		return session(!!token && active(hash(token)));
 	});
 	app.post("/api/session", async (request, reply) => {
 		const now = Date.now();
@@ -129,7 +137,7 @@ export async function createApp(config: {
 		).unref();
 		unlocked.set(owner, { key, expires: now + sessionMs, timer });
 		failures.count = 0;
-		return reply.setCookie(cookieName, token, { path: "/", httpOnly: true, sameSite: "strict", secure, maxAge: sessionMs / 1000 }).send({ backend: true, authenticated: true });
+		return reply.setCookie(cookieName, token, { path: "/", httpOnly: true, sameSite: "strict", secure, maxAge: sessionMs / 1000 }).send(session(true));
 	});
 	app.delete("/api/session", (request, reply) => {
 		const token = request.cookies[cookieName];
@@ -139,7 +147,7 @@ export async function createApp(config: {
 			forget(owner);
 			database.revokeSession(owner);
 		}
-		return reply.clearCookie(cookieName, { path: "/", httpOnly: true, sameSite: "strict", secure }).send({ backend: true, authenticated: false });
+		return reply.clearCookie(cookieName, { path: "/", httpOnly: true, sameSite: "strict", secure }).send(session(false));
 	});
 	app.get("/api/workspace", () => database.read());
 	app.put("/api/workspace", (request, reply) => {
@@ -159,6 +167,7 @@ export async function createApp(config: {
 	app.post("/api/sources/:id", (request, reply) => {
 		const id = z.object({ id: bankId }).parse(request.params).id;
 		const { status } = sourceBody.parse(request.body);
+		if (!config.configuredBanks.has(id)) return reply.code(409).send({ error: "此來源尚未接入" });
 		const state = database.change(current => ({
 			...current,
 			sources: current.sources.map(source => (source.id === id ? { ...source, status } : source))
@@ -166,19 +175,25 @@ export async function createApp(config: {
 		return { ...state, authorizationUrl: status === "auth" ? bankUrls[id] : undefined };
 	});
 
-	async function sync(trigger: "manual" | "scheduled", source?: BankId, verification?: (bank: BankId) => Verification) {
+	function eligibleSources({ source, authorize }: SyncScope) {
+		const { data } = database.read();
+		return (source ? [source] : bankIds).filter(bank => config.configuredBanks.has(bank) && (authorize || data.sources.some(item => item.id === bank && item.status === "ready")));
+	}
+	function unavailable(scope: SyncScope) {
+		if (!scope.source) return "目前沒有已授權的同步來源";
+		return config.configuredBanks.has(scope.source) ? "請先完成此來源的授權" : "此來源尚未接入";
+	}
+	async function sync(trigger: "manual" | "scheduled", scope: SyncScope = {}, verification?: (bank: BankId) => Verification) {
 		if (syncing) return undefined;
+		const selected = eligibleSources(scope);
+		if (!selected.length) return undefined;
 		syncing = true;
 		try {
-			const { data } = database.read();
-			const selected = source ? [source] : bankIds;
+			if (scope.authorize && selected.length === 1) database.change(data => ({ ...data, sources: data.sources.map(item => (item.id === selected[0] ? { ...item, status: "auth" } : item)) }));
 			const outcomes = await Promise.all(
 				selected.map(async bank => ({
 					bank,
-					outcome:
-						data.sources.find(item => item.id === bank)?.status === "off"
-							? { status: "skipped" as const, detail: "已撤銷連線" }
-							: await config.readBank(bank, verification?.(bank)).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }))
+					outcome: await config.readBank(bank, verification?.(bank)).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }))
 				}))
 			);
 			const current = database.change(data => {
@@ -193,25 +208,28 @@ export async function createApp(config: {
 		}
 	}
 	app.post("/api/sync", async (request, reply) => {
-		const current = await sync("manual", syncBody.parse(request.body).source);
+		const scope = syncBody.parse(request.body);
+		if (!eligibleSources(scope).length) return reply.code(409).send({ error: unavailable(scope) });
+		const current = await sync("manual", scope);
 		return current ?? reply.code(409).send({ error: "正在同步" });
 	});
-	const jobs = createSyncJobs(
-		async (owner, source, verification) =>
-			(
-				await sync("manual", source, bank => ({
-					...verification(bank),
-					credentials: () => {
-						const entry = unlocked.get(owner);
-						return entry && active(owner) ? vault.credentials(entry.key)[bank] : undefined;
-					}
-				}))
-			)?.data.runs[0]
-	);
+	const jobs = createSyncJobs(async (owner, scope, verification) => {
+		const run = (
+			await sync("manual", scope, bank => ({
+				...verification(bank),
+				credentials: () => {
+					const entry = unlocked.get(owner);
+					return entry && active(owner) ? vault.credentials(entry.key)[bank] : undefined;
+				}
+			}))
+		)?.data.runs[0];
+		if (run) return { result: run.result, count: run.count, detail: scope.source && run.result !== "完成" ? run.checks?.[0]?.detail : undefined };
+	});
 	app.post("/api/sync/jobs", (request, reply) => {
 		const owner = hash(request.cookies[cookieName]!);
-		const { source } = syncBody.parse(request.body);
-		const job = jobs.start(owner, source);
+		const scope = syncJobBody.parse(request.body);
+		if (!eligibleSources(scope).length) return reply.code(409).send({ error: unavailable(scope) });
+		const job = jobs.start(owner, scope);
 		return job ? reply.code(202).send(job) : reply.code(409).send({ error: "正在同步" });
 	});
 	app.get("/api/sync/jobs/:id", (request, reply) => {
@@ -251,7 +269,7 @@ export async function createApp(config: {
 		return handleMcp(request, reply, {
 			read: () => database.read().data,
 			save: change => database.change(current => allocateAdvanceExpenses(change(current)))!.data,
-			sync: async () => (await sync("manual"))?.data.runs[0] ?? { error: "正在同步" }
+			sync: async () => (await sync("manual"))?.data.runs[0] ?? { error: syncing ? "正在同步" : "目前沒有已授權的同步來源" }
 		});
 	});
 	app.route({ method: ["GET", "DELETE"], url: "/mcp", handler: (_request, reply) => reply.code(405).send() });
@@ -269,7 +287,7 @@ export async function createApp(config: {
 		setInterval(() => {
 			const { schedule, sources } = database.read().data;
 			const [date, time] = localTimestamp().split(" ");
-			if (syncing || !schedule.enabled || time !== schedule.time || !sources.some(item => item.status !== "off" && config.configuredBanks.has(item.id)) || !database.claimSchedule(date)) return;
+			if (syncing || !schedule.enabled || time !== schedule.time || !sources.some(item => item.status === "ready" && config.configuredBanks.has(item.id)) || !database.claimSchedule(date)) return;
 			void sync("scheduled").catch(() => {});
 		}, 30_000);
 	app.addHook("onClose", async () => {
