@@ -146,7 +146,7 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 					className="short-chart"
 					onSelect={(_, index) => choose(index)}
 					option={{
-						grid: { ...plotGrid, top: 13, bottom: 30, outerBoundsMode: "same" },
+						grid: { ...plotGrid, top: 13, bottom: 30 },
 						tooltip: { ...tooltip, trigger: "axis", valueFormatter: value => money(Number(value)) },
 						xAxis: {
 							...axis,

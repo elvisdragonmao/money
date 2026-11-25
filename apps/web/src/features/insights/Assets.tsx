@@ -41,7 +41,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 			</div>
 			<section className="panel">
 				<PanelTitle>帳戶清冊</PanelTitle>
-				<div className="overflow-x-auto">
+				<div className="table-scroll" role="region" aria-label="帳戶清冊" tabIndex={0}>
 					<table className="table data-table general-table accounts-table">
 						<thead>
 							<tr>

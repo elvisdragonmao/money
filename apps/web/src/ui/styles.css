@@ -3060,6 +3060,10 @@ details summary::-webkit-details-marker {
 	height: clamp(245px, 33vw, 390px);
 	margin: 0 14px 12px;
 }
+.spending-analysis .chart-legend {
+	flex-wrap: wrap;
+	row-gap: 4px;
+}
 .analysis-trend {
 	height: 245px;
 }
@@ -3068,6 +3072,9 @@ details summary::-webkit-details-marker {
 	background: transparent;
 	border-block: 0;
 	border-bottom: 1px solid #e6eaea;
+}
+.analysis-table.table tr:last-child th {
+	border-bottom: 0;
 }
 .analysis-table.table td {
 	height: 41px;

@@ -510,7 +510,7 @@ function ReviewEditor({
 		const category = fields.has("category") ? fields.get("category") || undefined : row.category;
 		const meal = fields.has("meal") ? (category === "餐飲" ? fields.get("meal") || undefined : undefined) : row.meal;
 		const name = missing && row.amount === 0 ? `${row.meal ?? "餐費"}（補記）` : String(fields.get("name") ?? row.name);
-		if (fields.has("counterparty") && !String(fields.get("counterparty")).trim()) {
+		if (pending && fields.has("counterparty") && !String(fields.get("counterparty")).trim()) {
 			setError("請填寫代墊對象。");
 			return;
 		}
@@ -534,7 +534,7 @@ function ReviewEditor({
 			meal: missing ? row.meal : meal,
 			memo: String(fields.get("memo") ?? row.memo ?? ""),
 			peer,
-			own: fields.has("own") ? Number(fields.get("own")) : row.own,
+			own: fields.get("own") ? Number(fields.get("own")) : row.own,
 			counterparty: fields.has("counterparty") ? String(fields.get("counterparty")).trim() || undefined : row.counterparty,
 			flowLink: linked || undefined,
 			amount: missing ? Number(fields.get("amount")) : row.amount,
@@ -658,11 +658,11 @@ function ReviewEditor({
 					<>
 						{!linked && (
 							<Field label="代墊對象">
-								<input name="counterparty" className="input field-control" defaultValue={row.counterparty} required />
+								<input name="counterparty" className="input field-control" defaultValue={row.counterparty} required={pending} />
 							</Field>
 						)}
 						<Field label={`個人自付（${ownCurrency ?? "TWD"}）`}>
-							<input name="own" className="input field-control" type="number" min="0" max={row.amount} step="any" defaultValue={row.own} required />
+							<input name="own" className="input field-control" type="number" min="0" max={row.amount} step="any" defaultValue={row.own} required={pending && !linked} />
 						</Field>
 					</>
 				) : (
@@ -671,7 +671,7 @@ function ReviewEditor({
 					row.kind !== "repayment" && (
 						<>
 							<Field label="分類">
-								<Select defaultValue={row.category ?? ""} name="category" required>
+								<Select defaultValue={row.category ?? ""} name="category" required={pending && (row.kind === "expense" || row.kind === "income")}>
 									<option value="" disabled>
 										選擇分類
 									</option>

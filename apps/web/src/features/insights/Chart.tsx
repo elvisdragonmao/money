@@ -53,8 +53,9 @@ export default function Chart({
 		chart.current?.setOption(
 			{
 				textStyle: { fontFamily: '"Geist Variable", "PingFang TC", sans-serif' },
-				animationDuration: reduced ? 0 : 350,
-				animationDurationUpdate: reduced ? 0 : 240,
+				animation: !reduced,
+				animationDuration: 350,
+				animationDurationUpdate: 240,
 				...option
 			},
 			{ notMerge: true }

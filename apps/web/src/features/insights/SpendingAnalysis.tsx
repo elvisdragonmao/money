@@ -9,7 +9,10 @@ import { dateOffset, duration, inRange, PeriodPicker, usePeriod } from "@/ui/Per
 const colors = ["#386355", "#3f6382", "#826247", "#675775", "#7b574b", "#536a40", "#577177", "#695775", "#627078"];
 const categoryOf = (row: { category?: string }) => row.category ?? "其他";
 const colorOf = (name: string) => colors[categories.findIndex(category => category === name)] ?? colors.at(-1);
-const percentage = (part: number, total: number) => (total ? `${((part / total) * 100).toFixed(1)}%` : "0%");
+function percentage(part: number, total: number) {
+	const share = total ? (part / total) * 100 : 0;
+	return share > 0 && share < 0.1 ? "<0.1%" : `${share.toFixed(1)}%`;
+}
 const amountAxis = {
 	...axis,
 	type: "value",
@@ -66,6 +69,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 				{shown.length ? (
 					<>
 						<Chart
+							key={`${period.start}/${period.end}/${active?.name ?? ""}`}
 							className="analysis-treemap"
 							label={active ? `${active.name}商家矩形樹圖` : "花費比例矩形樹圖"}
 							onSelect={active ? undefined : (name, _, path) => setFilter(path?.[1]?.name ?? name)}
@@ -79,7 +83,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 											: groups.map(group => ({
 													name: group.name,
 													value: group.value,
-													itemStyle: { color: colorOf(group.name) },
+													itemStyle: { color: colorOf(group.name), borderColor: colorOf(group.name) },
 													children: merchants(group).map((item, index) => ({
 														name: item.name,
 														value: item.value,
@@ -105,7 +109,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 										},
 										label: { show: true, color: "#fff", overflow: "truncate", padding: 4, formatter: "{b}" },
 										itemStyle: { borderColor: "#f7f7f2", borderWidth: 2, gapWidth: 2, borderRadius: 4 },
-										levels: [{ itemStyle: { borderWidth: 0, gapWidth: 4 } }, { itemStyle: { gapWidth: 2, borderWidth: 2, borderColorSaturation: 0.58 } }]
+										levels: [{ upperLabel: { show: false }, itemStyle: { borderWidth: 0, gapWidth: 4 } }, { itemStyle: { gapWidth: 2, borderWidth: 2 } }]
 									}
 								]
 							}}
