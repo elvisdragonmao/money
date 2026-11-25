@@ -38,6 +38,7 @@ async function imageChallenge(input: Locator, picture: Locator, verification: Ve
 		undefined,
 		{ timeout: 6000 }
 	);
+	verification.step?.("image_ready", { expected: "圖形驗證碼欄位與圖片", observed: (await input.getAttribute("placeholder")) ?? "已找到圖形驗證欄位與圖片" });
 	const size = await picture.boundingBox();
 	if (!size || size.width > 520 || size.height > 200) return false;
 	const image = await picture.screenshot({ type: "png", timeout: 6000, animations: "disabled" });
@@ -224,6 +225,10 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		await unexpectedBankScreen(page, verification.step, cathayLogin);
 		return false;
 	}
+	if (bank === "taishin" && (await page.getByText("登入你的Richart", { exact: true }).filter({ visible: true }).count()) !== 1) {
+		await unexpectedBankScreen(page, verification.step, "登入你的Richart");
+		return false;
+	}
 	if (bank === "chinatrust") {
 		const header = field(page, "#btnHeaderLogin");
 		if ((await header.count()) !== 1) {
@@ -243,12 +248,19 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		await field(page, "#btnGeneralLogin").click({ trial: true, timeout: 7000 });
 	}
 	const names = coordinates[bank as keyof typeof coordinates];
-	const submit = bank === "chinatrust" ? field(page, "#btnGeneralLogin") : bank === "post" ? field(page, "#tab1 a[ng-click^='loginCheck(']").filter({ hasText: loginText }) : textAction(page);
+	const submit =
+		bank === "line"
+			? page.getByRole("button", { name: "登入友善網路銀行", exact: true }).filter({ visible: true })
+			: bank === "chinatrust"
+				? field(page, "#btnGeneralLogin")
+				: bank === "post"
+					? field(page, "#tab1 a[ng-click^='loginCheck(']").filter({ hasText: loginText })
+					: textAction(page);
 	if (
 		!(await enter(
 			names.map(name => field(page, name)),
 			[credentials.identity, credentials.username, credentials.password],
-			bank === "chinatrust"
+			bank === "chinatrust" || bank === "line"
 		))
 	) {
 		await unexpectedBankScreen(page, verification.step, "銀行帳密欄位");

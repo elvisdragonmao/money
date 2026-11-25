@@ -5,6 +5,8 @@ import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
 import { continueBankVerification, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankStatement, bankUrls, type BankId, type BankOutcome, type BankReader } from "./bankSync.ts";
 import { openChromeProfile } from "./bankChrome.ts";
+import { readTaishinStatement } from "./taishinStatement.ts";
+import { readLineStatement } from "./lineStatement.ts";
 import { readChinatrustStatement } from "./chinatrustStatement.ts";
 import { readCathayStatement } from "./cathayStatement.ts";
 import { parseDepositTable, readDepositTables } from "./depositTables.ts";
@@ -65,7 +67,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			progress?.("browser_open");
 			const storageState = join(directory, bank, "storage-state.json");
 			const hasState =
-				!["cathay", "chinatrust"].includes(bank) &&
+				!["cathay", "chinatrust", "line", "taishin"].includes(bank) &&
 				(await access(storageState).then(
 					() => true,
 					() => false
@@ -93,7 +95,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			if (!menuText) return { status: "error", detail: "未設定此來源的明細頁" };
 			await page.goto(bank === "line" ? new URL("/transaction", bankUrls[bank]).href : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
-			if (bank === "chinatrust") {
+			if (bank === "chinatrust" || bank === "line") {
 				await page.waitForLoadState("load", { timeout: 15000 });
 				await page.waitForLoadState("networkidle", { timeout: 7000 }).catch(() => {});
 			}
@@ -105,11 +107,13 @@ export function browserBankReader(directory: string, executablePath: string, con
 			progress?.("portal_ready");
 			let portal = page;
 			const ready = (tab: Page) =>
-				bank === "chinatrust"
-					? tab.getByRole("link", { name: "臺幣/轉帳", exact: true })
-					: bank === "line"
-						? tab.locator("#account-dropdown")
-						: tab.getByText(menuText, { exact: true }).filter({ visible: true }).first();
+				bank === "taishin"
+					? tab.getByText("臺幣活存帳戶", { exact: true })
+					: bank === "chinatrust"
+						? tab.getByRole("link", { name: "臺幣/轉帳", exact: true })
+						: bank === "line"
+							? tab.locator("#account-dropdown")
+							: tab.getByText(menuText, { exact: true }).filter({ visible: true }).first();
 			const login = (tab: Page) => tab.locator("input[type=password]:visible").first();
 			await ready(page)
 				.or(login(page))
@@ -140,6 +144,18 @@ export function browserBankReader(directory: string, executablePath: string, con
 					if (tab) portal = tab;
 				}
 				if (bank === "line") {
+					const failure = portal.getByRole("heading", { name: /無效的使用者代號或密碼|登入失敗|密碼錯誤/ });
+					await portal
+						.getByText("登出", { exact: true })
+						.filter({ visible: true })
+						.or(failure)
+						.first()
+						.waitFor({ timeout: 12000 })
+						.catch(() => {});
+					if (await failure.count()) {
+						await unexpectedBankScreen(portal, progress, "LINE Bank 登入成功後顯示登出");
+						return { status: "error", detail: (await failure.first().innerText()).slice(0, 160), requiresAuthorization: true };
+					}
 					await portal
 						.locator('a[href="/transaction"]')
 						.filter({ visible: true })
@@ -183,17 +199,20 @@ export function browserBankReader(directory: string, executablePath: string, con
 			const hasAccountPage = await ready(portal)
 				.isVisible()
 				.catch(() => false);
-			const accountPageTitle = bank === "chinatrust" ? "臺幣/轉帳" : bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
-			if ((await login(portal).isVisible()) || (["cathay", "chinatrust"].includes(bank) && !hasAccountPage)) {
+			const accountPageTitle =
+				bank === "taishin" ? "臺幣活存帳戶" : bank === "chinatrust" ? "臺幣/轉帳" : bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
+			if ((await login(portal).isVisible()) || (["cathay", "chinatrust", "line", "taishin"].includes(bank) && !hasAccountPage)) {
 				await unexpectedBankScreen(portal, progress, bank === "chinatrust" ? "臺幣/轉帳" : accountPageTitle);
 				return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 			}
 			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
-			if (bank !== "line" && bank !== "chinatrust" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
+			if (bank !== "line" && bank !== "chinatrust" && bank !== "taishin" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
 			if (bank === "cathay") return await readCathayStatement(portal, progress, range);
 			if (bank === "chinatrust") return await readChinatrustStatement(portal, progress, range);
+			if (bank === "line") return await readLineStatement(portal, progress, range);
+			if (bank === "taishin") return await readTaishinStatement(portal, progress, range);
 			progress?.("statement_read");
-			const account = bank === "line" ? portal.locator("#account-dropdown") : portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
+			const account = portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
 			if (await account.isVisible().catch(() => false)) {
 				const options = account.locator("option[value]:not([value='']):not([disabled])");
 				if ((await options.count()) > 1) return { status: "error", detail: "有多個帳戶，需分別對應明細" };
@@ -220,7 +239,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			const latest = rows.toSorted((a, b) => b.date.localeCompare(a.date))[0];
 			const statement = bankStatement({
-				accounts: [{ key: "default-twd", name: bank === "line" ? "LINE Bank 臺幣帳戶" : "臺幣帳戶", currency: "TWD", balanceMinor: latest.balanceMinor }],
+				accounts: [{ key: "default-twd", name: "臺幣帳戶", currency: "TWD", balanceMinor: latest.balanceMinor }],
 				transactions: rows.map(({ balanceMinor: _, ...row }) => ({ ...row, account: "default-twd", posted: row.date }))
 			});
 			if (hasState) await persistBrowserState(context, storageState);
