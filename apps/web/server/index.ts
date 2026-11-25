@@ -39,7 +39,7 @@ const configuredBanks = new Set(
 	z
 		.array(z.enum(bankIds))
 		.parse(configured)
-		.filter(id => id !== "jkpay" || Boolean(variables.EM_MONEY_CONNECTOR))
+		.filter(id => id !== "jkpay")
 );
 const syncMethods = Object.fromEntries([...configuredBanks].map(id => [id, browser ? bankSyncMethod(id) : "external"] as const));
 const readBank =

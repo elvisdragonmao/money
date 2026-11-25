@@ -207,3 +207,64 @@ test("bank credentials are encrypted by the ledger password and absent from work
 		await rm(folder, { recursive: true, force: true });
 	}
 });
+
+test("imports a batch of wallet screenshots and MCP rows into the same review queue", async () => {
+	const password = "fixture-wallet-password";
+	const mcpToken = "fixture-wallet-mcp-token-32-characters";
+	const row = { date: "2026-11-25", time: "08:30", name: "測試交易", amountMinor: 6500, kind: "expense" as const, ref: "fixture-jko-1" };
+	const images = Array.from({ length: 2 }, () => ({ mime: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==" }));
+	let modelRequests = 0;
+	const app = await createApp({
+		password,
+		path: ":memory:",
+		origin: "http://localhost:4317",
+		configuredBanks: new Set(["jkpay"]),
+		readBank: async () => {
+			throw new Error("Wallet imports must not invoke bank sync");
+		},
+		mcpToken,
+		readScreenshots: async (config, source, batch) => {
+			modelRequests++;
+			assert.deepEqual(config, { provider: "codex", model: "fixture-model", effort: "low" });
+			assert.equal(source, "jkpay");
+			assert.equal(batch.length, 2);
+			return { transactions: [row, row], unreadable: 1 };
+		}
+	});
+	try {
+		const login = await app.inject({ method: "POST", url: "/api/session", payload: { password } });
+		const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+		const upload = (payload = { images }) => app.inject({ method: "POST", url: "/api/wallets/jkpay/screenshots", headers, payload });
+		assert.equal((await upload()).statusCode, 409);
+		assert.equal((await upload({ images: [{ mime: "image/png", base64: "YWJj" }] })).statusCode, 400);
+		assert.equal(modelRequests, 0);
+		const workspace = (await app.inject({ url: "/api/workspace", headers })).json();
+		workspace.data.ai = { provider: "codex", model: "fixture-model", effort: "low" };
+		workspace.data.mcp = { url: "http://localhost:4317/mcp", enabled: true, permissions: ["record"] };
+		assert.equal((await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: workspace })).statusCode, 200);
+		const loaded = await upload();
+		assert.equal(loaded.statusCode, 200, loaded.body);
+		const { imported, duplicates, unreadable, data } = loaded.json();
+		assert.deepEqual({ imported, duplicates, unreadable }, { imported: 1, duplicates: 1, unreadable: 1 });
+		assert.equal(typeof data.transactions[0].externalKey, "string");
+		assert.equal(data.transactions[0].status, "pending");
+		assert.equal(data.transactions[0].amount, 65);
+		assert.equal(data.transactions[0].payment, "街口支付");
+		assert.equal(data.accounts.find((item: { id: string }) => item.id === "wallet-jkpay").balanceKnown, false);
+		assert.equal(loaded.body.includes(images[0].base64), false);
+		const called = await app.inject({
+			method: "POST",
+			url: "/mcp",
+			headers: { authorization: `Bearer ${mcpToken}`, accept: "application/json, text/event-stream" },
+			payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "import_wallet_transactions", arguments: { source: "jkpay", transactions: [row, { ...row, ref: "fixture-jko-2" }] } } }
+		});
+		assert.equal(called.statusCode, 200, called.body);
+		assert.deepEqual(JSON.parse(called.json().result.content[0].text), { imported: 1, duplicates: 1 });
+		const final = (await app.inject({ url: "/api/workspace", headers })).json().data;
+		assert.equal(final.transactions.length, 2);
+		assert.equal(final.runs[0].source, "街口支付 MCP 匯入");
+		assert.equal(modelRequests, 1);
+	} finally {
+		await app.close();
+	}
+});

@@ -5,6 +5,7 @@ import { type FundFlow, type Transaction, type Workspace, syncErrorCount, localT
 import { seed, simulateSync } from "@/data/seed";
 import { api, getSession, sessionSchema } from "@/data/server";
 import type { SyncJob } from "@/data/syncJob";
+import { walletAccount, walletSources } from "@/data/walletImports";
 import SyncVerification from "@/features/sync/SyncVerification";
 import { previewSyncMethods } from "@/features/sync/sourceCatalog";
 import { useWorkspace } from "@/data/workspace";
@@ -265,7 +266,19 @@ export function App() {
 			);
 			break;
 		case "sync":
-			screen = <Sources key={hash} data={data} update={update} connect={live ? workspace.setConnection : undefined} notify={notify} sync={sync} syncing={syncing} methods={syncMethods} />;
+			screen = (
+				<Sources
+					key={hash}
+					data={data}
+					update={update}
+					connect={live ? workspace.setConnection : undefined}
+					uploadWallet={live ? workspace.uploadWalletScreenshots : undefined}
+					notify={notify}
+					sync={sync}
+					syncing={syncing}
+					methods={syncMethods}
+				/>
+			);
 			break;
 
 		case "settings":
@@ -358,15 +371,19 @@ export function App() {
 							close={() => setEditor(undefined)}
 							onSave={(row?: Transaction, flow?: FundFlow) => {
 								commit(
-									current => ({
-										...current,
-										transactions: row
-											? current.transactions.some(item => item.id === row.id)
-												? current.transactions.map(item => (item.id === row.id ? row : item))
-												: [row, ...current.transactions]
-											: current.transactions,
-										flowCases: flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
-									}),
+									current => {
+										const wallet = row && walletSources.map(id => walletAccount(current, id)).find(account => account.id === row.account);
+										return {
+											...current,
+											accounts: wallet && !current.accounts.some(account => account.id === wallet.id) ? [...current.accounts, wallet] : current.accounts,
+											transactions: row
+												? current.transactions.some(item => item.id === row.id)
+													? current.transactions.map(item => (item.id === row.id ? row : item))
+													: [row, ...current.transactions]
+												: current.transactions,
+											flowCases: flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
+										};
+									},
 									flow ? "已儲存資金流向" : "已儲存記錄"
 								);
 								setEditor(undefined);

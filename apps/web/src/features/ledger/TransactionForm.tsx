@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from "react";
 import { categories, type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
+import { walletAccount, walletPayment, walletSources } from "@/data/walletImports";
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@/features/flows/fundFlows";
 import { usePeriod } from "@/ui/Period";
 import MealEditor from "@/features/review/MealEditor";
@@ -7,8 +8,8 @@ import { Button, Dialog, Field, Select } from "@/ui/components";
 
 type Mode = Transaction["kind"] | "payable" | "receivable" | "prefunded";
 const createModes = {
-	expense: "現金支出",
-	income: "現金收入",
+	expense: "支出",
+	income: "收入",
 	advance: "我幫別人代墊",
 	payable: "別人幫我代墊",
 	prefunded: "收到代購預付款",
@@ -64,9 +65,10 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 	const { today } = usePeriod();
 	const flows = flowsFor(data);
 	const originalLink = existing ? linkOf(existing, flows) : advance ? linkOf(advance, flows) : undefined;
-	const cash = data.accounts.filter(account => account.type === "現金");
+	const wallets = walletSources.map(source => ({ source, account: walletAccount(data, source) }));
+	const editableAccounts = [...data.accounts.filter(account => account.type === "現金"), ...wallets.map(wallet => wallet.account)];
 	const [mode, setMode] = useState<Mode>(advance ? "income" : (existing?.kind ?? "expense"));
-	const [accountId, setAccountId] = useState(existing?.account ?? cash[0]?.id ?? "");
+	const [accountId, setAccountId] = useState(existing?.account ?? editableAccounts[0]?.id ?? "");
 	const [category, setCategory] = useState<Category>(existing?.category ?? "其他");
 	const [meal, setMeal] = useState<Transaction["meal"]>(existing?.meal);
 	const [person, setPerson] = useState(existing?.counterparty ?? "");
@@ -79,8 +81,9 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 	const typeGroup = useId();
 	const caseOnly = !existing && (mode === "payable" || mode === "receivable");
 	const createCase = caseOnly || (!existing && !flowId && (mode === "advance" || mode === "prefunded"));
-	const imported = !!existing && (!existing.manual || !cash.some(account => account.id === existing.account));
-	const account = data.accounts.find(item => item.id === accountId);
+	const imported = !!existing && (!existing.manual || !editableAccounts.some(account => account.id === existing.account));
+	const account = data.accounts.find(item => item.id === accountId) ?? editableAccounts.find(item => item.id === accountId);
+	const wallet = wallets.find(item => item.account.id === accountId);
 	const currency = account?.currency ?? "TWD";
 	const kind: Transaction["kind"] = mode === "prefunded" ? "repayment" : mode === "payable" || mode === "receivable" ? "expense" : mode;
 	const selected = flows.find(flow => flow.id === flowId);
@@ -136,12 +139,13 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 			meal: category === "餐飲" ? meal : undefined,
 			memo: String(form.get("memo") ?? ""),
 			manual: existing ? existing.manual : true,
+			payment: existing?.payment ?? (wallet && walletPayment[wallet.source]),
 			raw: existing?.raw,
 			counterparty: person.trim() || undefined,
 			peer: kind === "transfer" || kind === "settlement" ? existing?.peer : undefined
 		});
 		if (!row.success || !amount || (!caseOnly && !account)) {
-			setError("請確認交易名稱、金額和現金帳戶。");
+			setError("請確認交易名稱、金額和帳戶。");
 			return;
 		}
 		if (selected && !caseOnly) {
@@ -233,8 +237,7 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 										}}
 										required
 									>
-										{!cash.length && <option value="">請先新增現金帳戶</option>}
-										{cash.map(item => (
+										{editableAccounts.map(item => (
 											<option key={item.id} value={item.id}>
 												{item.name}
 											</option>

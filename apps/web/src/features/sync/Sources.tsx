@@ -3,7 +3,9 @@ import { Fragment, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { syncChecks, type Source, type Workspace } from "@/data/model";
 import type { SyncMethods } from "@/data/syncJob";
+import { walletSourceSchema, type WalletSource } from "@/data/walletImports";
 import { ipassMoneySource, sourceDetails } from "@/features/sync/sourceCatalog";
+import WalletScreenshotDialog, { type UploadWalletScreenshots } from "@/features/sync/WalletScreenshotDialog";
 import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, onRowToggle } from "@/ui/components";
 
 type Props = {
@@ -13,13 +15,20 @@ type Props = {
 	sync: (id?: string, authorize?: boolean) => void;
 	syncing: boolean;
 	methods: SyncMethods;
+	uploadWallet?: UploadWalletScreenshots;
 	connect?: (source: string, status: "off" | "auth") => Promise<string | undefined>;
 };
 
-const methodNames = { browser: "瀏覽器自動讀取", report: "瀏覽器下載官方報表", api: "公開 API", external: "外部同步程式" };
-const methodNotes = { browser: "目前讀取網銀顯示的查詢結果。", report: "同步範圍以取得的報表為準。", api: "", external: "目前由已設定的外部程式提供明細，實際範圍取決於該程式。" };
+const methodNames = { browser: "瀏覽器自動讀取", report: "瀏覽器下載官方報表", api: "公開 API", external: "外部同步程式", screenshot: "截圖辨識與 MCP 匯入" };
+const methodNotes = {
+	browser: "目前讀取網銀顯示的查詢結果。",
+	report: "同步範圍以取得的報表為準。",
+	api: "",
+	external: "目前由已設定的外部程式提供明細，實際範圍取決於該程式。",
+	screenshot: "可上傳多張交易截圖，由設定中的 AI 模型辨識。也可手動記錄，或透過 MCP 匯入整理好的交易。"
+};
 
-function SourceHelp({ source, method }: { source: Source; method?: SyncMethods[string] }) {
+function SourceHelp({ source, method }: { source: Source; method?: keyof typeof methodNames }) {
 	const id = useId();
 	const [position, setPosition] = useState<{ left: number; top: number; above: boolean }>();
 	const details = sourceDetails[source.id];
@@ -86,7 +95,7 @@ function SourceHelp({ source, method }: { source: Source; method?: SyncMethods[s
 						}
 					>
 						<strong>{method ? methodNames[method] : "未接入"}</strong>
-						<p>{method === "external" ? methodNotes.external : [details?.input, method && methodNotes[method]].filter(Boolean).join(" ") || "此來源目前沒有同步程式。"}</p>
+						<p>{method === "external" || method === "screenshot" ? methodNotes[method] : [details?.input, method && methodNotes[method]].filter(Boolean).join(" ") || "此來源目前沒有同步程式。"}</p>
 						{details?.range && <p>{details.range}</p>}
 					</div>
 				</div>,
@@ -96,8 +105,9 @@ function SourceHelp({ source, method }: { source: Source; method?: SyncMethods[s
 	);
 }
 
-export default function Sources({ data, update, notify, sync, syncing, connect, methods }: Props) {
+export default function Sources({ data, update, notify, sync, syncing, connect, methods, uploadWallet }: Props) {
 	const [open, setOpen] = useState<string>();
+	const [uploading, setUploading] = useState<WalletSource>();
 	const [changing, setChanging] = useState(false);
 	const [time, setTime] = useState(data.schedule.time);
 	const [enabled, setEnabled] = useState(data.schedule.enabled);
@@ -145,7 +155,7 @@ export default function Sources({ data, update, notify, sync, syncing, connect, 
 								<tr>
 									<th scope="col">機構</th>
 									<th scope="col">狀態</th>
-									<th scope="col">上次同步</th>
+									<th scope="col">最後同步／匯入</th>
 									<th scope="col">歷史查詢上限</th>
 									<th scope="col" className="end-col">
 										操作
@@ -154,34 +164,44 @@ export default function Sources({ data, update, notify, sync, syncing, connect, 
 							</thead>
 							<tbody>
 								{sources.map(source => {
+									const wallet = walletSourceSchema.safeParse(source.id).data;
 									const method = methods[source.id];
 									const ready = source.status === "ready" && !!method;
+									const last = wallet ? runs.find(run => run.sourceId === wallet && /(?:截圖匯入|MCP 匯入)$/.test(run.source))?.date : source.last;
 									const connectionAction = ready ? "撤銷" : method === "api" ? "驗證設定" : "重新授權";
 									return (
 										<tr key={source.id}>
 											<td>
 												<span className="source-name">
 													<strong>{source.name}</strong>
-													<SourceHelp source={source} method={method} />
+													<SourceHelp source={source} method={wallet ? "screenshot" : method} />
 												</span>
 											</td>
 											<td>
-												<Badge tone={!method ? "grey" : ready ? "green" : "amber"}>
-													{!method ? "未接入" : ready ? "已連線" : method === "api" ? "待設定" : source.status === "auth" ? "待授權" : "未連線"}
+												<Badge tone={wallet || !method ? "grey" : ready ? "green" : "amber"}>
+													{wallet ? "手動匯入" : !method ? "未接入" : ready ? "已連線" : method === "api" ? "待設定" : source.status === "auth" ? "待授權" : "未連線"}
 												</Badge>
 											</td>
-											<td className="source-last">{source.last ?? "—"}</td>
+											<td className="source-last">{last ?? "—"}</td>
 											<td className="source-period">{sourceDetails[source.id]?.period ?? "上限待驗證"}</td>
 											<td>
-												{method && (
+												{wallet ? (
 													<div className="inline-actions">
-														<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || changing || !ready}>
-															同步
-														</Button>
-														<Button aria-label={`${connectionAction} ${source.name}`} onClick={() => void toggleConnection(source)} disabled={syncing || changing}>
-															{connectionAction}
+														<Button aria-label={`上傳截圖 ${source.name}`} onClick={() => setUploading(wallet)} disabled={syncing}>
+															上傳截圖
 														</Button>
 													</div>
+												) : (
+													method && (
+														<div className="inline-actions">
+															<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || changing || !ready}>
+																同步
+															</Button>
+															<Button aria-label={`${connectionAction} ${source.name}`} onClick={() => void toggleConnection(source)} disabled={syncing || changing}>
+																{connectionAction}
+															</Button>
+														</div>
+													)
 												)}
 											</td>
 										</tr>
@@ -213,6 +233,7 @@ export default function Sources({ data, update, notify, sync, syncing, connect, 
 					</form>
 				</section>
 			</div>
+			{uploading && <WalletScreenshotDialog source={uploading} ai={data.ai} upload={uploadWallet} notify={notify} close={() => setUploading(undefined)} />}
 			<section className="panel later-panel">
 				<PanelTitle>同步紀錄</PanelTitle>
 				<div className="overflow-x-auto">

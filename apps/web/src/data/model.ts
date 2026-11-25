@@ -294,15 +294,16 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 		account,
 		balance: balanceFor(account, data.transactions)
 	}));
+	const known = tracked.filter(({ account }) => account.balanceKnown !== false);
 	const sum = (items: typeof tracked) => items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0);
-	const cash = sum(tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
-	const localCash = sum(tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD"));
-	const investing = sum(tracked.filter(({ account }) => account.type === "投資"));
-	const debt = -sum(tracked.filter(({ account }) => account.type === "信用卡"));
+	const cash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
+	const localCash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD"));
+	const investing = sum(known.filter(({ account }) => account.type === "投資"));
+	const debt = -sum(known.filter(({ account }) => account.type === "信用卡"));
 	const reserved = data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0);
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
 	const receivable = advanceReceivable ?? advances.reduce((total, row) => total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts), 0);
-	const gains = tracked.filter(({ account }) => account.type === "投資").reduce((total, { account, balance }) => total + (balance - (account.cost ?? balance)) * rates[account.currency], 0);
+	const gains = known.filter(({ account }) => account.type === "投資").reduce((total, { account, balance }) => total + (balance - (account.cost ?? balance)) * rates[account.currency], 0);
 	return {
 		tracked,
 		cash,

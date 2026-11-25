@@ -5,6 +5,7 @@ import Fastify from "fastify";
 import { z } from "zod";
 import { localTimestamp, workspaceSchema } from "../src/data/model.ts";
 import type { SyncMethods } from "../src/data/syncJob.ts";
+import { walletRowsSchema, walletSourceSchema, type WalletSource } from "../src/data/walletImports.ts";
 import { allocateAdvanceExpenses } from "../src/features/flows/fundFlows.ts";
 import { applySync, bankIds, bankStatement, bankSyncMethod, bankUrls, emptyWorkspace, withRegisteredSources, type BankId, type BankReader } from "./bankSync.ts";
 import { openWorkspace, preserveSyncedData } from "./database.ts";
@@ -12,6 +13,7 @@ import { handleMcp } from "./mcp.ts";
 import { loadModelCatalog } from "./modelCatalog.ts";
 import { createSyncJobs, type SyncScope, type Verification } from "./syncJobs.ts";
 import { openVault } from "./vault.ts";
+import { importWallet, readWalletScreenshots, screenshotBody, validScreenshots, type ScreenshotReader } from "./walletImports.ts";
 
 const cookieName = "em_money_session";
 const sessionMs = 7 * 24 * 60 * 60 * 1000;
@@ -38,6 +40,7 @@ export async function createApp(config: {
 	readBank: BankReader;
 	configuredBanks: ReadonlySet<string>;
 	syncMethods?: SyncMethods;
+	readScreenshots?: ScreenshotReader;
 	workerToken?: string;
 	mcpToken?: string;
 	timer?: boolean;
@@ -72,7 +75,9 @@ export async function createApp(config: {
 	const secure = config.origin.startsWith("https:");
 	const failures = { count: 0, reset: 0 };
 	let syncing = false;
-	const syncMethods = config.syncMethods ?? Object.fromEntries(bankIds.filter(id => config.configuredBanks.has(id)).map(id => [id, bankSyncMethod(id)]));
+	let importingWallet = false;
+	const available = (id: string) => !walletSourceSchema.safeParse(id).success && config.configuredBanks.has(id);
+	const syncMethods = config.syncMethods ?? Object.fromEntries(bankIds.filter(available).map(id => [id, bankSyncMethod(id)]));
 	const session = (authenticated: boolean) => ({ backend: true as const, authenticated, syncMethods: authenticated ? syncMethods : {} });
 	await app.register(cookie);
 
@@ -164,10 +169,41 @@ export async function createApp(config: {
 			return reply.code(502).send({ error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "無法讀取模型清單" });
 		}
 	});
+	function saveWallet(source: WalletSource, entries: z.infer<typeof walletRowsSchema>, channel: "截圖匯入" | "MCP 匯入") {
+		let result = { imported: 0, duplicates: 0 };
+		const state = entries.length
+			? database.change(current => {
+					const imported = importWallet(current, source, entries, channel);
+					result = imported.result;
+					return imported.data;
+				})!
+			: database.read();
+		return { ...state, ...result };
+	}
+
+	app.post("/api/wallets/:id/screenshots", async (request, reply) => {
+		const source = z.object({ id: walletSourceSchema }).parse(request.params).id;
+		const { images } = screenshotBody.parse(request.body);
+		if (!validScreenshots(images)) return reply.code(400).send({ error: "截圖格式有誤，或超過上傳大小上限" });
+		const ai = database.read().data.ai;
+		if (!ai || ai.provider === "off" || !ai.model) return reply.code(409).send({ error: "請先到設定選擇 AI 模型並儲存" });
+		if (importingWallet) return reply.code(409).send({ error: "正在辨識另一批截圖" });
+		importingWallet = true;
+		try {
+			const result = await (config.readScreenshots ?? readWalletScreenshots)(ai, source, images);
+			if (!active(hash(request.cookies[cookieName]!))) return reply.code(401).send({ error: "請重新登入後再匯入" });
+			return { ...saveWallet(source, walletRowsSchema.parse(result.transactions), "截圖匯入"), unreadable: result.unreadable };
+		} catch (error) {
+			return reply.code(502).send({ error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "無法辨識交易截圖" });
+		} finally {
+			importingWallet = false;
+		}
+	});
+
 	app.post("/api/sources/:id", (request, reply) => {
 		const id = z.object({ id: bankId }).parse(request.params).id;
 		const { status } = sourceBody.parse(request.body);
-		if (!config.configuredBanks.has(id)) return reply.code(409).send({ error: "此來源尚未接入" });
+		if (!available(id)) return reply.code(409).send({ error: "此來源尚未接入" });
 		const state = database.change(current => ({
 			...current,
 			sources: current.sources.map(source => (source.id === id ? { ...source, status } : source))
@@ -177,11 +213,11 @@ export async function createApp(config: {
 
 	function eligibleSources({ source, authorize }: SyncScope) {
 		const { data } = database.read();
-		return (source ? [source] : bankIds).filter(bank => config.configuredBanks.has(bank) && (authorize || data.sources.some(item => item.id === bank && item.status === "ready")));
+		return (source ? [source] : bankIds).filter(bank => available(bank) && (authorize || data.sources.some(item => item.id === bank && item.status === "ready")));
 	}
 	function unavailable(scope: SyncScope) {
 		if (!scope.source) return "目前沒有已授權的同步來源";
-		return config.configuredBanks.has(scope.source) ? "請先完成此來源的授權" : "此來源尚未接入";
+		return available(scope.source) ? "請先完成此來源的授權" : "此來源尚未接入";
 	}
 	async function sync(trigger: "manual" | "scheduled", scope: SyncScope = {}, verification?: (bank: BankId) => Verification) {
 		if (syncing) return undefined;
@@ -252,6 +288,7 @@ export async function createApp(config: {
 	});
 	app.post("/api/connector-result/:id", (request, reply) => {
 		const bank = z.object({ id: bankId }).parse(request.params).id;
+		if (walletSourceSchema.safeParse(bank).success) return reply.code(409).send({ error: "此錢包使用截圖或 MCP 匯入" });
 		const statement = bankStatement(request.body);
 		const before = database.read();
 		if (before.data.sources.find(source => source.id === bank)?.status === "off") return reply.code(409).send({ error: "來源已撤銷" });
@@ -269,6 +306,10 @@ export async function createApp(config: {
 		return handleMcp(request, reply, {
 			read: () => database.read().data,
 			save: change => database.change(current => allocateAdvanceExpenses(change(current)))!.data,
+			importWallet: (source, entries) => {
+				const { imported, duplicates } = saveWallet(source, entries, "MCP 匯入");
+				return { imported, duplicates };
+			},
 			sync: async () => (await sync("manual"))?.data.runs[0] ?? { error: syncing ? "正在同步" : "目前沒有已授權的同步來源" }
 		});
 	});
@@ -287,7 +328,7 @@ export async function createApp(config: {
 		setInterval(() => {
 			const { schedule, sources } = database.read().data;
 			const [date, time] = localTimestamp().split(" ");
-			if (syncing || !schedule.enabled || time !== schedule.time || !sources.some(item => item.status === "ready" && config.configuredBanks.has(item.id)) || !database.claimSchedule(date)) return;
+			if (syncing || !schedule.enabled || time !== schedule.time || !sources.some(item => item.status === "ready" && available(item.id)) || !database.claimSchedule(date)) return;
 			void sync("scheduled").catch(() => {});
 		}, 30_000);
 	app.addHook("onClose", async () => {

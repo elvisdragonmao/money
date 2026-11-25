@@ -5,7 +5,7 @@ import { Badge, Button, Checkbox, Field, type Notify, PanelTitle } from "@/ui/co
 type Config = NonNullable<Workspace["mcp"]>;
 const permissions = {
 	read: "查詢資產與交易",
-	record: "新增記錄",
+	record: "新增記錄與匯入錢包交易",
 	review: "更新分類與核對",
 	sync: "啟動同步"
 };

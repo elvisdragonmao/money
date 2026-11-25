@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { z } from "zod";
 import { type Workspace, workspaceSchema } from "@/data/model";
 import { ApiError, api, fetchWorkspace, stateSchema, type ServerState } from "@/data/server";
 import { syncJobSchema, type SyncJob } from "@/data/syncJob";
+import type { WalletSource } from "@/data/walletImports";
 import { allocateAdvanceExpenses } from "@/features/flows/fundFlows";
 import { additionalSources, ipassMoneySource } from "@/features/sync/sourceCatalog";
 import { seed } from "@/data/seed";
@@ -10,6 +12,16 @@ import { seed } from "@/data/seed";
 const storageKey = "em-money-demo/v1";
 const demoKey = ["workspace", "demo"] as const;
 const liveKey = ["workspace", "server"] as const;
+const importResult = stateSchema.extend({ imported: z.number().int().nonnegative(), duplicates: z.number().int().nonnegative(), unreadable: z.number().int().nonnegative() });
+
+function readScreenshot(file: File) {
+	return new Promise<{ mime: string; base64: string }>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve({ mime: file.type, base64: String(reader.result).split(",", 2)[1] ?? "" });
+		reader.onerror = () => reject(new Error("無法讀取其中一張截圖"));
+		reader.readAsDataURL(file);
+	});
+}
 
 function loadDemo() {
 	try {
@@ -98,6 +110,13 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		reconcile(stateSchema.parse(payload));
 		return typeof payload.authorizationUrl === "string" ? payload.authorizationUrl : undefined;
 	}
+	async function uploadWalletScreenshots(source: WalletSource, files: File[]) {
+		await pending.current;
+		const images = await Promise.all(files.map(readScreenshot));
+		const result = importResult.parse(await api(`/api/wallets/${source}/screenshots`, "POST", { images }));
+		reconcile(result);
+		return { imported: result.imported, duplicates: result.duplicates, unreadable: result.unreadable };
+	}
 	function reconcile(result: ServerState) {
 		const current = queryClient.getQueryData<ServerState>(liveKey);
 		if (!current || current.revision <= result.revision) queryClient.setQueryData(liveKey, result);
@@ -114,6 +133,7 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		expired: error instanceof ApiError && error.status === 401,
 		save,
 		sync,
+		uploadWalletScreenshots,
 		setConnection,
 		clear,
 		reload: () => void (mode === "live" ? server.refetch() : demo.refetch())

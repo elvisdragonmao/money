@@ -6,7 +6,7 @@
 
 ## 銀行同步
 
-來源 ID 為 `cathay`、`chinatrust`、`line`、`taishin`、`post`、`jkpay`、`paypal`、`wise`、`etherfi` 和 `polymarket`。伺服器可使用 Web 瀏覽器工作階段，或由另外的連線程式提供已正規化的明細。
+自動同步來源 ID 為 `cathay`、`chinatrust`、`line`、`taishin`、`post`、`paypal`、`wise`、`etherfi` 和 `polymarket`。伺服器可使用 Web 瀏覽器工作階段，或由另外的連線程式提供已正規化的明細。
 
 - 在「資料同步」按「立即同步」會並行查詢已連線來源，按個別銀行的「同步」則只查該來源。尚未連線時，用「重新授權」啟動該來源的登入驗證，成功讀取後才能同步。需驗證時，帳本會顯示銀行的原始圖形驗證圖片或驗證碼欄位。驗證內容與圖片限該次登入工作階段使用，略過某一來源不會中止其餘來源。
 - 每個機構旁的問號列出配置中的讀取方式。歷史查詢上限是機構網站、App 或報表的範圍。帳本的網銀讀取器使用目前頁面結果，報表讀取器使用下載到的報表。
@@ -14,7 +14,13 @@
 - 外部連線程式由 `EM_MONEY_CONNECTOR` 設定絕對路徑，接收一個來源 ID 參數，從標準輸出回傳 `accounts` 和 `transactions`。金額用整數分，正值為收入，負值為支出。交易應提供跨次查詢固定的 `id`；缺少識別碼時用帳戶、日期、金額、原始摘要和同組序號比對。完整欄位見 [bankSync.ts](apps/web/server/bankSync.ts)。
 - 若連線工作者已取得明細，也可帶 `EM_MONEY_WORKER_TOKEN` 呼叫 `POST /api/connector-result/:id`。帳本的資料同步頁只會在服務端成功收錄資料後顯示完成。排程依台北時間，預設 05:00。
 
-瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。若平台要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。街口需用 `EM_MONEY_CONNECTOR` 設定能讀取已授權個人明細的工作者。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
+瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。若平台要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
+
+## 錢包截圖與 MCP 匯入
+
+街口支付與 iPASS MONEY 可從「新增記錄」選擇錢包帳戶，也可在「資料同步」按「上傳截圖」。每批最多 12 張 PNG、JPG 或 WebP，單張 5 MB、合計 15 MB。截圖會送至「設定」選擇的 Codex CLI 或 OpenAI API 模型，帳本只將通過格式驗證的交易寫入每日核對。截圖不存入 SQLite。
+
+MCP 的 `import_wallet_transactions` 可在「新增記錄與匯入錢包交易」權限開啟時使用。`source` 為 `jkpay` 或 `ipass`，`transactions` 為一組含 `date`、`name`、`amountMinor` 和 `kind` 的物件。日期使用 `YYYY-MM-DD`，金額用整數分，例如 `5500` 代表 NT$55。`kind` 為 `expense`、`income`、`transfer_in` 或 `transfer_out`。可附 `time` 與畫面可辨識的 `ref` 交易編號以協助去重。
 
 ## 銀行憑證
 

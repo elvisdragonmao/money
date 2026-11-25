@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { balanceFor, categories, meals, type Workspace } from "../src/data/model.ts";
+import { walletRowsSchema, walletSourceSchema, type WalletSource } from "../src/data/walletImports.ts";
 
 const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
 const denied = (message: string) => ({ ...result({ error: message }), isError: true });
@@ -13,6 +14,7 @@ export async function handleMcp(
 	options: {
 		read: () => Workspace;
 		save: (change: (data: Workspace) => Workspace) => Workspace;
+		importWallet: (source: WalletSource, entries: z.infer<typeof walletRowsSchema>) => { imported: number; duplicates: number };
 		sync: () => Promise<unknown>;
 	}
 ) {
@@ -53,6 +55,15 @@ export async function handleMcp(
 		);
 	}
 	if (permissions.includes("record")) {
+		server.registerTool(
+			"import_wallet_transactions",
+			{
+				title: "匯入街口支付或 iPASS MONEY 交易",
+				description: "傳入已辨識的台幣交易 JSON，新增至每日核對。amountMinor 為分，100 等於 1 元。ref 和 time 可省略，只有明細上可辨識時才填。",
+				inputSchema: { source: walletSourceSchema, transactions: walletRowsSchema.min(1) }
+			},
+			({ source, transactions }) => result(options.importWallet(source, transactions))
+		);
 		server.registerTool(
 			"record_cash",
 			{
