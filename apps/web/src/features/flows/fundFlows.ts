@@ -20,11 +20,7 @@ export function flowsFor(data: Workspace): FundFlow[] {
 	const derived = data.transactions.flatMap<FundFlow>(row => {
 		const id = `F-${row.id.toUpperCase()}`;
 		if (row.unlinkedFlow || savedIds.has(id)) return [];
-		if (
-			(!row.peer || row.kind !== "transfer") &&
-			(row.kind !== "advance" || (row.flowLink && row.flowLink.id !== id))
-		)
-			return [];
+		if ((!row.peer || row.kind !== "transfer") && (row.kind !== "advance" || (row.flowLink && row.flowLink.id !== id))) return [];
 		const account = data.accounts.find(item => item.id === row.account);
 		if (row.kind === "transfer" && row.peer) {
 			const peer = data.accounts.find(item => item.id === row.peer?.account);
@@ -84,50 +80,24 @@ export function planFor(flow: FundFlow): Plan[] {
 		amount: flow.expectedIn,
 		direction: flow.kind === "payable" ? "out" : "in"
 	};
-	return flow.expectedOut > 0 && flow.kind !== "payable"
-		? [inward, { side: "purchase", label: "付款", amount: flow.expectedOut, direction: "out" }]
-		: [inward];
+	return flow.expectedOut > 0 && flow.kind !== "payable" ? [inward, { side: "purchase", label: "付款", amount: flow.expectedOut, direction: "out" }] : [inward];
 }
 
 export function allowedFlowSides(row: Transaction, flow: FundFlow, data: Workspace): Plan[] {
 	const account = data.accounts.find(item => item.id === row.account);
-	if (
-		flow.kind === "transfer" &&
-		row.kind === "transfer" &&
-		row.peer &&
-		row.account === flow.fromAccount &&
-		row.peer.account === flow.toAccount
-	) {
+	if (flow.kind === "transfer" && row.kind === "transfer" && row.peer && row.account === flow.fromAccount && row.peer.account === flow.toAccount) {
 		return [{ side: "pair", label: "轉出及轉入", amount: flow.expectedOut, direction: "out" }];
 	}
 	return planFor(flow).filter(plan => {
 		const currency = plan.side === "in" ? (flow.targetCurrency ?? flow.currency) : flow.currency;
-		return (
-			plan.amount > 0 &&
-			(!plan.account || row.account === plan.account) &&
-			account?.currency === currency &&
-			(isOutflow(row) ? "out" : "in") === plan.direction
-		);
+		return plan.amount > 0 && (!plan.account || row.account === plan.account) && account?.currency === currency && (isOutflow(row) ? "out" : "in") === plan.direction;
 	});
 }
 
-export function summarizeFlow(
-	flow: FundFlow,
-	balances: Map<string, { receive: number; purchase: number; out: number; in: number }>
-) {
+export function summarizeFlow(flow: FundFlow, balances: Map<string, { receive: number; purchase: number; out: number; in: number }>) {
 	const paid = balances.get(flow.id) ?? { receive: 0, purchase: 0, out: 0, in: 0 };
 	const dueIn = Math.max(0, cents(flow.expectedIn - (flow.kind === "transfer" ? paid.in : paid.receive)));
-	const dueOut = Math.max(
-		0,
-		cents(
-			flow.expectedOut -
-				(flow.kind === "transfer"
-					? paid.out
-					: flow.kind === "payable"
-						? (flow.externalPaid ?? 0)
-						: paid.purchase)
-		)
-	);
+	const dueOut = Math.max(0, cents(flow.expectedOut - (flow.kind === "transfer" ? paid.out : flow.kind === "payable" ? (flow.externalPaid ?? 0) : paid.purchase)));
 	return { paid, dueIn, dueOut };
 }
 export function flowBalances(data: Workspace, flows: FundFlow[]) {
@@ -153,10 +123,7 @@ export function outstandingAdvances(data: Workspace) {
 		.filter(flow => flow.kind === "advance")
 		.reduce((sum, flow) => {
 			const { paid } = summarizeFlow(flow, balances);
-			return (
-				sum +
-				Math.max(0, cents(Math.min(flow.expectedIn, paid.purchase) - paid.receive)) * rates[flow.currency]
-			);
+			return sum + Math.max(0, cents(Math.min(flow.expectedIn, paid.purchase) - paid.receive)) * rates[flow.currency];
 		}, 0);
 }
 
@@ -168,12 +135,7 @@ export function connectRow(row: Transaction, flow: FundFlow, side: Side): Transa
 		return {
 			...linked,
 			kind: "advance",
-			own:
-				row.kind === "advance"
-					? row.own
-					: flow.kind === "advance"
-						? Math.max(0, Math.min(row.amount, flow.expectedOut - flow.expectedIn))
-						: 0
+			own: row.kind === "advance" ? row.own : flow.kind === "advance" ? Math.max(0, Math.min(row.amount, flow.expectedOut - flow.expectedIn)) : 0
 		};
 	return linked;
 }
@@ -196,9 +158,7 @@ export function allocateAdvanceExpenses(data: Workspace): Workspace {
 	return owners.size
 		? {
 				...data,
-				transactions: data.transactions.map(row =>
-					owners.has(row.id) ? { ...row, own: owners.get(row.id) } : row
-				)
+				transactions: data.transactions.map(row => (owners.has(row.id) ? { ...row, own: owners.get(row.id) } : row))
 			}
 		: data;
 }

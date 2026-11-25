@@ -14,10 +14,7 @@ function loadWorkspace() {
 		if (parsed.success)
 			return {
 				...parsed.data,
-				sources: [
-					...parsed.data.sources,
-					...additionalSources.filter(source => !parsed.data.sources.some(item => item.id === source.id))
-				]
+				sources: [...parsed.data.sources, ...additionalSources.filter(source => !parsed.data.sources.some(item => item.id === source.id))]
 			};
 	} catch {
 		// Start with the demo if browser storage is unavailable.

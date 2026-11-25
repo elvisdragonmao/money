@@ -3,17 +3,7 @@ import { currencies, type Account, type FundFlow, fundFlowSchema, type Workspace
 import { flowLabels } from "@/features/flows/fundFlows";
 import { Button, Dialog, Field, Select } from "@/ui/components";
 
-export default function FlowEditor({
-	data,
-	initial,
-	close,
-	save
-}: {
-	data: Workspace;
-	initial?: FundFlow;
-	close: () => void;
-	save: (flow: FundFlow) => void;
-}) {
+export default function FlowEditor({ data, initial, close, save }: { data: Workspace; initial?: FundFlow; close: () => void; save: (flow: FundFlow) => void }) {
 	const [kind, choose] = useState<FundFlow["kind"]>(initial?.kind ?? "advance");
 	const [currency, setCurrency] = useState<Account["currency"]>(initial?.currency ?? "TWD");
 	const [error, setError] = useState("");
@@ -31,13 +21,7 @@ export default function FlowEditor({
 		const expectedIn = Number(field("expectedIn"));
 		const expectedOut = hasPurchase ? Number(field("expectedOut")) : 0;
 		const externalPaid = payable ? Number(field("externalPaid")) : undefined;
-		if (
-			transfer &&
-			(!fromAccount ||
-				!toAccount ||
-				fromAccount.id === toAccount.id ||
-				(fromAccount.currency === toAccount.currency && expectedIn !== expectedOut))
-		) {
+		if (transfer && (!fromAccount || !toAccount || fromAccount.id === toAccount.id || (fromAccount.currency === toAccount.currency && expectedIn !== expectedOut))) {
 			setError("請選不同帳戶。同幣別轉帳的轉出與轉入金額須相同。");
 			return;
 		}
@@ -120,19 +104,10 @@ export default function FlowEditor({
 					) : (
 						<>
 							<Field label={kind === "receivable" ? "客戶" : "往來對象"}>
-								<input
-									name="person"
-									className="input field-control"
-									required
-									defaultValue={payable ? initial?.via : initial?.from}
-								/>
+								<input name="person" className="input field-control" required defaultValue={payable ? initial?.via : initial?.from} />
 							</Field>
 							<Field label="幣別">
-								<Select
-									value={currency}
-									disabled={!!initial}
-									onChange={event => setCurrency(event.target.value as Account["currency"])}
-								>
+								<Select value={currency} disabled={!!initial} onChange={event => setCurrency(event.target.value as Account["currency"])}>
 									{currencies.map(unit => (
 										<option key={unit}>{unit}</option>
 									))}
@@ -140,61 +115,28 @@ export default function FlowEditor({
 							</Field>
 							{kind === "receivable" && (
 								<label className="check-label field-wide">
-									<input
-										className="checkbox"
-										type="checkbox"
-										checked={withCost}
-										onChange={event => setWithCost(event.target.checked)}
-									/>
+									<input className="checkbox" type="checkbox" checked={withCost} onChange={event => setWithCost(event.target.checked)} />
 									同時追蹤付款成本
 								</label>
 							)}
 							{hasPurchase && (
 								<Field label="店家或用途" wide>
-									<input
-										name="merchant"
-										className="input field-control"
-										required
-										defaultValue={initial?.expectedOut ? initial?.to : undefined}
-									/>
+									<input name="merchant" className="input field-control" required defaultValue={initial?.expectedOut ? initial?.to : undefined} />
 								</Field>
 							)}
 						</>
 					)}
 					<Field label={transfer ? "預計轉入（轉入原幣）" : payable ? "預計還款" : "預計收款"}>
-						<input
-							name="expectedIn"
-							className="input field-control"
-							type="number"
-							min="0.01"
-							step="0.01"
-							defaultValue={initial?.expectedIn}
-							required
-						/>
+						<input name="expectedIn" className="input field-control" type="number" min="0.01" step="0.01" defaultValue={initial?.expectedIn} required />
 					</Field>
 					{hasPurchase && (
 						<Field label={transfer ? "預計轉出（轉出原幣）" : "預計付款"}>
-							<input
-								name="expectedOut"
-								className="input field-control"
-								type="number"
-								min="0.01"
-								step="0.01"
-								defaultValue={initial?.expectedOut || undefined}
-								required
-							/>
+							<input name="expectedOut" className="input field-control" type="number" min="0.01" step="0.01" defaultValue={initial?.expectedOut || undefined} required />
 						</Field>
 					)}
 					{payable && (
 						<Field label="對方已付款">
-							<input
-								name="externalPaid"
-								className="input field-control"
-								type="number"
-								min="0"
-								step="0.01"
-								defaultValue={initial?.externalPaid ?? 0}
-							/>
+							<input name="externalPaid" className="input field-control" type="number" min="0" step="0.01" defaultValue={initial?.externalPaid ?? 0} />
 						</Field>
 					)}
 				</div>

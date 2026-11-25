@@ -1,8 +1,7 @@
 @import "tailwindcss";
 @plugin "daisyui" {
 	themes: false;
-	include:
-		button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset;
+	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset;
 	logs: false;
 }
 @plugin "daisyui/theme" {

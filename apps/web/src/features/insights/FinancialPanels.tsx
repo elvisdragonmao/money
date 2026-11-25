@@ -1,20 +1,6 @@
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { useState } from "react";
-import {
-	assetSummary,
-	cashFlow,
-	DEMO_DAY,
-	getPayment,
-	isFlowTransfer,
-	money,
-	meals,
-	rates,
-	shortDate,
-	standardAmount,
-	totals,
-	type Transaction,
-	type Workspace
-} from "@/data/model";
+import { assetSummary, cashFlow, DEMO_DAY, getPayment, isFlowTransfer, money, meals, rates, shortDate, standardAmount, totals, type Transaction, type Workspace } from "@/data/model";
 import Chart, { axis, plotColors, plotGrid, tooltip } from "@/features/insights/Chart";
 import { Badge, Button, Empty, PanelTitle } from "@/ui/components";
 import { dateOffset, duration, inRange, type Period, periodText } from "@/ui/Period";
@@ -114,10 +100,7 @@ function buckets(rows: Transaction[], period: Period) {
 			})
 		}));
 	}
-	const end =
-		period.end > DEMO_DAY && period.start <= DEMO_DAY
-			? rows.reduce((max, row) => (row.date > max ? row.date : max), DEMO_DAY)
-			: period.end;
+	const end = period.end > DEMO_DAY && period.start <= DEMO_DAY ? rows.reduce((max, row) => (row.date > max ? row.date : max), DEMO_DAY) : period.end;
 	const days = duration({ start: period.start, end });
 	const step = Math.max(1, Math.ceil(days / (period.mode === "week" ? 7 : 6)));
 	return Array.from({ length: Math.ceil(days / step) }, (_, i) => {
@@ -203,19 +186,16 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 				<Empty text="此期間沒有交易" />
 			)}
 			<div className="chart-legend">
-				{Object.entries({ 收入: palette.income, 支出: palette.expense, 現金淨流: palette.cash }).map(
-					([label, color]) => (
-						<span key={label}>
-							<i style={{ background: color }} />
-							{label}
-						</span>
-					)
-				)}
+				{Object.entries({ 收入: palette.income, 支出: palette.expense, 現金淨流: palette.cash }).map(([label, color]) => (
+					<span key={label}>
+						<i style={{ background: color }} />
+						{label}
+					</span>
+				))}
 			</div>
 			{current && (
 				<p className="bucket-detail" role="status">
-					{current.label} · 收入 {money(current.income)} · 支出 {money(current.expense)} · 淨流{" "}
-					{signed(current.flow)}
+					{current.label} · 收入 {money(current.income)} · 支出 {money(current.expense)} · 淨流 {signed(current.flow)}
 				</p>
 			)}
 			<details className="calculation-details">
@@ -229,15 +209,8 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 export const expenseRows = (rows: Transaction[]) =>
 	rows
 		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row))
-		.flatMap(row =>
-			row.kind === "expense"
-				? [row]
-				: (row.kind === "advance" || row.kind === "split") && row.own
-					? [{ ...row, amount: row.own }]
-					: []
-		);
-export const incomeRows = (rows: Transaction[]) =>
-	rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
+		.flatMap(row => (row.kind === "expense" ? [row] : (row.kind === "advance" || row.kind === "split") && row.own ? [{ ...row, amount: row.own }] : []));
+export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
 function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {
 	const groups = new Map<string, { value: number; rows: Transaction[] }>();
 	for (const row of rows) {
@@ -250,15 +223,7 @@ function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction)
 	return [...groups].map(([name, group]) => ({ name, ...group })).sort((a, b) => b.value - a.value);
 }
 
-export function BreakdownTree({
-	title,
-	data,
-	rows
-}: {
-	title: string;
-	data: Workspace;
-	rows: Transaction[];
-}) {
+export function BreakdownTree({ title, data, rows }: { title: string; data: Workspace; rows: Transaction[] }) {
 	const [selected, select] = useState("");
 	const categories = groupRows(rows, data, row => row.category ?? "其他");
 	const current = categories.find(group => group.name === selected);
@@ -319,12 +284,7 @@ export function BreakdownTree({
 					) : (
 						<div className="breakdown-buttons">
 							{nodes.map(item => (
-								<button
-									type="button"
-									className="btn btn-ghost btn-sm"
-									key={item.name}
-									onClick={() => select(item.name)}
-								>
+								<button type="button" className="btn btn-ghost btn-sm" key={item.name} onClick={() => select(item.name)}>
 									{item.name}
 								</button>
 							))}
@@ -338,24 +298,10 @@ export function BreakdownTree({
 	);
 }
 
-export function BreakdownPie({
-	title,
-	data,
-	rows,
-	payment = false,
-	alternate
-}: {
-	title: string;
-	data: Workspace;
-	rows: Transaction[];
-	payment?: boolean;
-	alternate?: Transaction[];
-}) {
+export function BreakdownPie({ title, data, rows, payment = false, alternate }: { title: string; data: Workspace; rows: Transaction[]; payment?: boolean; alternate?: Transaction[] }) {
 	const [direction, setDirection] = useState<"expense" | "income">("expense");
 	const [mode, setMode] = useState<"channel" | "source">("channel");
-	const groups = groupRows(direction === "income" && alternate ? alternate : rows, data, row =>
-		payment ? getPayment(row, data.accounts, data.rules)[mode] : (row.category ?? "其他")
-	);
+	const groups = groupRows(direction === "income" && alternate ? alternate : rows, data, row => (payment ? getPayment(row, data.accounts, data.rules)[mode] : (row.category ?? "其他")));
 	const total = groups.reduce((sum, group) => sum + group.value, 0);
 	return (
 		<section className="panel chart-panel">
@@ -363,18 +309,10 @@ export function BreakdownPie({
 				actions={
 					alternate ? (
 						<div className="segmented">
-							<button
-								type="button"
-								aria-pressed={direction === "expense"}
-								onClick={() => setDirection("expense")}
-							>
+							<button type="button" aria-pressed={direction === "expense"} onClick={() => setDirection("expense")}>
 								支出
 							</button>
-							<button
-								type="button"
-								aria-pressed={direction === "income"}
-								onClick={() => setDirection("income")}
-							>
+							<button type="button" aria-pressed={direction === "income"} onClick={() => setDirection("income")}>
 								收入
 							</button>
 						</div>
@@ -431,17 +369,7 @@ export function BreakdownPie({
 	);
 }
 
-export function MealPanel({
-	data,
-	rows,
-	period,
-	edit
-}: {
-	data: Workspace;
-	rows: Transaction[];
-	period: Period;
-	edit?: boolean;
-}) {
+export function MealPanel({ data, rows, period, edit }: { data: Workspace; rows: Transaction[]; period: Period; edit?: boolean }) {
 	const groups = new Map<string, number>();
 	for (const row of expenseRows(rows)) {
 		if (!row.meal) continue;
@@ -449,11 +377,7 @@ export function MealPanel({
 		groups.set(key, (groups.get(key) ?? 0) + standardAmount(row, data.accounts));
 	}
 	const trackedDates = [...new Set([...groups.keys()].map(key => key.split("/")[0]))].sort();
-	const dates = trackedDates.length
-		? Array.from({ length: duration({ start: trackedDates[0], end: trackedDates.at(-1)! }) }, (_, i) =>
-				dateOffset(trackedDates[0], i)
-			)
-		: [];
+	const dates = trackedDates.length ? Array.from({ length: duration({ start: trackedDates[0], end: trackedDates.at(-1)! }) }, (_, i) => dateOffset(trackedDates[0], i)) : [];
 	const daily = dates.map(date => meals.reduce((sum, meal) => sum + (groups.get(`${date}/${meal}`) ?? 0), 0));
 	const [picked, setPicked] = useState<number>();
 	const mealColors = ["#608f89", "#687e55", "#b57a61", "#6f7fa0", "#b09252"];
@@ -461,9 +385,7 @@ export function MealPanel({
 		name,
 		values: dates.map(date => groups.get(`${date}/${name}`) ?? null)
 	}));
-	const missing = data.transactions.filter(
-		row => row.status === "pending" && row.review === "meal" && inRange(row.date, period)
-	);
+	const missing = data.transactions.filter(row => row.status === "pending" && row.review === "meal" && inRange(row.date, period));
 	return (
 		<section className="panel chart-panel meals-panel">
 			<PanelTitle
@@ -482,11 +404,7 @@ export function MealPanel({
 						<div key={name} className="meal-stat">
 							<div>{name}中位數</div>
 							<strong>{amount(median(present))}</strong>
-							<span>
-								{present.length
-									? `${money(Math.min(...present))}–${money(Math.max(...present))} · ${present.length} 餐`
-									: "無紀錄"}
-							</span>
+							<span>{present.length ? `${money(Math.min(...present))}–${money(Math.max(...present))} · ${present.length} 餐` : "無紀錄"}</span>
 						</div>
 					);
 				})}
@@ -584,38 +502,16 @@ export function GoalPanel({ net }: { net: number }) {
 	);
 }
 
-function HistoryChart({
-	data,
-	title,
-	balance,
-	span,
-	accountIds
-}: {
-	data: Workspace;
-	title: string;
-	balance: number;
-	span: "month" | "year";
-	accountIds?: string[];
-}) {
+function HistoryChart({ data, title, balance, span, accountIds }: { data: Workspace; title: string; balance: number; span: "month" | "year"; accountIds?: string[] }) {
 	const steps = span === "month" ? 7 : 12;
 	const stride = span === "month" ? 5 : 30;
 	const dates = Array.from({ length: steps }, (_, i) => dateOffset(DEMO_DAY, -(steps - 1 - i) * stride));
 	const values = dates.map(date => {
-		const later = data.transactions.filter(
-			row =>
-				row.date > date && row.date <= DEMO_DAY && row.status === "done" && !row.skip && !isFlowTransfer(row)
-		);
+		const later = data.transactions.filter(row => row.date > date && row.date <= DEMO_DAY && row.status === "done" && !row.skip && !isFlowTransfer(row));
 		const delta = accountIds
 			? later.reduce((sum, row) => {
-					const direct = accountIds.includes(row.account)
-						? standardAmount(row, data.accounts) *
-							(row.kind === "income" || row.kind === "repayment" ? 1 : -1)
-						: 0;
-					const incoming =
-						row.peer && accountIds.includes(row.peer.account)
-							? row.peer.amount *
-								rates[data.accounts.find(account => account.id === row.peer?.account)?.currency ?? "TWD"]
-							: 0;
+					const direct = accountIds.includes(row.account) ? standardAmount(row, data.accounts) * (row.kind === "income" || row.kind === "repayment" ? 1 : -1) : 0;
+					const incoming = row.peer && accountIds.includes(row.peer.account) ? row.peer.amount * rates[data.accounts.find(account => account.id === row.peer?.account)?.currency ?? "TWD"] : 0;
 					return sum + direct + incoming;
 				}, 0)
 			: totals(later, data.accounts).net;
@@ -635,8 +531,7 @@ function HistoryChart({
 					scale: true,
 					axisLabel: {
 						...axis.axisLabel,
-						formatter: (value: number) =>
-							Math.abs(value) >= 1000 ? `${Math.round(value / 1000)}k` : String(value)
+						formatter: (value: number) => (Math.abs(value) >= 1000 ? `${Math.round(value / 1000)}k` : String(value))
 					}
 				},
 				series: [
@@ -662,8 +557,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 		const id = entry.account.source ?? entry.account.id;
 		banks.set(id, [...(banks.get(id) ?? []), entry]);
 	}
-	const total = (entries: typeof value.tracked) =>
-		entries.reduce((sum, { account, balance }) => sum + balance * rates[account.currency], 0);
+	const total = (entries: typeof value.tracked) => entries.reduce((sum, { account, balance }) => sum + balance * rates[account.currency], 0);
 	return (
 		<section className="asset-section" id="asset-section" tabIndex={-1}>
 			<div className="section-heading">
@@ -683,9 +577,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 							className="asset-details institution-detail"
 							onToggle={event => {
 								const expanded = event.currentTarget.open;
-								setInstitutionsOpen(ids =>
-									expanded ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter(key => key !== id)
-								);
+								setInstitutionsOpen(ids => (expanded ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter(key => key !== id)));
 							}}
 						>
 							<summary>
@@ -713,15 +605,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 										</div>
 									))}
 								</dl>
-								{institutionsOpen.includes(id) && (
-									<HistoryChart
-										data={data}
-										title={`${label}餘額變化`}
-										balance={total(entries)}
-										span="month"
-										accountIds={entries.map(entry => entry.account.id)}
-									/>
-								)}
+								{institutionsOpen.includes(id) && <HistoryChart data={data} title={`${label}餘額變化`} balance={total(entries)} span="month" accountIds={entries.map(entry => entry.account.id)} />}
 							</div>
 						</details>
 					);

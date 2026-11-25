@@ -155,15 +155,7 @@ export function PeriodPicker() {
 						{editor === "month" ? (
 							<>
 								<Field label="年份">
-									<input
-										className="input field-control"
-										type="number"
-										name="year"
-										min="2000"
-										max="2099"
-										required
-										defaultValue={period.start.slice(0, 4)}
-									/>
+									<input className="input field-control" type="number" name="year" min="2000" max="2099" required defaultValue={period.start.slice(0, 4)} />
 								</Field>
 								<Field label="月份">
 									<Select name="month" defaultValue={period.start.slice(5, 7)}>
@@ -178,26 +170,10 @@ export function PeriodPicker() {
 						) : (
 							<>
 								<Field label="開始日期">
-									<input
-										className="input field-control"
-										type="date"
-										name="start"
-										defaultValue={period.start}
-										required
-										min="2000-01-01"
-										max="2099-12-31"
-									/>
+									<input className="input field-control" type="date" name="start" defaultValue={period.start} required min="2000-01-01" max="2099-12-31" />
 								</Field>
 								<Field label="結束日期">
-									<input
-										className="input field-control"
-										type="date"
-										name="end"
-										defaultValue={period.end}
-										required
-										min="2000-01-01"
-										max="2099-12-31"
-									/>
+									<input className="input field-control" type="date" name="end" defaultValue={period.end} required min="2000-01-01" max="2099-12-31" />
 								</Field>
 							</>
 						)}

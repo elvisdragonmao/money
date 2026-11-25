@@ -1,36 +1,10 @@
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
-import {
-	CaretDownIcon,
-	CaretRightIcon,
-	DownloadSimpleIcon,
-	PencilSimpleIcon,
-	SortAscendingIcon,
-	SortDescendingIcon
-} from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useState } from "react";
-import {
-	getPayment,
-	isFlowTransfer,
-	kindLabels,
-	money,
-	shortDate,
-	transactionStatus,
-	type Transaction,
-	type Workspace
-} from "@/data/model";
+import { getPayment, isFlowTransfer, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
-import {
-	AddButton,
-	Badge,
-	Button,
-	Empty,
-	Field,
-	PageHead,
-	Pagination,
-	Search,
-	Select
-} from "@/ui/components";
+import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select } from "@/ui/components";
 import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
 
 const pageSize = 25;
@@ -86,15 +60,11 @@ export default function Ledger({
 			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
 			account: findAccount(row.account)?.name ?? "—"
 		}));
-	const values = <T extends string>(rows: T[]) =>
-		[...new Set(rows)].sort((a, b) => a.localeCompare(b, "zh-TW"));
+	const values = <T extends string>(rows: T[]) => [...new Set(rows)].sort((a, b) => a.localeCompare(b, "zh-TW"));
 	const rows = scoped
 		.filter(item => {
 			const { row } = item;
-			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment]
-				.filter(Boolean)
-				.join(" ")
-				.toLowerCase();
+			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment].filter(Boolean).join(" ").toLowerCase();
 			const matchesView =
 				view === "all" ||
 				(view === "pending" && row.status !== "done") ||
@@ -103,10 +73,7 @@ export default function Ledger({
 				(view === "movement" && (isFlowTransfer(row) || !["income", "expense"].includes(row.kind)));
 			return (
 				matchesView &&
-				(!kind ||
-					(kind === "transfer"
-						? row.kind === kind || isFlowTransfer(row)
-						: row.kind === kind && !isFlowTransfer(row))) &&
+				(!kind || (kind === "transfer" ? row.kind === kind || isFlowTransfer(row) : row.kind === kind && !isFlowTransfer(row))) &&
 				(!accountId || row.account === accountId || row.peer?.account === accountId) &&
 				(!status || status === item.status) &&
 				(!category || item.category === category) &&
@@ -116,17 +83,10 @@ export default function Ledger({
 		})
 		.toSorted((a, b) => {
 			const value = (item: typeof a) =>
-				sort.key === "date"
-					? `${dateOf(item.row)}${item.row.time ?? ""}`
-					: sort.key === "name"
-						? item.row.name
-						: sort.key === "amount"
-							? item.row.amount
-							: item[sort.key];
+				sort.key === "date" ? `${dateOf(item.row)}${item.row.time ?? ""}` : sort.key === "name" ? item.row.name : sort.key === "amount" ? item.row.amount : item[sort.key];
 			const left = value(a);
 			const right = value(b);
-			const result =
-				typeof left === "number" ? left - Number(right) : left.localeCompare(String(right), "zh-TW");
+			const result = typeof left === "number" ? left - Number(right) : left.localeCompare(String(right), "zh-TW");
 			return sort.asc ? result : -result;
 		});
 	useEffect(() => {
@@ -190,11 +150,7 @@ export default function Ledger({
 				</div>
 				<div className="ledger-toolbar ledger-filters">
 					<Field label="搜尋交易">
-						<Search
-							value={query}
-							placeholder="店名、帳戶或原始備註"
-							onChange={event => change(setQuery, event.target.value)}
-						/>
+						<Search value={query} placeholder="店名、帳戶或原始備註" onChange={event => change(setQuery, event.target.value)} />
 					</Field>
 					<Field label="扣款帳戶">
 						<Select value={accountId} onChange={event => change(setAccountId, event.target.value)}>
@@ -253,12 +209,7 @@ export default function Ledger({
 							<thead>
 								<tr>
 									{(Object.entries(columns) as [Column, string][]).map(([key, label]) => (
-										<th
-											key={key}
-											scope="col"
-											aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : undefined}
-											className={key === "amount" ? "numeric-col" : ""}
-										>
+										<th key={key} scope="col" aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : undefined} className={key === "amount" ? "numeric-col" : ""}>
 											<button
 												type="button"
 												className="sort-control"
@@ -287,74 +238,54 @@ export default function Ledger({
 								</tr>
 							</thead>
 							<tbody>
-								{rows
-									.slice(current * pageSize, (current + 1) * pageSize)
-									.map(({ row, category, account, payment, status }) => {
-										const isOpen = open === row.id;
-										const link = linkOf(row, flows);
-										const income = row.kind === "income" || row.kind === "repayment";
-										return (
-											<Fragment key={row.id}>
-												<tr>
-													<td className="muted tabular">{shortDate(dateOf(row)!)}</td>
-													<td>
-														<button
-															type="button"
-															className="expand-trigger"
-															aria-expanded={isOpen}
-															onClick={() => setOpen(isOpen ? "" : row.id)}
-														>
-															{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
-															<span className="row-name">{row.name}</span>
-														</button>
-														{link && (
-															<a
-																className="flow-id-link"
-																href={`#/flows?item=${encodeURIComponent(link.id)}`}
-															>
-																{link.id}
-															</a>
-														)}
-													</td>
-													<td className={`numeric-col ${income ? "positive" : ""}`}>
-														{income ? "+" : row.kind === "transfer" ? "" : "−"}
-														{money(row.amount, findAccount(row.account)?.currency)}
-													</td>
-													<td>{account}</td>
-													<td>
-														{category}
-														{row.meal && ` · ${row.meal}`}
-													</td>
-													<td>{payment}</td>
-													<td>
-														<Badge
-															tone={
-																row.status === "pending"
-																	? "amber"
-																	: row.status === "waiting"
-																		? "blue"
-																		: "grey"
-															}
-														>
-															{status}
-														</Badge>
-													</td>
-													<td className="end-col">
-														<Button variant="icon" aria-label={`編輯 ${row.name}`} onClick={() => edit(row)}>
-															<PencilSimpleIcon size={17} />
-														</Button>
+								{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, category, account, payment, status }) => {
+									const isOpen = open === row.id;
+									const link = linkOf(row, flows);
+									const income = row.kind === "income" || row.kind === "repayment";
+									return (
+										<Fragment key={row.id}>
+											<tr>
+												<td className="muted tabular">{shortDate(dateOf(row)!)}</td>
+												<td>
+													<button type="button" className="expand-trigger" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : row.id)}>
+														{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
+														<span className="row-name">{row.name}</span>
+													</button>
+													{link && (
+														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(link.id)}`}>
+															{link.id}
+														</a>
+													)}
+												</td>
+												<td className={`numeric-col ${income ? "positive" : ""}`}>
+													{income ? "+" : row.kind === "transfer" ? "" : "−"}
+													{money(row.amount, findAccount(row.account)?.currency)}
+												</td>
+												<td>{account}</td>
+												<td>
+													{category}
+													{row.meal && ` · ${row.meal}`}
+												</td>
+												<td>{payment}</td>
+												<td>
+													<Badge tone={row.status === "pending" ? "amber" : row.status === "waiting" ? "blue" : "grey"}>{status}</Badge>
+												</td>
+												<td className="end-col">
+													<Button variant="icon" aria-label={`編輯 ${row.name}`} onClick={() => edit(row)}>
+														<PencilSimpleIcon size={17} />
+													</Button>
+												</td>
+											</tr>
+											{isOpen && (
+												<tr className="inline-row">
+													<td colSpan={8}>
+														<EntryDetail data={data} row={row} edit={() => edit(row)} repay={repay} />
 													</td>
 												</tr>
-												{isOpen && (
-													<tr className="inline-row">
-														<td colSpan={8}>
-															<EntryDetail data={data} row={row} edit={() => edit(row)} repay={repay} />
-														</td>
-													</tr>
-												)}
-											</Fragment>
-										);
-									})}
+											)}
+										</Fragment>
+									);
+								})}
 							</tbody>
 						</table>
 					</div>

@@ -1,14 +1,5 @@
 import { type FormEvent, useState } from "react";
-import {
-	categories,
-	type Category,
-	getPayment,
-	matchKeyword,
-	meals,
-	paymentRules,
-	type Rule,
-	type Workspace
-} from "@/data/model";
+import { categories, type Category, getPayment, matchKeyword, meals, paymentRules, type Rule, type Workspace } from "@/data/model";
 import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
@@ -31,16 +22,7 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 		const fields = new FormData(event.currentTarget);
 		const keyword = String(fields.get("keyword") ?? "").trim();
 		const name = String(fields.get("name") ?? "").trim();
-		if (
-			!keyword ||
-			!name ||
-			data.rules.some(
-				rule =>
-					rule.id !== initial?.id &&
-					(rule.kind ?? "merchant") === kind &&
-					rule.keyword.toLowerCase() === keyword.toLowerCase()
-			)
-		) {
+		if (!keyword || !name || data.rules.some(rule => rule.id !== initial?.id && (rule.kind ?? "merchant") === kind && rule.keyword.toLowerCase() === keyword.toLowerCase())) {
 			setError({ id, message: "請填寫辨識結果和未使用的關鍵字。" });
 			return;
 		}
@@ -63,11 +45,7 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 		const raw = String(form.get("memo"));
 		const account = String(form.get("account"));
 		const match = matchKeyword(raw, data.rules, "merchant");
-		const { channel, source } = getPayment(
-			{ id: "", date: "", status: "pending", kind: "expense", amount: 0, account, raw, name: raw },
-			data.accounts,
-			data.rules
-		);
+		const { channel, source } = getPayment({ id: "", date: "", status: "pending", kind: "expense", amount: 0, account, raw, name: raw }, data.accounts, data.rules);
 		setResult({
 			merchant: match?.name ?? "未找到商家",
 			category: match?.category ?? "未分類",
@@ -124,44 +102,17 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 								<tr key={id} className={!rule ? "rule-new" : undefined}>
 									<td>
 										{active ? (
-											<input
-												form={form}
-												name="keyword"
-												aria-label="備註包含"
-												className="input input-sm field-control"
-												required
-												maxLength={75}
-												defaultValue={rule?.keyword}
-											/>
+											<input form={form} name="keyword" aria-label="備註包含" className="input input-sm field-control" required maxLength={75} defaultValue={rule?.keyword} />
 										) : (
 											<code>{rule.keyword}</code>
 										)}
 									</td>
-									<td>
-										{active ? (
-											<input
-												form={form}
-												name="name"
-												aria-label="辨識結果"
-												className="input input-sm field-control"
-												required
-												maxLength={60}
-												defaultValue={rule?.name}
-											/>
-										) : (
-											rule.name
-										)}
-									</td>
+									<td>{active ? <input form={form} name="name" aria-label="辨識結果" className="input input-sm field-control" required maxLength={60} defaultValue={rule?.name} /> : rule.name}</td>
 									<td>
 										{kind === "payment" ? (
 											"—"
 										) : active ? (
-											<Select
-												form={form}
-												name="category"
-												aria-label="支出分類"
-												defaultValue={rule?.category ?? "其他"}
-											>
+											<Select form={form} name="category" aria-label="支出分類" defaultValue={rule?.category ?? "其他"}>
 												{categories.map(item => (
 													<option key={item}>{item}</option>
 												))}

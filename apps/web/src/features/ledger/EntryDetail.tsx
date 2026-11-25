@@ -1,14 +1,5 @@
 import { ArrowRightIcon } from "@phosphor-icons/react";
-import {
-	getPayment,
-	kindLabels,
-	money,
-	outstanding,
-	shortDate,
-	transactionStatus,
-	type Transaction,
-	type Workspace
-} from "@/data/model";
+import { getPayment, kindLabels, money, outstanding, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
 import { AccountName, Badge, Button } from "@/ui/components";
 
@@ -19,12 +10,7 @@ function RepaymentHistory({ advance, data }: { advance: Transaction; data: Works
 	const history = data.transactions
 		.filter(row => {
 			const payment = linkOf(row, flows);
-			return (
-				row.status === "done" &&
-				(link
-					? payment?.id === link.id && payment?.side === "receive"
-					: row.kind === "repayment" && row.reference === advance.id)
-			);
+			return row.status === "done" && (link ? payment?.id === link.id && payment?.side === "receive" : row.kind === "repayment" && row.reference === advance.id);
 		})
 		.toSorted((a, b) => a.date.localeCompare(b.date));
 	return (
@@ -83,19 +69,7 @@ export function InvoiceDetail({ row }: { row: Transaction }) {
 	);
 }
 
-export default function EntryDetail({
-	row,
-	data,
-	edit,
-	repay,
-	confirm
-}: {
-	row: Transaction;
-	data: Workspace;
-	edit?: () => void;
-	repay?: (advance: Transaction) => void;
-	confirm?: () => void;
-}) {
+export default function EntryDetail({ row, data, edit, repay, confirm }: { row: Transaction; data: Workspace; edit?: () => void; repay?: (advance: Transaction) => void; confirm?: () => void }) {
 	const account = data.accounts.find(item => item.id === row.account);
 	const flows = flowsFor(data);
 	const flowLink = linkOf(row, flows);
@@ -108,10 +82,7 @@ export default function EntryDetail({
 			? row
 			: data.transactions.find(item => {
 					const link = linkOf(item, flows);
-					return (
-						item.kind === "advance" &&
-						(flowLink ? link?.id === flowLink.id && link?.side === "purchase" : item.id === row.reference)
-					);
+					return item.kind === "advance" && (flowLink ? link?.id === flowLink.id && link?.side === "purchase" : item.id === row.reference);
 				});
 	const remaining = position?.dueIn ?? (advance ? outstanding(data.transactions, advance) : 0);
 	const advanceUnit = data.accounts.find(item => item.id === advance?.account)?.currency;
@@ -216,12 +187,7 @@ export default function EntryDetail({
 						</div>
 						<div>
 							<dt>已收回</dt>
-							<dd>
-								{money(
-									position?.paid.receive ?? advance.amount - (advance.own ?? 0) - remaining,
-									advanceUnit
-								)}
-							</dd>
+							<dd>{money(position?.paid.receive ?? advance.amount - (advance.own ?? 0) - remaining, advanceUnit)}</dd>
 						</div>
 						<div>
 							<dt>尚待收回</dt>

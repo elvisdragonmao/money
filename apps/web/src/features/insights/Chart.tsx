@@ -1,43 +1,12 @@
-import {
-	BarChart,
-	LineChart,
-	PieChart,
-	TreemapChart,
-	type TreemapSeriesOption,
-	type BarSeriesOption,
-	type LineSeriesOption,
-	type PieSeriesOption
-} from "echarts/charts";
-import {
-	GridComponent,
-	TooltipComponent,
-	type GridComponentOption,
-	type TooltipComponentOption
-} from "echarts/components";
+import { BarChart, LineChart, PieChart, TreemapChart, type TreemapSeriesOption, type BarSeriesOption, type LineSeriesOption, type PieSeriesOption } from "echarts/charts";
+import { GridComponent, TooltipComponent, type GridComponentOption, type TooltipComponentOption } from "echarts/components";
 import { type ComposeOption, type EChartsType, init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 
 use([BarChart, LineChart, PieChart, TreemapChart, GridComponent, TooltipComponent, CanvasRenderer]);
-export type ChartOption = ComposeOption<
-	| BarSeriesOption
-	| LineSeriesOption
-	| PieSeriesOption
-	| TreemapSeriesOption
-	| GridComponentOption
-	| TooltipComponentOption
->;
-export const plotColors = [
-	"#3e6f7c",
-	"#82945f",
-	"#a67e62",
-	"#ba8e52",
-	"#957788",
-	"#6d8c9d",
-	"#889d91",
-	"#b75b45",
-	"#65808b"
-];
+export type ChartOption = ComposeOption<BarSeriesOption | LineSeriesOption | PieSeriesOption | TreemapSeriesOption | GridComponentOption | TooltipComponentOption>;
+export const plotColors = ["#3e6f7c", "#82945f", "#a67e62", "#ba8e52", "#957788", "#6d8c9d", "#889d91", "#b75b45", "#65808b"];
 export const axis = {
 	axisLine: { show: false },
 	axisTick: { show: false },
@@ -52,17 +21,7 @@ export const tooltip = {
 } as const;
 export const plotGrid = { top: 24, left: 60, right: 20, bottom: 32 };
 
-export default function Chart({
-	option,
-	label,
-	className = "",
-	onSelect
-}: {
-	option: ChartOption;
-	label: string;
-	className?: string;
-	onSelect?: (name: string, dataIndex: number) => void;
-}) {
+export default function Chart({ option, label, className = "", onSelect }: { option: ChartOption; label: string; className?: string; onSelect?: (name: string, dataIndex: number) => void }) {
 	const element = useRef<HTMLDivElement>(null);
 	const chart = useRef<EChartsType>(null);
 	useEffect(() => {

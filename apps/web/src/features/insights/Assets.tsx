@@ -1,34 +1,12 @@
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { type FormEvent, useState } from "react";
-import {
-	type Account,
-	accountSchema,
-	assetSummary,
-	currencies,
-	money,
-	rates,
-	type Workspace
-} from "@/data/model";
-import {
-	accountIcon,
-	AddButton,
-	Badge,
-	Button,
-	Dialog,
-	Field,
-	PageHead,
-	PanelTitle,
-	Select
-} from "@/ui/components";
+import { type Account, accountSchema, assetSummary, currencies, money, rates, type Workspace } from "@/data/model";
+import { accountIcon, AddButton, Badge, Button, Dialog, Field, PageHead, PanelTitle, Select } from "@/ui/components";
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
 	const value = assetSummary(data, outstandingAdvances(data));
-	const availableUsd = value.tracked
-		.filter(
-			({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)
-		)
-		.reduce((sum, { balance }) => sum + balance, 0);
+	const availableUsd = value.tracked.filter(({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)).reduce((sum, { balance }) => sum + balance, 0);
 	return (
 		<>
 			<PageHead title="帳戶與資產">
@@ -98,11 +76,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 											<a className="btn control control-quiet" href={`#/ledger?account=${account.id}`}>
 												明細
 											</a>
-											<Button
-												variant="quiet"
-												aria-label={`編輯 ${account.name}`}
-												onClick={() => setEditor(account)}
-											>
+											<Button variant="quiet" aria-label={`編輯 ${account.name}`} onClick={() => setEditor(account)}>
 												編輯
 											</Button>
 										</div>
@@ -129,17 +103,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 	);
 }
 
-function AccountEditor({
-	data,
-	account,
-	close,
-	onSave
-}: {
-	data: Workspace;
-	account?: Account;
-	close: () => void;
-	onSave: (account: Account) => void;
-}) {
+function AccountEditor({ data, account, close, onSave }: { data: Workspace; account?: Account; close: () => void; onSave: (account: Account) => void }) {
 	const [type, setType] = useState<Account["type"]>(account?.type ?? "銀行帳戶");
 	const [error, setError] = useState(false);
 	function submit(event: FormEvent<HTMLFormElement>) {
@@ -182,25 +146,11 @@ function AccountEditor({
 						</Select>
 					</Field>
 					<Field label="基準餘額">
-						<input
-							className="input field-control"
-							name="balance"
-							type="number"
-							step="any"
-							defaultValue={account?.balance ?? 0}
-							required
-						/>
+						<input className="input field-control" name="balance" type="number" step="any" defaultValue={account?.balance ?? 0} required />
 					</Field>
 					{type === "投資" && (
 						<Field label="持有成本">
-							<input
-								className="input field-control"
-								name="cost"
-								type="number"
-								min="0"
-								step="any"
-								defaultValue={account?.cost}
-							/>
+							<input className="input field-control" name="cost" type="number" min="0" step="any" defaultValue={account?.cost} />
 						</Field>
 					)}
 					{type === "信用卡" && (

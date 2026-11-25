@@ -1,16 +1,6 @@
 import { z } from "zod";
 
-export const categories = [
-	"餐飲",
-	"交通",
-	"日用",
-	"訂閱",
-	"學習",
-	"購物",
-	"工作收入",
-	"信用卡回饋",
-	"其他"
-] as const;
+export const categories = ["餐飲", "交通", "日用", "訂閱", "學習", "購物", "工作收入", "信用卡回饋", "其他"] as const;
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
 export const currencies = ["TWD", "USD", "USDC"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };
@@ -142,9 +132,7 @@ const runSchema = z.object({
 			})
 		)
 		.optional(),
-	scope: z
-		.object({ mode: z.enum(["full", "range"]), start: z.iso.date().optional(), end: z.iso.date().optional() })
-		.optional(),
+	scope: z.object({ mode: z.enum(["full", "range"]), start: z.iso.date().optional(), end: z.iso.date().optional() }).optional(),
 	duplicates: z.number().optional(),
 	skipped: z.number().optional(),
 	rowIds: z.array(z.string()).optional(),
@@ -219,23 +207,18 @@ export function totals(rows: Transaction[], accounts: Account[]) {
 		if (row.status !== "done" || row.skip || isFlowTransfer(row)) continue;
 		if (row.kind === "income") income += standardAmount(row, accounts);
 		if (row.kind === "expense") expense += standardAmount(row, accounts);
-		if (row.kind === "advance" || row.kind === "split")
-			expense +=
-				(row.own ?? 0) * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
+		if (row.kind === "advance" || row.kind === "split") expense += (row.own ?? 0) * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
 	}
 	return { income, expense, net: income - expense };
 }
 export function outstanding(rows: Transaction[], advance: Transaction) {
-	const returned = rows
-		.filter(row => row.kind === "repayment" && row.status === "done" && row.reference === advance.id)
-		.reduce((sum, row) => sum + row.amount, 0);
+	const returned = rows.filter(row => row.kind === "repayment" && row.status === "done" && row.reference === advance.id).reduce((sum, row) => sum + row.amount, 0);
 	return Math.max(0, advance.amount - (advance.own ?? 0) - returned);
 }
 export function balanceFor(account: Account, rows: Transaction[]) {
 	return rows.reduce((balance, row) => {
 		if (!row.manual || row.status !== "done" || row.skip) return balance;
-		if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id)
-			return balance + row.peer.amount;
+		if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
 		if (row.account !== account.id) return balance;
 		return balance + (row.kind === "income" || row.kind === "repayment" ? row.amount : -row.amount);
 	}, account.balance);
@@ -249,35 +232,16 @@ export const paymentRules = [
 	{ keyword: "PAYPAL", name: "PayPal" },
 	{ keyword: "IPASS", name: "iPASS MONEY" }
 ];
-export const paymentChoices = [
-	"信用卡",
-	"現金",
-	"銀行轉帳",
-	"LINE Pay",
-	"街口支付",
-	"Apple Pay",
-	"Google Pay",
-	"PayPal",
-	"iPASS MONEY"
-];
+export const paymentChoices = ["信用卡", "現金", "銀行轉帳", "LINE Pay", "街口支付", "Apple Pay", "Google Pay", "PayPal", "iPASS MONEY"];
 
 export function matchKeyword(text: string, rules: Rule[], kind: "merchant" | "payment") {
-	return rules.find(
-		rule => (rule.kind ?? "merchant") === kind && text.toLowerCase().includes(rule.keyword.toLowerCase())
-	);
+	return rules.find(rule => (rule.kind ?? "merchant") === kind && text.toLowerCase().includes(rule.keyword.toLowerCase()));
 }
 export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] = []) {
 	const text = row.raw ?? row.name;
-	const rule =
-		matchKeyword(text, rules, "payment") ??
-		paymentRules.find(item => text.toLowerCase().includes(item.keyword.toLowerCase()));
+	const rule = matchKeyword(text, rules, "payment") ?? paymentRules.find(item => text.toLowerCase().includes(item.keyword.toLowerCase()));
 	const account = accounts.find(item => item.id === row.account);
-	const fallback =
-		account?.type === "銀行帳戶"
-			? "銀行轉帳"
-			: account?.type === "電子支付"
-				? account.name
-				: (account?.type ?? "—");
+	const fallback = account?.type === "銀行帳戶" ? "銀行轉帳" : account?.type === "電子支付" ? account.name : (account?.type ?? "—");
 	return {
 		channel: row.payment ?? rule?.name ?? fallback,
 		source: account?.name ?? "—",
@@ -291,13 +255,7 @@ export function applyRule(row: Transaction, rules: Rule[]) {
 export function transactionStatus(row: Transaction) {
 	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";
 	if (row.status === "pending") return "待核對";
-	if (
-		row.kind === "transfer" ||
-		row.kind === "settlement" ||
-		row.review === "match" ||
-		row.review === "invoice"
-	)
-		return "已配對";
+	if (row.kind === "transfer" || row.kind === "settlement" || row.review === "match" || row.review === "invoice") return "已配對";
 	return "已入帳";
 }
 export function cashFlow(rows: Transaction[], accounts: Account[]) {
@@ -306,13 +264,7 @@ export function cashFlow(rows: Transaction[], accounts: Account[]) {
 		if (row.status !== "done" || row.skip) return sum;
 		const amount = standardAmount(row, accounts);
 		if (row.kind === "settlement") return sum - amount;
-		if (
-			row.kind === "transfer" ||
-			isFlowTransfer(row) ||
-			kinds.get(row.account) === "信用卡" ||
-			kinds.get(row.account) === "投資"
-		)
-			return sum;
+		if (row.kind === "transfer" || isFlowTransfer(row) || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資") return sum;
 		return sum + (row.kind === "income" || row.kind === "repayment" ? amount : -amount);
 	}, 0);
 }
@@ -321,32 +273,15 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 		account,
 		balance: balanceFor(account, data.transactions)
 	}));
-	const sum = (items: typeof tracked) =>
-		items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0);
+	const sum = (items: typeof tracked) => items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0);
 	const cash = sum(tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
-	const localCash = sum(
-		tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD")
-	);
+	const localCash = sum(tracked.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD"));
 	const investing = sum(tracked.filter(({ account }) => account.type === "投資"));
 	const debt = -sum(tracked.filter(({ account }) => account.type === "信用卡"));
-	const reserved = data.transactions
-		.filter(row => row.status === "waiting" && row.reserved)
-		.reduce((total, row) => total + standardAmount(row, data.accounts), 0);
+	const reserved = data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0);
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
-	const receivable =
-		advanceReceivable ??
-		advances.reduce(
-			(total, row) =>
-				total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts),
-			0
-		);
-	const gains = tracked
-		.filter(({ account }) => account.type === "投資")
-		.reduce(
-			(total, { account, balance }) =>
-				total + (balance - (account.cost ?? balance)) * rates[account.currency],
-			0
-		);
+	const receivable = advanceReceivable ?? advances.reduce((total, row) => total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts), 0);
+	const gains = tracked.filter(({ account }) => account.type === "投資").reduce((total, { account, balance }) => total + (balance - (account.cost ?? balance)) * rates[account.currency], 0);
 	return {
 		tracked,
 		cash,
@@ -363,11 +298,7 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 
 export function syncChecks(run: SyncRun, sources: Source[]): NonNullable<SyncRun["checks"]> {
 	if (run.checks) return run.checks;
-	const candidates = sources.filter(
-		source =>
-			source.status !== "manual" &&
-			(run.sourceId ? source.id === run.sourceId : source.status === "ready" || source.status === "auth")
-	);
+	const candidates = sources.filter(source => source.status !== "manual" && (run.sourceId ? source.id === run.sourceId : source.status === "ready" || source.status === "auth"));
 	const partial = run.result === "部分完成";
 	return candidates.map(source => {
 		const failed = partial && (source.id === "wise" || source.status === "auth");

@@ -20,9 +20,7 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 		const revoked = source.status === "ready";
 		update(current => ({
 			...current,
-			sources: current.sources.map(item =>
-				item.id === source.id ? { ...item, status: revoked ? "off" : "ready" } : item
-			)
+			sources: current.sources.map(item => (item.id === source.id ? { ...item, status: revoked ? "off" : "ready" } : item))
 		}));
 		notify(revoked ? `已撤銷 ${source.name} 授權` : `已授權 ${source.name}`);
 	}
@@ -51,28 +49,15 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 											<strong>{source.name}</strong>
 										</td>
 										<td>
-											<Badge tone={source.status === "ready" ? "green" : "amber"}>
-												{source.status === "ready"
-													? "已連線"
-													: source.status === "auth"
-														? "授權過期"
-														: "未連線"}
-											</Badge>
+											<Badge tone={source.status === "ready" ? "green" : "amber"}>{source.status === "ready" ? "已連線" : source.status === "auth" ? "授權過期" : "未連線"}</Badge>
 										</td>
 										<td>{source.last ?? "—"}</td>
 										<td>
 											<div className="inline-actions">
-												<Button
-													aria-label={`同步 ${source.name}`}
-													onClick={() => sync(source.id)}
-													disabled={syncing || source.status !== "ready"}
-												>
+												<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || source.status !== "ready"}>
 													同步
 												</Button>
-												<Button
-													aria-label={`${source.status === "ready" ? "撤銷" : "重新授權"} ${source.name}`}
-													onClick={() => toggleConnection(source)}
-												>
+												<Button aria-label={`${source.status === "ready" ? "撤銷" : "重新授權"} ${source.name}`} onClick={() => toggleConnection(source)}>
 													{source.status === "ready" ? "撤銷" : "重新授權"}
 												</Button>
 											</div>
@@ -97,14 +82,7 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 							啟用每日同步
 						</label>
 						<Field label="同步時間（台北）">
-							<input
-								className="input field-control"
-								type="time"
-								required
-								value={time}
-								disabled={!enabled}
-								onChange={event => setTime(event.target.value)}
-							/>
+							<input className="input field-control" type="time" required value={time} disabled={!enabled} onChange={event => setTime(event.target.value)} />
 						</Field>
 						<Button type="submit" disabled={enabled === data.schedule.enabled && time === data.schedule.time}>
 							儲存排程
@@ -161,15 +139,7 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 														<li key={item.sourceId}>
 															<strong>{item.name}</strong>
 															<span>{item.detail}</span>
-															<Badge
-																tone={
-																	item.status === "error"
-																		? "amber"
-																		: item.status === "done"
-																			? "green"
-																			: "grey"
-																}
-															>
+															<Badge tone={item.status === "error" ? "amber" : item.status === "done" ? "green" : "grey"}>
 																{item.status === "done" ? "完成" : item.status === "error" ? "失敗" : "略過"}
 															</Badge>
 														</li>

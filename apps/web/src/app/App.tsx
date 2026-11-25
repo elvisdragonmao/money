@@ -1,14 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-	lazy,
-	type ReactNode,
-	Suspense,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-	useSyncExternalStore
-} from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type FundFlow, type Transaction, type Workspace, syncErrorCount } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
 import { useWorkspace } from "@/data/workspace";
@@ -18,9 +9,7 @@ import { PeriodProvider } from "@/ui/Period";
 
 const Overview = lazy(() => import("@/features/insights/Overview"));
 const Flows = lazy(() => import("@/features/insights/Flows"));
-const Accounts = lazy(() =>
-	import("@/features/insights/Assets").then(module => ({ default: module.Accounts }))
-);
+const Accounts = lazy(() => import("@/features/insights/Assets").then(module => ({ default: module.Accounts })));
 const Ledger = lazy(() => import("@/features/ledger/Ledger"));
 const TransactionForm = lazy(() => import("@/features/ledger/TransactionForm"));
 const Sources = lazy(() => import("@/features/sync/Sources"));
@@ -54,16 +43,8 @@ type TransactionEdit = { existing?: Transaction; advance?: Transaction };
 export function App() {
 	const hash = useSyncExternalStore(subscribe, getHash);
 	const requested = hash.slice(2).split("?")[0];
-	const redirected =
-		requested === "journal"
-			? "flows"
-			: requested === "analysis"
-				? "overview"
-				: requested === "mcp"
-					? "settings"
-					: requested;
-	const route: Route =
-		redirected === "login" ? "login" : (navigation.find(link => link.id === redirected)?.id ?? "review");
+	const redirected = requested === "journal" ? "flows" : requested === "analysis" ? "overview" : requested === "mcp" ? "settings" : requested;
+	const route: Route = redirected === "login" ? "login" : (navigation.find(link => link.id === redirected)?.id ?? "review");
 	const [signedIn, setSignedIn] = useState(loadSession);
 	const [mobile, setMobile] = useState(false);
 	const [editor, setEditor] = useState<TransactionEdit>();
@@ -196,9 +177,7 @@ export function App() {
 						commit(
 							current => ({
 								...current,
-								transactions: current.transactions.map(item =>
-									item.id === row.id ? { ...item, status: "done", deferred: false } : item
-								)
+								transactions: current.transactions.map(item => (item.id === row.id ? { ...item, status: "done", deferred: false } : item))
 							}),
 							"已配對本人互轉"
 						)
@@ -214,9 +193,7 @@ export function App() {
 						commit(
 							current => ({
 								...current,
-								accounts: current.accounts.some(row => row.id === account.id)
-									? current.accounts.map(row => (row.id === account.id ? account : row))
-									: [...current.accounts, account]
+								accounts: current.accounts.some(row => row.id === account.id) ? current.accounts.map(row => (row.id === account.id ? account : row)) : [...current.accounts, account]
 							}),
 							"已儲存帳戶"
 						)
@@ -225,36 +202,14 @@ export function App() {
 			);
 			break;
 		case "sync":
-			screen = (
-				<Sources key={hash} data={data} update={update} notify={notify} sync={sync} syncing={syncing} />
-			);
+			screen = <Sources key={hash} data={data} update={update} notify={notify} sync={sync} syncing={syncing} />;
 			break;
 
 		case "settings":
-			screen = (
-				<Settings
-					key={hash}
-					data={data}
-					update={update}
-					notify={notify}
-					reset={() => commit(seed, "已還原帳本")}
-					syncing={syncing}
-				/>
-			);
+			screen = <Settings key={hash} data={data} update={update} notify={notify} reset={() => commit(seed, "已還原帳本")} syncing={syncing} />;
 			break;
 		default:
-			screen = (
-				<Review
-					key={hash}
-					data={data}
-					repay={repay}
-					add={add}
-					update={update}
-					notify={notify}
-					sync={() => sync()}
-					syncing={syncing}
-				/>
-			);
+			screen = <Review key={hash} data={data} repay={repay} add={add} update={update} notify={notify} sync={() => sync()} syncing={syncing} />;
 	}
 
 	return (
@@ -270,26 +225,13 @@ export function App() {
 				>
 					跳至主要內容
 				</a>
-				{mobile && (
-					<button
-						type="button"
-						aria-label="關閉選單"
-						tabIndex={-1}
-						className="nav-backdrop"
-						onClick={() => setMobile(false)}
-					/>
-				)}
+				{mobile && <button type="button" aria-label="關閉選單" tabIndex={-1} className="nav-backdrop" onClick={() => setMobile(false)} />}
 				<aside className={`sidebar ${mobile ? "sidebar-open" : ""}`} id="workspace-nav">
 					<div className="sidebar-top">
 						<a href="#/overview" aria-label="em$ 財務總覽" onClick={() => setMobile(false)}>
 							<Brand />
 						</a>
-						<Button
-							className="mobile-close"
-							variant="icon"
-							aria-label="關閉導覽"
-							onClick={() => setMobile(false)}
-						>
+						<Button className="mobile-close" variant="icon" aria-label="關閉導覽" onClick={() => setMobile(false)}>
 							關閉
 						</Button>
 					</div>
@@ -305,10 +247,7 @@ export function App() {
 								<span>{label}</span>
 								{id === "review" && pending > 0 && <span className="nav-count">{pending}</span>}
 								{id === "sync" && syncErrors > 0 && (
-									<span
-										className="badge badge-warning sync-error-count"
-										aria-label={`${syncErrors} 個排程同步失敗`}
-									>
+									<span className="badge badge-warning sync-error-count" aria-label={`${syncErrors} 個排程同步失敗`}>
 										{syncErrors}
 									</span>
 								)}
@@ -322,24 +261,12 @@ export function App() {
 					</div>
 				</aside>
 				<div className="work-body" inert={mobile}>
-					<Button
-						className="mobile-toggle"
-						aria-label="開啟導覽"
-						aria-expanded={mobile}
-						aria-controls="workspace-nav"
-						onClick={() => setMobile(true)}
-					>
+					<Button className="mobile-toggle" aria-label="開啟導覽" aria-expanded={mobile} aria-controls="workspace-nav" onClick={() => setMobile(true)}>
 						選單
 					</Button>
 					<main className="content" id="workspace-main" tabIndex={-1}>
 						<AnimatePresence initial={false} mode="wait">
-							<motion.div
-								key={route}
-								initial={false}
-								animate={{ opacity: 1 }}
-								exit={{ opacity: reducedMotion ? 1 : 0 }}
-								transition={{ duration: reducedMotion ? 0 : 0.14 }}
-							>
+							<motion.div key={route} initial={false} animate={{ opacity: 1 }} exit={{ opacity: reducedMotion ? 1 : 0 }} transition={{ duration: reducedMotion ? 0 : 0.14 }}>
 								<Suspense
 									fallback={
 										<div className="loading-state" role="status">
@@ -418,12 +345,7 @@ function RouteContent({ children, reducedMotion }: { children: ReactNode; reduce
 		window.scrollTo(0, 0);
 	}, []);
 	return (
-		<motion.div
-			className="route-content"
-			initial={reducedMotion ? false : { opacity: 0 }}
-			animate={{ opacity: 1 }}
-			transition={{ duration: reducedMotion ? 0 : 0.14 }}
-		>
+		<motion.div className="route-content" initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.14 }}>
 			{children}
 		</motion.div>
 	);
@@ -442,13 +364,7 @@ function Login({ signIn }: { signIn: () => void }) {
 				<Brand />
 				<h1>登入</h1>
 				<Field label="密碼">
-					<input
-						className="input field-control"
-						name="password"
-						type="password"
-						autoComplete="current-password"
-						required
-					/>
+					<input className="input field-control" name="password" type="password" autoComplete="current-password" required />
 				</Field>
 				<Button variant="primary" type="submit">
 					登入

@@ -12,17 +12,7 @@ import {
 	WalletIcon,
 	XIcon
 } from "@phosphor-icons/react";
-import {
-	type ButtonHTMLAttributes,
-	cloneElement,
-	isValidElement,
-	useId,
-	type ComponentProps,
-	type ReactNode,
-	type RefObject,
-	useEffect,
-	useRef
-} from "react";
+import { type ButtonHTMLAttributes, cloneElement, isValidElement, useId, type ComponentProps, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import type { Account, Kind } from "@/data/model";
 
 export function Button({
@@ -36,15 +26,7 @@ export function Button({
 	return <button type={type} className={`btn control control-${variant} ${className}`} {...props} />;
 }
 
-export function PageHead({
-	title,
-	description,
-	children
-}: {
-	title: string;
-	description?: string;
-	children?: ReactNode;
-}) {
+export function PageHead({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
 	return (
 		<div className="page-head">
 			<div>
@@ -124,22 +106,12 @@ export function Select({ children, className = "", ...props }: ComponentProps<"s
 	);
 }
 
-export function Field({
-	label,
-	children,
-	wide = false
-}: {
-	label: string;
-	children: ReactNode;
-	wide?: boolean;
-}) {
+export function Field({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
 	const labelId = useId();
 	return (
 		<label className={`field ${wide ? "field-wide" : ""}`}>
 			<span id={labelId}>{label}</span>
-			{isValidElement<{ "aria-labelledby"?: string }>(children)
-				? cloneElement(children, { "aria-labelledby": labelId })
-				: children}
+			{isValidElement<{ "aria-labelledby"?: string }>(children) ? cloneElement(children, { "aria-labelledby": labelId }) : children}
 		</label>
 	);
 }
@@ -153,27 +125,11 @@ export function Empty({ text, action }: { text: string; action?: ReactNode }) {
 	);
 }
 
-export function Pagination({
-	count,
-	page,
-	size,
-	onChange,
-	noun = "筆"
-}: {
-	count: number;
-	page: number;
-	size: number;
-	onChange: (page: number) => void;
-	noun?: string;
-}) {
+export function Pagination({ count, page, size, onChange, noun = "筆" }: { count: number; page: number; size: number; onChange: (page: number) => void; noun?: string }) {
 	const last = Math.max(1, Math.ceil(count / size));
 	return (
 		<footer className="pagination">
-			<span>
-				{count
-					? `顯示 ${page * size + 1}–${Math.min((page + 1) * size, count)} ${noun}，共 ${count} ${noun}`
-					: `共 0 ${noun}`}
-			</span>
+			<span>{count ? `顯示 ${page * size + 1}–${Math.min((page + 1) * size, count)} ${noun}，共 ${count} ${noun}` : `共 0 ${noun}`}</span>
 			<div>
 				<Button variant="icon" aria-label="上一頁" disabled={page === 0} onClick={() => onChange(page - 1)}>
 					<ArrowLeftIcon size={16} />
@@ -181,12 +137,7 @@ export function Pagination({
 				<span className="page-number">
 					{page + 1} / {last}
 				</span>
-				<Button
-					variant="icon"
-					aria-label="下一頁"
-					disabled={page + 1 >= last}
-					onClick={() => onChange(page + 1)}
-				>
+				<Button variant="icon" aria-label="下一頁" disabled={page + 1 >= last} onClick={() => onChange(page + 1)}>
 					<ArrowRightIcon size={16} />
 				</Button>
 			</div>
@@ -213,15 +164,7 @@ export function Checkbox({ mixed = false, ...props }: ComponentProps<"input"> & 
 	return <input ref={ref} type="checkbox" className="checkbox review-checkbox" {...props} />;
 }
 
-export function Dialog({
-	title,
-	close,
-	children
-}: {
-	title: string;
-	close: () => void;
-	children: ReactNode;
-}) {
+export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
 		const dialog = ref.current;
@@ -254,8 +197,7 @@ export function Dialog({
 export function useDismissDetails(ref: RefObject<HTMLDetailsElement | null>) {
 	useEffect(() => {
 		const dismiss = (event: PointerEvent) => {
-			if (event.target instanceof Node && !ref.current?.contains(event.target))
-				ref.current?.removeAttribute("open");
+			if (event.target instanceof Node && !ref.current?.contains(event.target)) ref.current?.removeAttribute("open");
 		};
 		const escape = (event: KeyboardEvent) => {
 			if (event.key === "Escape" && ref.current?.open) {

@@ -1,14 +1,5 @@
 import { type Workspace } from "@/data/model";
-import {
-	AssetHero,
-	AssetSection,
-	BreakdownPie,
-	BreakdownTree,
-	expenseRows,
-	incomeRows,
-	MealPanel,
-	TrendPanel
-} from "@/features/insights/FinancialPanels";
+import { AssetHero, AssetSection, BreakdownPie, BreakdownTree, expenseRows, incomeRows, MealPanel, TrendPanel } from "@/features/insights/FinancialPanels";
 import { Button, PageHead, PanelTitle } from "@/ui/components";
 import { inRange, PeriodPicker, usePeriod } from "@/ui/Period";
 
@@ -26,9 +17,7 @@ export default function Overview({ data, add }: { data: Workspace; add: () => vo
 		{
 			key: "audit",
 			label: "待審核",
-			count: rows.filter(
-				row => row.status === "pending" && row.review !== "meal" && row.review !== "advance" && !row.deferred
-			).length
+			count: rows.filter(row => row.status === "pending" && row.review !== "meal" && row.review !== "advance" && !row.deferred).length
 		},
 		{ key: "done", label: "已處理", count: rows.filter(row => row.status === "done" && row.review).length },
 		{

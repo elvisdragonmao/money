@@ -1,18 +1,5 @@
 import { type FormEvent, useId, useState } from "react";
-import {
-	categories,
-	type Category,
-	DEMO_DAY,
-	type FundFlow,
-	type FundLink,
-	fundFlowSchema,
-	kindLabels,
-	matchKeyword,
-	meals,
-	type Transaction,
-	transactionSchema,
-	type Workspace
-} from "@/data/model";
+import { categories, type Category, DEMO_DAY, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@/features/flows/fundFlows";
 import { Button, Dialog, Field, Select } from "@/ui/components";
 
@@ -25,10 +12,7 @@ const createModes = {
 	prefunded: "收到代購預付款",
 	receivable: "待收款"
 } as const;
-const modeLabel = (mode: Mode) =>
-	mode in createModes
-		? createModes[mode as keyof typeof createModes]
-		: kindLabels[mode as Transaction["kind"]];
+const modeLabel = (mode: Mode) => (mode in createModes ? createModes[mode as keyof typeof createModes] : kindLabels[mode as Transaction["kind"]]);
 const today = DEMO_DAY;
 
 function infer(name: string) {
@@ -90,8 +74,7 @@ export default function TransactionForm({
 	const imported = !!existing && (!existing.manual || !cash.some(account => account.id === existing.account));
 	const account = data.accounts.find(item => item.id === accountId);
 	const currency = account?.currency ?? "TWD";
-	const kind: Transaction["kind"] =
-		mode === "prefunded" ? "repayment" : mode === "payable" || mode === "receivable" ? "expense" : mode;
+	const kind: Transaction["kind"] = mode === "prefunded" ? "repayment" : mode === "payable" || mode === "receivable" ? "expense" : mode;
 	const selected = flows.find(flow => flow.id === flowId);
 	const base = {
 		...existing,
@@ -124,16 +107,7 @@ export default function TransactionForm({
 		if (rule?.meal || parsed.meal) setMeal(rule?.meal ?? parsed.meal);
 		if (parsed.person && !person) setPerson(parsed.person.trim());
 		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
-		setDetected(
-			[
-				detectedMode && modeLabel(detectedMode),
-				rule?.name,
-				rule?.category ?? parsed.category,
-				rule?.meal ?? parsed.meal
-			]
-				.filter(Boolean)
-				.join(" · ")
-		);
+		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, rule?.meal ?? parsed.meal].filter(Boolean).join(" · "));
 	}
 
 	function submit(event: FormEvent<HTMLFormElement>) {
@@ -181,8 +155,7 @@ export default function TransactionForm({
 		}
 
 		const expectedIn = mode === "advance" ? Number(form.get("expectedIn")) : amount;
-		const expectedOut =
-			mode === "prefunded" ? Number(form.get("expectedOut")) : mode === "receivable" ? 0 : amount;
+		const expectedOut = mode === "prefunded" ? Number(form.get("expectedOut")) : mode === "receivable" ? 0 : amount;
 		const flow = fundFlowSchema.safeParse({
 			id: `F-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
 			name,
@@ -199,10 +172,7 @@ export default function TransactionForm({
 			setError("請確認往來對象、店家與預計金額。");
 			return;
 		}
-		onSave(
-			caseOnly ? undefined : connectRow(row.data, flow.data, mode === "advance" ? "purchase" : "receive"),
-			flow.data
-		);
+		onSave(caseOnly ? undefined : connectRow(row.data, flow.data, mode === "advance" ? "purchase" : "receive"), flow.data);
 	}
 
 	return (
@@ -226,13 +196,7 @@ export default function TransactionForm({
 					<div className="transaction-type-group">
 						{(paired ? [existing.kind] : modes).map(value => (
 							<label key={value} className={`btn btn-sm ${mode === value ? "btn-primary" : ""}`}>
-								<input
-									className="radio radio-xs sr-only"
-									name={typeGroup}
-									type="radio"
-									checked={mode === value}
-									onChange={() => choose(value)}
-								/>
+								<input className="radio radio-xs sr-only" name={typeGroup} type="radio" checked={mode === value} onChange={() => choose(value)} />
 								{existing ? kindLabels[value as Transaction["kind"]] : modeLabel(value)}
 							</label>
 						))}
@@ -247,14 +211,7 @@ export default function TransactionForm({
 					{!caseOnly && (
 						<>
 							<Field label="交易日期">
-								<input
-									className="input field-control"
-									name="date"
-									type="date"
-									defaultValue={existing?.date ?? today}
-									readOnly={imported}
-									required
-								/>
+								<input className="input field-control" name="date" type="date" defaultValue={existing?.date ?? today} readOnly={imported} required />
 							</Field>
 							<Field label="帳戶">
 								{existing ? (
@@ -279,79 +236,32 @@ export default function TransactionForm({
 							</Field>
 						</>
 					)}
-					<Field
-						label={
-							mode === "payable"
-								? `對方已墊金額（${currency}）`
-								: mode === "receivable"
-									? `預計收款（${currency}）`
-									: `金額（${currency}）`
-						}
-					>
-						<input
-							name="amount"
-							className="input field-control"
-							type="number"
-							min="0.01"
-							step="0.01"
-							readOnly={imported}
-							defaultValue={existing?.amount}
-							required
-						/>
+					<Field label={mode === "payable" ? `對方已墊金額（${currency}）` : mode === "receivable" ? `預計收款（${currency}）` : `金額（${currency}）`}>
+						<input name="amount" className="input field-control" type="number" min="0.01" step="0.01" readOnly={imported} defaultValue={existing?.amount} required />
 					</Field>
 					{!caseOnly && (
 						<Field label="交易時間">
-							<input
-								className="input field-control"
-								type="time"
-								name="time"
-								readOnly={imported}
-								defaultValue={existing?.time}
-							/>
+							<input className="input field-control" type="time" name="time" readOnly={imported} defaultValue={existing?.time} />
 						</Field>
 					)}
 					{createCase && (
 						<>
 							<Field label={mode === "receivable" ? "客戶" : "往來對象"}>
-								<input
-									className="input field-control"
-									value={person}
-									onChange={event => setPerson(event.target.value)}
-									required
-								/>
+								<input className="input field-control" value={person} onChange={event => setPerson(event.target.value)} required />
 							</Field>
 							{mode !== "receivable" && (
 								<Field label="店家或用途">
-									<input
-										className="input field-control"
-										value={merchant}
-										onChange={event => setMerchant(event.target.value)}
-										required
-									/>
+									<input className="input field-control" value={merchant} onChange={event => setMerchant(event.target.value)} required />
 								</Field>
 							)}
 							{mode === "advance" && (
 								<Field label="預計收回">
-									<input
-										name="expectedIn"
-										className="input field-control"
-										type="number"
-										min="0.01"
-										step="0.01"
-										required
-									/>
+									<input name="expectedIn" className="input field-control" type="number" min="0.01" step="0.01" required />
 								</Field>
 							)}
 							{mode === "prefunded" && (
 								<Field label="預計付款">
-									<input
-										name="expectedOut"
-										className="input field-control"
-										type="number"
-										min="0.01"
-										step="0.01"
-										required
-									/>
+									<input name="expectedOut" className="input field-control" type="number" min="0.01" step="0.01" required />
 								</Field>
 							)}
 						</>
@@ -367,10 +277,7 @@ export default function TransactionForm({
 							</Field>
 							{category === "餐飲" && (
 								<Field label="餐別">
-									<Select
-										value={meal ?? ""}
-										onChange={event => setMeal((event.target.value || undefined) as Transaction["meal"])}
-									>
+									<Select value={meal ?? ""} onChange={event => setMeal((event.target.value || undefined) as Transaction["meal"])}>
 										<option value="">未指定</option>
 										{meals.map(value => (
 											<option key={value}>{value}</option>
@@ -406,11 +313,7 @@ export default function TransactionForm({
 							</Field>
 							{selected && (
 								<Field label="對應環節" wide>
-									<Select
-										value={possibleSides.some(plan => plan.side === side) ? side : ""}
-										required
-										onChange={event => setSide(event.target.value as FundLink["side"])}
-									>
+									<Select value={possibleSides.some(plan => plan.side === side) ? side : ""} required onChange={event => setSide(event.target.value as FundLink["side"])}>
 										<option value="">{possibleSides.length ? "選擇環節" : "交易帳戶、方向或幣別不符"}</option>
 										{possibleSides.map(plan => (
 											<option key={plan.side} value={plan.side}>

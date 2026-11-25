@@ -548,9 +548,7 @@ export function seed(): Workspace {
 }
 
 export function simulateSync(data: Workspace, sourceId?: string): { data: Workspace; imported: number } {
-	const active = data.sources.filter(
-		source => source.status === "ready" && (!sourceId || source.id === sourceId)
-	);
+	const active = data.sources.filter(source => source.status === "ready" && (!sourceId || source.id === sourceId));
 	if (!active.length) return { data, imported: 0 };
 	const timestamp = new Intl.DateTimeFormat("sv-SE", {
 		timeZone: "Asia/Taipei",
@@ -603,13 +601,9 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 		imported,
 		data: {
 			...data,
-			accounts: data.accounts.map(account =>
-				account.id === "cube" ? { ...account, balance: account.balance - postedTotal } : account
-			),
+			accounts: data.accounts.map(account => (account.id === "cube" ? { ...account, balance: account.balance - postedTotal } : account)),
 			transactions,
-			sources: data.sources.map(source =>
-				active.includes(source) ? { ...source, last: timestamp } : source
-			),
+			sources: data.sources.map(source => (active.includes(source) ? { ...source, last: timestamp } : source)),
 			runs: [
 				{
 					id: crypto.randomUUID(),
@@ -626,8 +620,7 @@ export function simulateSync(data: Workspace, sourceId?: string): { data: Worksp
 							sourceId: source.id,
 							name: source.name,
 							status: source.status === "ready" ? "done" : source.status === "auth" ? "error" : "skipped",
-							detail:
-								source.status === "auth" ? "需重新授權" : source.status !== "ready" ? "尚未連線" : undefined
+							detail: source.status === "auth" ? "需重新授權" : source.status !== "ready" ? "尚未連線" : undefined
 						}))
 				},
 				...data.runs

@@ -13,33 +13,19 @@ const permissions = {
 type Permission = keyof typeof permissions;
 const url = import.meta.env.VITE_MCP_URL || "http://localhost:4317/mcp";
 
-export default function McpSettings({
-	data,
-	save,
-	notify
-}: {
-	data: Workspace;
-	save: (config: Config) => void;
-	notify: Notify;
-}) {
+export default function McpSettings({ data, save, notify }: { data: Workspace; save: (config: Config) => void; notify: Notify }) {
 	const [selected, select] = useState(clients[0]);
 	const [saved, setSaved] = useState(data.mcp?.clients ?? []);
 	useEffect(() => {
 		setSaved(data.mcp?.clients ?? []);
 	}, [data.mcp]);
-	const permissionsFor = (name: string): Permission[] =>
-		saved.find(item => item.name === name)?.permissions ?? ["read"];
+	const permissionsFor = (name: string): Permission[] => saved.find(item => item.name === name)?.permissions ?? ["read"];
 	const active = permissionsFor(selected);
 	function toggle(key: Permission) {
 		const next = clients.map(name => ({
 			name,
 			enabled: true,
-			permissions:
-				name === selected
-					? active.includes(key)
-						? active.filter(item => item !== key)
-						: [...active, key]
-					: permissionsFor(name)
+			permissions: name === selected ? (active.includes(key) ? active.filter(item => item !== key) : [...active, key]) : permissionsFor(name)
 		}));
 		setSaved(next);
 		save({ url, enabled: true, clients: next });

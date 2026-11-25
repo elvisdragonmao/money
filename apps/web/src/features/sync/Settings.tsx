@@ -42,9 +42,7 @@ export default function Settings({
 			},
 			data.rules
 		);
-		setResult(
-			`${row.name} · ${row.category ?? "未分類"} · ${getPayment(row, data.accounts, data.rules).channel}`
-		);
+		setResult(`${row.name} · ${row.category ?? "未分類"} · ${getPayment(row, data.accounts, data.rules).channel}`);
 	}
 	return (
 		<>

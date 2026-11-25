@@ -1,16 +1,17 @@
 {
-	"packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0",
+	"name": "em-money",
+	"private": true,
+	"scripts": {
+		"build": "pnpm --filter @em-money/web build",
+		"dev": "pnpm --filter @em-money/web dev",
+		"format": "prettier --write .",
+		"preview": "pnpm --filter @em-money/web preview",
+		"typecheck": "pnpm --filter @em-money/web typecheck"
+	},
 	"devDependencies": {
 		"prettier": "^3.10.1",
 		"prettier-plugin-organize-imports": "^4.3.0",
 		"prettier-plugin-packagejson": "^3.1.0"
 	},
-	"name": "em-money",
-	"private": true,
-	"scripts": {
-		"dev": "pnpm --filter @em-money/web dev",
-		"build": "pnpm --filter @em-money/web build",
-		"preview": "pnpm --filter @em-money/web preview",
-		"typecheck": "pnpm --filter @em-money/web typecheck"
-	}
+	"packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0"
 }
