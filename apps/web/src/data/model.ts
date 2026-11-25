@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { aiProviderSchema } from "./ai.ts";
+import { syncTraceSchema } from "./syncJob.ts";
 
 export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
@@ -133,7 +134,8 @@ const runSchema = z.object({
 				sourceId: z.string(),
 				name: z.string(),
 				status: z.enum(["done", "error", "skipped"]),
-				detail: z.string().optional()
+				detail: z.string().optional(),
+				trace: syncTraceSchema.optional()
 			})
 		)
 		.optional(),

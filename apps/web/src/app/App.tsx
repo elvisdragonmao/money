@@ -150,6 +150,7 @@ export function App() {
 		}
 		syncLock.current = true;
 		setSyncing(true);
+		setSyncJob(undefined);
 		try {
 			if (live) {
 				const request = new AbortController();
@@ -174,7 +175,6 @@ export function App() {
 		} finally {
 			syncLock.current = false;
 			syncRequest.current = undefined;
-			setSyncJob(undefined);
 			setSyncing(false);
 		}
 	}
@@ -276,6 +276,7 @@ export function App() {
 					notify={notify}
 					sync={sync}
 					syncing={syncing}
+					job={syncJob}
 					methods={syncMethods}
 				/>
 			);
@@ -398,6 +399,7 @@ export function App() {
 						challenge={challenge}
 						name={data.sources.find(source => source.id === challenge.source)?.name ?? challenge.source}
 						remaining={challenges.length}
+						events={syncJob.trace.find(trace => trace.source === challenge.source)?.events ?? []}
 					/>
 				)}
 				<div className="notice-area" aria-live="polite">

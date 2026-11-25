@@ -3,6 +3,7 @@ import Papa from "papaparse";
 import type { Page } from "playwright-core";
 import { z } from "zod";
 import { currencies } from "../src/data/model.ts";
+import type { SyncStepReporter } from "../src/data/syncJob.ts";
 import { continueBankVerification, loginAtBank, trustedBankUrl } from "./bankLogin.ts";
 import { bankNames, bankStatement, type BankOutcome, type BankStatement } from "./bankSync.ts";
 import type { Verification } from "./syncJobs.ts";
@@ -97,7 +98,7 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 	return bankStatement({ accounts: [...accounts].map(currency => ({ key: currency, name: `${bankNames[provider]} ${currency}`, currency, type: "電子支付" })), transactions });
 }
 
-export async function readDigitalReport(page: Page, provider: ReportProvider, verification?: Verification): Promise<BankOutcome> {
+export async function readDigitalReport(page: Page, provider: ReportProvider, verification?: Verification, progress?: SyncStepReporter): Promise<BankOutcome> {
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
 	const login = page.locator("input[type=password]:visible, input[type=email]:visible, #email:visible");
 	const reportAccess = page.getByRole("link", { name: /^(Transactions|交易活動|交易記錄|交易紀錄|Reports|報表)$/i }).filter({ visible: true });
@@ -128,6 +129,7 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		if (entry && !(await login.count())) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
 	}
 	if (await login.count()) return { status: "error", detail: "此來源的網頁登入尚未完成", requiresAuthorization: true };
+	progress?.("report_read");
 	if ((await reportAccess.count()) === 1 && !(await exportButton.count())) await reportAccess.click({ timeout: 6000 });
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
 	if ((await exportButton.count()) === 1) await exportButton.click({ timeout: 6000 });

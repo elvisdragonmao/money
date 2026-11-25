@@ -2,9 +2,10 @@ import { QuestionIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { syncChecks, type Source, type Workspace } from "@/data/model";
-import type { SyncMethods } from "@/data/syncJob";
+import type { SyncJob, SyncMethods } from "@/data/syncJob";
 import { walletSourceSchema, type WalletSource } from "@/data/walletImports";
 import { ipassMoneySource, sourceDetails } from "@/features/sync/sourceCatalog";
+import { SyncSourceLog } from "@/features/sync/SyncTimeline";
 import WalletScreenshotDialog, { type UploadWalletScreenshots } from "@/features/sync/WalletScreenshotDialog";
 import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, onRowToggle } from "@/ui/components";
 
@@ -14,6 +15,7 @@ type Props = {
 	notify: Notify;
 	sync: (id?: string, authorize?: boolean) => void;
 	syncing: boolean;
+	job?: SyncJob;
 	methods: SyncMethods;
 	uploadWallet?: UploadWalletScreenshots;
 	connect?: (source: string, status: "off" | "auth") => Promise<string | undefined>;
@@ -105,7 +107,7 @@ function SourceHelp({ source, method }: { source: Source; method?: keyof typeof 
 	);
 }
 
-export default function Sources({ data, update, notify, sync, syncing, connect, methods, uploadWallet }: Props) {
+export default function Sources({ data, update, notify, sync, syncing, job, connect, methods, uploadWallet }: Props) {
 	const [open, setOpen] = useState<string>();
 	const [uploading, setUploading] = useState<WalletSource>();
 	const [changing, setChanging] = useState(false);
@@ -115,6 +117,7 @@ export default function Sources({ data, update, notify, sync, syncing, connect, 
 	if (!sources.some(source => source.id === ipassMoneySource.id)) sources.push(ipassMoneySource);
 	const canSync = sources.some(source => methods[source.id] && source.status === "ready");
 	const runs = data.runs.filter(run => !["等待匯入"].includes(run.result) && !run.source.includes("CSV"));
+	const finished = job?.status === "done" ? runs.find(run => run.id === job.runId) : undefined;
 	async function toggleConnection(source: Source) {
 		const revoked = source.status === "ready";
 		if (connect) {
@@ -146,6 +149,23 @@ export default function Sources({ data, update, notify, sync, syncing, connect, 
 					{syncing ? "同步中…" : "立即同步"}
 				</Button>
 			</PageHead>
+			{job && job.trace.length > 0 && (
+				<section className="panel sync-progress-panel" aria-label="同步進度">
+					<PanelTitle actions={job.status === "done" && <Badge tone={job.result === "完成" ? "green" : "amber"}>{job.result}</Badge>}>
+						{job.status === "running" ? "同步進度" : job.status === "failed" ? "同步未完成" : "本次同步"}
+					</PanelTitle>
+					<div className="sync-live-logs">
+						{job.trace.map(({ source, events }) => {
+							const check = finished?.checks?.find(item => item.sourceId === source);
+							const last = events.at(-1)?.step;
+							const status = last === "commit" ? "done" : last === "skipped" ? "skipped" : last === "failed" || job.status === "failed" ? "error" : undefined;
+							return (
+								<SyncSourceLog key={source} name={sources.find(item => item.id === source)?.name ?? source} events={events} status={status} detail={check?.detail} expanded={job.trace.length === 1} />
+							);
+						})}
+					</div>
+				</section>
+			)}
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>
@@ -250,50 +270,51 @@ export default function Sources({ data, update, notify, sync, syncing, connect, 
 							</tr>
 						</thead>
 						<tbody>
-							{runs.map(run => (
-								<Fragment key={run.id}>
-									<tr className="clickable-row" onClick={event => onRowToggle(event, () => setOpen(open === run.id ? undefined : run.id))}>
-										<td>
-											<Button
-												variant="quiet"
-												className="sync-caret"
-												aria-label={`展開 ${run.date} ${run.source}`}
-												aria-expanded={open === run.id}
-												aria-controls={`run-${run.id}`}
-												onClick={event => {
-													event.stopPropagation();
-													setOpen(open === run.id ? undefined : run.id);
-												}}
-											>
-												{open === run.id ? "▾" : "▸"}
-											</Button>
-										</td>
-										<td>{run.date}</td>
-										<td>{run.source}</td>
-										<td>
-											<Badge tone={run.result === "完成" ? "green" : "amber"}>{run.result}</Badge>
-										</td>
-										<td className="numeric-col">{run.count} 筆</td>
-									</tr>
-									{open === run.id && (
-										<tr id={`run-${run.id}`} className="inline-row">
-											<td colSpan={5}>
-												<ul className="sync-checklist">
-													{syncChecks(run, sources).map(item => (
-														<li key={item.sourceId}>
-															<strong>{item.name}</strong>
-															<span>{item.detail}</span>
-															<Badge tone={item.status === "error" ? "amber" : item.status === "done" ? "green" : "grey"}>
-																{item.status === "done" ? "完成" : item.status === "error" ? "失敗" : "略過"}
-															</Badge>
-														</li>
-													))}
-												</ul>
+							{runs.map(run => {
+								const expanded = open === run.id;
+								const toggle = () => setOpen(expanded ? undefined : run.id);
+								const checks = syncChecks(run, sources);
+								return (
+									<Fragment key={run.id}>
+										<tr className="clickable-row" onClick={event => onRowToggle(event, toggle)}>
+											<td>
+												<Button
+													variant="quiet"
+													className="sync-caret"
+													aria-label={`${expanded ? "收合" : "展開"} ${run.date} ${run.source}`}
+													aria-expanded={expanded}
+													aria-controls={`run-${run.id}`}
+													onClick={event => {
+														event.stopPropagation();
+														toggle();
+													}}
+												>
+													{expanded ? "▾" : "▸"}
+												</Button>
 											</td>
+											<td>{run.date}</td>
+											<td>{run.source}</td>
+											<td>
+												<Badge tone={run.result === "完成" ? "green" : "amber"}>{run.result}</Badge>
+											</td>
+											<td className="numeric-col">{run.count} 筆</td>
 										</tr>
-									)}
-								</Fragment>
-							))}
+										{expanded && (
+											<tr id={`run-${run.id}`} className="inline-row">
+												<td colSpan={5}>
+													<ul className="sync-checklist">
+														{checks.map(item => (
+															<li key={item.sourceId}>
+																<SyncSourceLog name={item.name} status={item.status} detail={item.detail} events={item.trace} expanded={checks.length === 1} />
+															</li>
+														))}
+													</ul>
+												</td>
+											</tr>
+										)}
+									</Fragment>
+								);
+							})}
 						</tbody>
 					</table>
 				</div>

@@ -100,6 +100,7 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 			await new Promise(resolve => setTimeout(resolve, 750));
 			job = syncJobSchema.parse(await api(`/api/sync/jobs/${job.id}`, "GET", undefined, signal));
 		}
+		progress(job);
 		if (job.status === "failed") throw new Error("未能完成同步");
 		reconcile(await fetchWorkspace(signal));
 		return job;

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @plugin "daisyui" {
 	themes: false;
-	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset, tooltip;
+	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset, tooltip, timeline;
 	logs: false;
 }
 @plugin "daisyui/theme" {
@@ -2925,17 +2925,125 @@ details summary::-webkit-details-marker {
 	align-items: start;
 }
 .sync-checklist {
-	padding: 8px 15px;
+	padding: 4px 12px;
 }
-.sync-checklist > li {
-	display: grid;
-	grid-template-columns: minmax(100px, 1fr) minmax(0, 1fr) auto;
-	align-items: center;
-	padding: 6px;
-	gap: 8px;
-}
-.sync-checklist li + li {
+.sync-checklist > li + li,
+.sync-live-logs > * + * {
 	border-top: 1px solid var(--line);
+}
+.sync-progress-panel {
+	margin-bottom: 16px;
+}
+.sync-live-logs {
+	padding: 0 15px 8px;
+}
+.sync-log-summary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	padding: 10px 4px;
+	gap: 6px 10px;
+	font-size: 13px;
+}
+.sync-log-summary .badge {
+	margin-inline-start: auto;
+}
+.sync-log-summary::-webkit-details-marker {
+	display: none;
+}
+.sync-log-detail,
+.sync-log-caret,
+.sync-verification-note,
+.sync-timeline-entry time {
+	color: var(--muted);
+}
+.sync-source-log[open] .sync-log-caret {
+	transform: rotate(90deg);
+}
+.sync-timeline.timeline {
+	margin: 4px 0 12px;
+	padding-inline: 5px;
+}
+.sync-timeline.timeline > li {
+	position: relative;
+	display: grid;
+	grid-template-columns: 18px minmax(0, 1fr);
+	grid-template-rows: auto;
+	justify-items: stretch;
+	align-items: start;
+	gap: 11px;
+	min-height: 34px;
+}
+.sync-timeline > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	inset-block: 18px -3px;
+	inset-inline-start: 8px;
+	width: 2px;
+	background: var(--color-base-300);
+}
+.sync-timeline .timeline-middle {
+	grid-area: 1 / 1;
+	place-self: start;
+}
+.sync-timeline .timeline-end {
+	grid-area: 1 / 2;
+	place-self: stretch;
+}
+.sync-timeline-node {
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--color-base-300);
+	border-radius: 50%;
+	width: 18px;
+	height: 18px;
+	background: var(--color-base-100);
+	color: var(--color-info);
+	position: relative;
+}
+.sync-timeline-node > span {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.sync-timeline-node[data-tone="success"] {
+	color: var(--color-success);
+	border-color: color-mix(in srgb, var(--color-success) 36%, var(--color-base-300));
+}
+.sync-timeline-node[data-tone="waiting"] {
+	color: var(--color-warning-content);
+	border-color: var(--color-warning);
+}
+.sync-timeline-node[data-tone="error"] {
+	color: var(--color-error);
+	border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-base-300));
+}
+.sync-timeline-entry {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 2px 12px;
+	padding-bottom: 8px;
+	font-size: 13px;
+}
+.sync-timeline-entry time {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.sync-verification-log {
+	border-top: 1px solid var(--line);
+	padding-top: 10px;
+}
+.sync-verification-log > summary {
+	font-weight: 650;
+	color: var(--muted);
+}
+.sync-verification-log .sync-timeline {
+	margin-block: 10px 0;
+	max-height: 244px;
+	overflow-y: auto;
 }
 .clickable-row {
 	cursor: pointer;

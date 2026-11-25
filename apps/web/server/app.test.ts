@@ -8,6 +8,7 @@ import { createApp } from "./app.ts";
 import { bankIds, bankStatement } from "./bankSync.ts";
 import { openVault } from "./vault.ts";
 import { parseDepositTable } from "./browserBanks.ts";
+import { createSyncJobs } from "./syncJobs.ts";
 
 async function completedJob(app: Awaited<ReturnType<typeof createApp>>, headers: { cookie: string }, id: string) {
 	for (let i = 0; i < 20; i++) {
@@ -134,6 +135,13 @@ test("validates challenges of parallel providers and scopes images to the initia
 		const state = (await app.inject({ url, headers })).json();
 		assert.equal(state.challenges.length, 2);
 		assert.equal(JSON.stringify(state).includes("fake-png"), false);
+		assert.deepEqual(
+			state.trace.map((source: { events: { step: string }[] }) => source.events.map(event => event.step)),
+			[
+				["start", "sms_waiting"],
+				["start", "image_waiting"]
+			]
+		);
 		const [sms, image] = state.challenges;
 		const prompt = `${url}/challenges/${image.id}`;
 		assert.equal((await app.inject({ url: `${prompt}/image`, headers: other })).statusCode, 404);
@@ -147,7 +155,17 @@ test("validates challenges of parallel providers and scopes images to the initia
 		assert.equal((await app.inject({ url: `${prompt}/image`, headers })).statusCode, 404);
 		await setTimeout(5);
 		assert.deepEqual(supplied, ["123456", undefined]);
-		assert.equal((await app.inject({ url, headers })).json().status, "done");
+		const finished = (await app.inject({ url, headers })).json();
+		assert.equal(finished.status, "done");
+		const saved = (await app.inject({ url: "/api/workspace", headers })).json().data.runs[0];
+		assert.equal(finished.runId, saved.id);
+		assert.deepEqual(
+			saved.checks.map((check: { trace: { step: string }[] }) => check.trace.map(event => event.step)),
+			[
+				["start", "sms_waiting", "answer_received", "skipped"],
+				["start", "image_waiting", "answer_skipped", "skipped"]
+			]
+		);
 
 		reads.length = 0;
 		assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "wise", authorize: true } })).statusCode, 202);
@@ -155,6 +173,26 @@ test("validates challenges of parallel providers and scopes images to the initia
 	} finally {
 		await app.close();
 	}
+});
+
+test("records SMS timeouts without retaining a verification code or image", async t => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const jobs = createSyncJobs(async (_owner, _scope, verification, update) => {
+		const answer = await verification("cathay", step => update("cathay", { step, at: Date.now() })).ask({ kind: "sms" });
+		assert.equal(answer, undefined);
+		return { count: 0, result: "未完成" };
+	});
+	const started = jobs.start("fixture-owner", { source: "cathay", authorize: true });
+	assert.equal(started?.status, "running");
+	assert.ok(started);
+	const challenge = started.challenges[0].id;
+	t.mock.timers.tick(120_000);
+	await jobs.close();
+	assert.equal(jobs.answer("fixture-owner", started.id, challenge, "123456"), "missing");
+	assert.deepEqual(
+		jobs.read("fixture-owner", started.id)?.trace[0].events.map(event => event.step),
+		["sms_waiting", "answer_timeout"]
+	);
 });
 
 test("bank credentials are encrypted by the ledger password and absent from workspace data", async () => {

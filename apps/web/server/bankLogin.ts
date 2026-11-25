@@ -56,25 +56,44 @@ const otpSelector = [
 	'input[aria-label*="簡訊驗證碼"]',
 	'input[aria-label*="verification code" i]'
 ].join(", ");
-const otpSend = /^(發送簡訊驗證碼|取得簡訊驗證碼|發送驗證碼|取得驗證碼|發送簡訊|傳送簡訊|Send (?:a )?code|Text me a code)$/i;
+const otpSend = /^(?:(?:發送|傳送|取得|獲取)(?:簡訊(?:驗證碼|密碼|\s*OTP)?|驗證碼|動態密碼|\s*OTP)|Send (?:a )?code|Text me a code)$/i;
 const otpSubmit = /^(確認|確定|送出|驗證|下一步|確認送出|確認驗證|Verify|Continue|Submit|Confirm)$/i;
 const smsContext = /簡訊驗證|簡訊動態密碼|簡訊密碼|SMS code|text message|verification code/i;
+const sentText = /(?:簡訊|驗證碼|動態密碼)\s*(?:已(?:成功)?(?:發送|傳送|寄出)|發送成功)|(?:已(?:成功)?(?:發送|傳送|寄出))\s*(?:簡訊|驗證碼|動態密碼)|(?:we (?:have )?sent|code (?:was|has been) sent)/i;
 
 export async function continueBankVerification(page: Page, bank: BankId, verification: Verification) {
 	if (!trustedBankUrl(bank, page.url())) return false;
-	const body = await page.locator("body").innerText({ timeout: 4500 });
+	const content = page.locator("body");
+	const body = await content.innerText({ timeout: 4500 });
 	const sms = smsContext.test(body);
-	let input = field(page, otpSelector);
-	if (sms && (await input.count()) === 0) input = field(page, 'input[placeholder*="驗證碼"], input[aria-label*="驗證碼"]');
+	const primaryInput = field(page, otpSelector);
+	const alternateInput = field(page, 'input[placeholder*="驗證碼"], input[aria-label*="驗證碼"]');
 	// A one-time code is only requested from a known login or report flow with an identifiable input.
-	if (sms || (await input.count()) > 0) {
+	if (sms || (await primaryInput.count()) > 0) {
 		const sender = controls(page, otpSend);
-		if ((await input.count()) === 0 && (await sender.count()) === 1) {
+		let reported = sentText.test(body);
+		if (!reported && (await sender.count()) === 1 && (await sender.isEnabled())) {
 			await sender.click({ timeout: 6000 });
-			await input.first().waitFor({ timeout: 9000 });
+			verification.step?.("sms_requested");
+			reported = await page
+				.waitForFunction(source => new RegExp(source, "i").test(document.body.innerText), sentText.source, { timeout: 1800 })
+				.then(
+					() => true,
+					() => false
+				);
 		}
+		verification.step?.(reported ? "sms_reported" : "sms_unconfirmed");
+		const candidate = sms ? primaryInput.or(alternateInput) : primaryInput;
+		await candidate
+			.first()
+			.waitFor({ timeout: 4500 })
+			.catch(() => {});
+		const input = (await primaryInput.count()) > 0 ? primaryInput : candidate;
 		const count = await input.count();
-		if (count !== 1 && (count < 4 || count > 8 || (await input.locator("xpath=self::*[@maxlength='1']").count()) !== count)) return false;
+		if (count !== 1 && (count < 4 || count > 8 || (await input.locator("xpath=self::*[@maxlength='1']").count()) !== count)) {
+			verification.step?.("sms_input_missing");
+			return false;
+		}
 		const answer = await verification.ask({ kind: "sms" });
 		if (!answer || !trustedBankUrl(bank, page.url())) return false;
 		if (count === 1) await input.fill(answer, { timeout: 6000 });
@@ -89,6 +108,7 @@ export async function continueBankVerification(page: Page, bank: BankId, verific
 		if ((await submit.count()) === 1) await submit.click({ timeout: 6000 });
 		else if (count === 1 && (await container.count()) === 1) await input.press("Enter", { timeout: 6000 });
 		else if ((await input.count()) > 0) return false;
+		verification.step?.("answer_forwarded");
 		return true;
 	}
 	if (/開啟.*(?:App|應用程式).*核准|核准此登入|Approve.*(?:app|device)|Check your (?:Wise|PayPal) app|確認新裝置/i.test(body)) return Boolean(await verification.ask({ kind: "app" }));
@@ -120,6 +140,7 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		const submit = bank === "paypal" ? field(page, "#btnLogin") : textAction(page);
 		if ((await submit.count()) !== 1) return false;
 		await submit.click({ timeout: 6500 });
+		verification.step?.("login_submitted");
 		return true;
 	}
 	if (!(bank in coordinates) || !credentials.identity || !credentials.password) return false;
@@ -140,5 +161,6 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 	if (bank === "post" && !(await imageChallenge(field(page, '#tab1 input[name="captcha"]'), field(page, '#tab1 img[src*="jcaptcha"]'), verification))) return false;
 	if ((await submit.count()) !== 1 || !trustedBankUrl(bank, page.url())) return false;
 	await submit.click({ timeout: 7500 });
+	verification.step?.("login_submitted");
 	return true;
 }

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { applyRule, currencies, localTimestamp, type Source, type SyncRun, type Transaction, type Workspace } from "../src/data/model.ts";
-import type { SyncMethods } from "../src/data/syncJob.ts";
+import type { SyncMethods, SyncStepReporter, SyncTrace } from "../src/data/syncJob.ts";
 
 import type { Verification } from "./syncJobs.ts";
 
@@ -84,7 +84,7 @@ const stmtSchema = z
 	});
 export type BankStatement = z.infer<typeof stmtSchema>;
 export type BankOutcome = { statement: BankStatement } | { status: "error" | "skipped"; detail: string; requiresAuthorization?: boolean };
-export type BankReader = (bank: BankId, verification?: Verification) => Promise<BankOutcome>;
+export type BankReader = (bank: BankId, verification?: Verification, progress?: SyncStepReporter) => Promise<BankOutcome>;
 
 export function emptyWorkspace(): Workspace {
 	return {
@@ -112,8 +112,9 @@ export function withRegisteredSources(data: Workspace): Workspace {
 }
 
 export function connectorReader(program: string | undefined, configured: ReadonlySet<string>): BankReader {
-	return async bank => {
+	return async (bank, _verification, progress) => {
 		if (!program || !configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
+		progress?.("external_read");
 		try {
 			const { stdout } = await runConnector(program, [bank], {
 				timeout: 120_000,
@@ -198,18 +199,18 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 	}
 	return { data: { ...data, accounts: [...accounts.values()], transactions: [...rows.values()] }, added, duplicates, updated };
 }
-export function applySync(data: Workspace, results: { bank: BankId; outcome: BankOutcome }[], trigger: "manual" | "scheduled") {
+export function applySync(data: Workspace, results: { bank: BankId; outcome: BankOutcome; trace?: SyncTrace }[], trigger: "manual" | "scheduled") {
 	let updated = data;
 	let count = 0;
 	let duplicates = 0;
 	const date = localTimestamp();
 	const checks: NonNullable<SyncRun["checks"]> = [];
 	const sources = new Map<string, Source>(data.sources.map(source => [source.id, source]));
-	for (const { bank, outcome } of results) {
+	for (const { bank, outcome, trace } of results) {
 		const source = sources.get(bank);
 		if (!("statement" in outcome)) {
 			if (source && outcome.status === "error" && (outcome.requiresAuthorization || outcome.detail === "銀行登入或裝置驗證未完成")) sources.set(bank, { ...source, status: "auth" });
-			checks.push({ sourceId: bank, name: bankNames[bank], status: outcome.status, detail: outcome.detail });
+			checks.push({ sourceId: bank, name: bankNames[bank], status: outcome.status, detail: outcome.detail, trace });
 			continue;
 		}
 		const result = importStatement(updated, bank, outcome.statement);
@@ -217,7 +218,7 @@ export function applySync(data: Workspace, results: { bank: BankId; outcome: Ban
 		count += result.added;
 		duplicates += result.duplicates;
 		if (source) sources.set(bank, { ...source, status: "ready", last: date });
-		checks.push({ sourceId: bank, name: bankNames[bank], status: "done", detail: `新增 ${result.added} 筆，更新 ${result.updated} 筆` });
+		checks.push({ sourceId: bank, name: bankNames[bank], status: "done", detail: `新增 ${result.added} 筆，更新 ${result.updated} 筆`, trace });
 	}
 	const completed = checks.filter(check => check.status === "done").length;
 	const result = completed === checks.length ? "完成" : completed ? "部分完成" : "未完成";

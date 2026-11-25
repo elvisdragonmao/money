@@ -1,4 +1,4 @@
-import type { SyncChallenge, SyncJob } from "../src/data/syncJob.ts";
+import type { SyncChallenge, SyncJob, SyncStep, SyncStepReporter, SyncTrace } from "../src/data/syncJob.ts";
 import type { BankId } from "./bankSync.ts";
 import type { BankCredentials } from "./vault.ts";
 
@@ -6,6 +6,7 @@ export type VerificationPrompt = { kind: "sms" | "app" } | { kind: "image"; imag
 export type Verification = {
 	signal: AbortSignal;
 	credentials?: () => BankCredentials | undefined;
+	step?: SyncStepReporter;
 	ask: (prompt: VerificationPrompt) => Promise<string | undefined>;
 };
 type Pending = {
@@ -14,10 +15,11 @@ type Pending = {
 	finish: (code?: string) => void;
 };
 export type SyncScope = { source?: BankId; authorize?: boolean };
-type JobResult = { result: string; count: number; detail?: string };
+type JobResult = { result: string; count: number; detail?: string; runId?: string };
+type TraceUpdate = (bank: BankId, event: SyncTrace[number]) => void;
 const lifetime = { sms: 120_000, image: 90_000, app: 120_000 };
 
-export function createSyncJobs(run: (owner: string, scope: SyncScope, verification: (bank: BankId) => Verification) => Promise<JobResult | undefined>) {
+export function createSyncJobs(run: (owner: string, scope: SyncScope, verification: (bank: BankId, step: SyncStepReporter) => Verification, update: TraceUpdate) => Promise<JobResult | undefined>) {
 	type Job = {
 		owner: string;
 		scope: SyncScope;
@@ -26,34 +28,44 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 		result?: JobResult;
 		controller: AbortController;
 		pending: Map<string, Pending>;
+		trace: Map<BankId, SyncTrace>;
 		completion?: Promise<void>;
 	};
 	let current: Job | undefined;
 	function view(job: Job): SyncJob {
-		if (job.status === "running") return { id: job.id, status: "running", challenges: [...job.pending.values()].map(item => item.view) };
-		if (job.result) return { id: job.id, status: "done", ...job.result };
-		return { id: job.id, status: "failed" };
+		const base = { id: job.id, trace: [...job.trace].map(([source, events]) => ({ source, events })) };
+		if (job.status === "running") return { ...base, status: "running", challenges: [...job.pending.values()].map(item => item.view) };
+		if (job.result) return { ...base, status: "done", ...job.result };
+		return { ...base, status: "failed" };
 	}
 	function start(owner: string, scope: SyncScope) {
 		if (current?.status === "running") return current.owner === owner && current.scope.source === scope.source && !!current.scope.authorize === !!scope.authorize ? view(current) : undefined;
-		const job: Job = { owner, scope, id: crypto.randomUUID(), status: "running", controller: new AbortController(), pending: new Map() };
+		const job: Job = { owner, scope, id: crypto.randomUUID(), status: "running", controller: new AbortController(), pending: new Map(), trace: new Map() };
 		current = job;
 		const { signal } = job.controller;
-		const verification = (bank: BankId): Verification => ({
+		function update(bank: BankId, event: SyncTrace[number]) {
+			const events = job.trace.get(bank);
+			if (events) events.push(event);
+			else job.trace.set(bank, [event]);
+		}
+		const verification = (bank: BankId, step: SyncStepReporter): Verification => ({
 			signal,
+			step,
 			ask: prompt => {
 				if (signal.aborted) return Promise.resolve(undefined);
+				step(prompt.kind === "sms" ? "sms_waiting" : prompt.kind === "image" ? "image_waiting" : "app_waiting");
 				return new Promise(resolve => {
 					const id = crypto.randomUUID();
 					const ttl = lifetime[prompt.kind];
-					const finish = (code?: string) => {
+					const finish = (code?: string, reason: SyncStep = code ? "answer_received" : "answer_skipped") => {
 						if (!job.pending.delete(id)) return;
 						clearTimeout(timer);
 						signal.removeEventListener("abort", cancel);
+						step(reason);
 						resolve(code);
 					};
-					const cancel = () => finish();
-					const timer = setTimeout(cancel, ttl);
+					const cancel = () => finish(undefined, "answer_cancelled");
+					const timer = setTimeout(() => finish(undefined, "answer_timeout"), ttl);
 					job.pending.set(id, {
 						view: { id, source: bank, kind: prompt.kind, expiresAt: Date.now() + ttl },
 						image: prompt.kind === "image" ? prompt.image : undefined,
@@ -63,7 +75,7 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 				});
 			}
 		});
-		job.completion = run(owner, scope, verification)
+		job.completion = run(owner, scope, verification, update)
 			.then(
 				result => {
 					job.result = result;

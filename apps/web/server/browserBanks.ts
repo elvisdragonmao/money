@@ -107,17 +107,22 @@ async function persistBrowserState(context: BrowserContext, path: string) {
 }
 
 export function browserBankReader(directory: string, executablePath: string, configured: ReadonlySet<string>, external?: BankReader, wallet?: string): BankReader {
-	return async (bank, verification) => {
+	return async (bank, verification, progress) => {
 		if (!configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
 		const report = bank === "paypal" || bank === "wise" || bank === "etherfi";
 		const menuText = tableMenu[bank];
-		if (bank === "polymarket") return readPolymarket(verification?.credentials?.()?.address ?? wallet, verification?.signal);
-		if (bank === "jkpay") return external ? external(bank, verification) : { status: "error", detail: "街口個人交易需 App 的已授權讀取程式" };
+		if (bank === "polymarket") {
+			const address = verification?.credentials?.()?.address ?? wallet;
+			if (address) progress?.("api_read");
+			return readPolymarket(address, verification?.signal);
+		}
+		if (bank === "jkpay") return external ? external(bank, verification, progress) : { status: "error", detail: "街口個人交易需 App 的已授權讀取程式" };
 		if (!menuText && !report) return { status: "skipped", detail: "此來源需設定專用讀取方式" };
 		let context: BrowserContext | undefined;
 		let browser;
 		const cancel = () => void context?.close().catch(() => {});
 		try {
+			progress?.("browser_open");
 			const storageState = join(directory, bank, "storage-state.json");
 			const hasState = await access(storageState).then(
 				() => true,
@@ -134,17 +139,22 @@ export function browserBankReader(directory: string, executablePath: string, con
 			const page = context.pages()[0] ?? (await context.newPage());
 			if (report) {
 				await page.goto(bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
-				const result = await readDigitalReport(page, bank, verification);
+				if (trustedBankUrl(bank, page.url())) progress?.("portal_ready");
+				const result = await readDigitalReport(page, bank, verification, progress);
 				if ("statement" in result) {
 					if (hasState) await persistBrowserState(context, storageState);
 					return result;
 				}
-				return external ? external(bank, verification) : result;
+				return external ? external(bank, verification, progress) : result;
 			}
 			if (!menuText) return { status: "error", detail: "未設定此來源的明細頁" };
 			await page.goto(bank === "line" ? new URL("/transaction", bankUrls[bank]).href : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
 			await page.locator("body").waitFor({ timeout: 7000 });
-			if (!trustedBankUrl(bank, page.url())) return { status: "error", detail: "網銀導向未驗證的網址" };
+			if (!trustedBankUrl(bank, page.url())) {
+				progress?.("portal_untrusted");
+				return { status: "error", detail: "網銀導向未驗證的網址" };
+			}
+			progress?.("portal_ready");
 			let portal = page;
 			const ready = (tab: Page) => (bank === "line" ? tab.locator("#account-dropdown") : tab.getByText(menuText, { exact: true }).filter({ visible: true }).first());
 			const login = (tab: Page) => tab.locator("input[type=password]:visible").first();
@@ -155,7 +165,12 @@ export function browserBankReader(directory: string, executablePath: string, con
 				.catch(() => {});
 			if (await login(page).isVisible()) {
 				const credentials = verification?.credentials?.();
-				if (!verification || !credentials || !(await loginAtBank(page, bank, credentials, verification))) {
+				if (!verification || !credentials) {
+					progress?.("credentials_missing");
+					return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+				}
+				if (!(await loginAtBank(page, bank, credentials, verification))) {
+					progress?.("login_unavailable");
 					return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 				}
 				if (bank === "chinatrust") {
@@ -192,13 +207,12 @@ export function browserBankReader(directory: string, executablePath: string, con
 				.waitFor({ timeout: 10_000 })
 				.catch(() => {});
 			if ((await login(portal).isVisible()) || !trustedBankUrl(bank, portal.url())) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
-			if (
-				bank !== "line" &&
-				(await ready(portal)
-					.isVisible()
-					.catch(() => false))
-			)
-				await ready(portal).click({ timeout: 4000 });
+			const hasAccountPage = await ready(portal)
+				.isVisible()
+				.catch(() => false);
+			if (hasAccountPage) progress?.("login_ready");
+			if (bank !== "line" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
+			progress?.("statement_read");
 			const account = bank === "line" ? portal.locator("#account-dropdown") : portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
 			if (await account.isVisible().catch(() => false)) {
 				const options = account.locator("option[value]:not([value='']):not([disabled])");

@@ -3,6 +3,42 @@ import { z } from "zod";
 export const syncMethodsSchema = z.record(z.string(), z.enum(["browser", "report", "api", "external"]));
 export type SyncMethods = z.infer<typeof syncMethodsSchema>;
 
+export const syncSteps = {
+	start: ["開始同步", "working"],
+	browser_open: ["啟動同步瀏覽器", "working"],
+	portal_ready: ["已開啟官方網頁", "success"],
+	portal_untrusted: ["網頁導向未驗證的網址", "error"],
+	credentials_missing: ["目前沒有可用的登入資料", "error"],
+	login_unavailable: ["無法完成網銀登入表單", "error"],
+	login_submitted: ["已送出登入表單", "success"],
+	sms_requested: ["已按下銀行的簡訊發送按鈕", "working"],
+	sms_reported: ["銀行頁面顯示簡訊已送出", "success"],
+	sms_unconfirmed: ["銀行頁面未確認簡訊是否已送出", "waiting"],
+	sms_input_missing: ["沒有找到可用的簡訊驗證欄位", "error"],
+	sms_waiting: ["等待輸入簡訊驗證碼", "waiting"],
+	image_waiting: ["等待輸入圖形驗證碼", "waiting"],
+	app_waiting: ["等待在銀行 App 核准", "waiting"],
+	answer_received: ["帳本已收到你的驗證回覆", "success"],
+	answer_forwarded: ["已將驗證碼送給銀行", "success"],
+	answer_timeout: ["等待驗證逾時", "error"],
+	answer_skipped: ["已略過驗證", "neutral"],
+	answer_cancelled: ["驗證工作階段已關閉", "neutral"],
+	login_ready: ["已進入網銀帳務頁面", "success"],
+	statement_read: ["正在查詢交易明細", "working"],
+	report_read: ["正在取得官方報表", "working"],
+	api_read: ["正在查詢公開 API", "working"],
+	external_read: ["正在向同步程式讀取明細", "working"],
+	statement_ready: ["已讀取可匯入的明細", "success"],
+	commit: ["明細已寫入帳本", "success"],
+	failed: ["來源未完成同步", "error"],
+	skipped: ["來源已略過", "neutral"]
+} as const;
+export type SyncStep = keyof typeof syncSteps;
+export type SyncStepReporter = (step: SyncStep) => void;
+export const syncTraceSchema = z.array(z.object({ at: z.number().int().nonnegative(), step: z.enum(Object.keys(syncSteps) as SyncStep[]) })).max(40);
+export type SyncTrace = z.infer<typeof syncTraceSchema>;
+const jobTrace = z.array(z.object({ source: z.string(), events: syncTraceSchema })).default([]);
+
 export const syncChallengeSchema = z.object({
 	id: z.string(),
 	source: z.string(),
@@ -11,8 +47,8 @@ export const syncChallengeSchema = z.object({
 });
 export type SyncChallenge = z.infer<typeof syncChallengeSchema>;
 export const syncJobSchema = z.discriminatedUnion("status", [
-	z.object({ id: z.string(), status: z.literal("running"), challenges: z.array(syncChallengeSchema) }),
-	z.object({ id: z.string(), status: z.literal("done"), result: z.string(), count: z.number().int().nonnegative(), detail: z.string().optional() }),
-	z.object({ id: z.string(), status: z.literal("failed") })
+	z.object({ id: z.string(), status: z.literal("running"), challenges: z.array(syncChallengeSchema), trace: jobTrace }),
+	z.object({ id: z.string(), status: z.literal("done"), result: z.string(), count: z.number().int().nonnegative(), detail: z.string().optional(), runId: z.string().optional(), trace: jobTrace }),
+	z.object({ id: z.string(), status: z.literal("failed"), trace: jobTrace })
 ]);
 export type SyncJob = z.infer<typeof syncJobSchema>;

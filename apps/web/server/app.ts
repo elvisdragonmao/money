@@ -4,7 +4,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
 import { localTimestamp, workspaceSchema } from "../src/data/model.ts";
-import type { SyncMethods } from "../src/data/syncJob.ts";
+import type { SyncMethods, SyncStepReporter, SyncTrace } from "../src/data/syncJob.ts";
 import { walletRowsSchema, walletSourceSchema, type WalletSource } from "../src/data/walletImports.ts";
 import { allocateAdvanceExpenses } from "../src/features/flows/fundFlows.ts";
 import { applySync, bankIds, bankStatement, bankSyncMethod, bankUrls, emptyWorkspace, withRegisteredSources, type BankId, type BankReader } from "./bankSync.ts";
@@ -219,7 +219,14 @@ export async function createApp(config: {
 		if (!scope.source) return "目前沒有已授權的同步來源";
 		return available(scope.source) ? "請先完成此來源的授權" : "此來源尚未接入";
 	}
-	async function sync(trigger: "manual" | "scheduled", scope: SyncScope = {}, verification?: (bank: BankId) => Verification) {
+	async function sync(
+		trigger: "manual" | "scheduled",
+		scope: SyncScope = {},
+		tracking?: {
+			verify: (bank: BankId, step: SyncStepReporter) => Verification;
+			update: (bank: BankId, event: SyncTrace[number]) => void;
+		}
+	) {
 		if (syncing) return undefined;
 		const selected = eligibleSources(scope);
 		if (!selected.length) return undefined;
@@ -227,17 +234,41 @@ export async function createApp(config: {
 		try {
 			if (scope.authorize && selected.length === 1) database.change(data => ({ ...data, sources: data.sources.map(item => (item.id === selected[0] ? { ...item, status: "auth" } : item)) }));
 			const outcomes = await Promise.all(
-				selected.map(async bank => ({
-					bank,
-					outcome: await config.readBank(bank, verification?.(bank)).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }))
-				}))
+				selected.map(async bank => {
+					const trace: SyncTrace = [];
+					const step: SyncStepReporter = step => {
+						if (trace.length >= 39) return;
+						const event = { at: Date.now(), step };
+						trace.push(event);
+						tracking?.update(bank, event);
+					};
+					step("start");
+					const read = await config.readBank(bank, tracking?.verify(bank, step), step).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
+					const outcome =
+						"statement" in read
+							? read
+							: trace.some(event => event.step === "answer_timeout")
+								? { status: "error" as const, detail: "等待驗證逾時", requiresAuthorization: true }
+								: trace.some(event => event.step === "answer_skipped" || event.step === "answer_cancelled")
+									? { status: "skipped" as const, detail: "驗證未完成，已略過" }
+									: read;
+					if ("statement" in outcome) step("statement_ready");
+					return { bank, outcome, trace };
+				})
 			);
 			const current = database.change(data => {
-				const results = outcomes.map(item =>
-					data.sources.some(source => source.id === item.bank && source.status === "off") ? { bank: item.bank, outcome: { status: "skipped" as const, detail: "已撤銷連線" } } : item
-				);
+				const results = outcomes.map(item => {
+					const outcome = data.sources.some(source => source.id === item.bank && source.status === "off") ? { status: "skipped" as const, detail: "已撤銷連線" } : item.outcome;
+					const event = { at: Date.now(), step: "statement" in outcome ? ("commit" as const) : outcome.status === "error" ? ("failed" as const) : ("skipped" as const) };
+					return { bank: item.bank, outcome, trace: [...item.trace, event] };
+				});
 				return applySync(data, results, trigger).data;
 			})!;
+			if (tracking)
+				for (const [index, check] of (current.data.runs[0]?.checks ?? []).entries()) {
+					const last = check.trace?.at(-1);
+					if (last) tracking.update(outcomes[index].bank, last);
+				}
 			return current;
 		} finally {
 			syncing = false;
@@ -249,17 +280,20 @@ export async function createApp(config: {
 		const current = await sync("manual", scope);
 		return current ?? reply.code(409).send({ error: "正在同步" });
 	});
-	const jobs = createSyncJobs(async (owner, scope, verification) => {
+	const jobs = createSyncJobs(async (owner, scope, verification, update) => {
 		const run = (
-			await sync("manual", scope, bank => ({
-				...verification(bank),
-				credentials: () => {
-					const entry = unlocked.get(owner);
-					return entry && active(owner) ? vault.credentials(entry.key)[bank] : undefined;
-				}
-			}))
+			await sync("manual", scope, {
+				update,
+				verify: (bank, step) => ({
+					...verification(bank, step),
+					credentials: () => {
+						const entry = unlocked.get(owner);
+						return entry && active(owner) ? vault.credentials(entry.key)[bank] : undefined;
+					}
+				})
+			})
 		)?.data.runs[0];
-		if (run) return { result: run.result, count: run.count, detail: scope.source && run.result !== "完成" ? run.checks?.[0]?.detail : undefined };
+		if (run) return { runId: run.id, result: run.result, count: run.count, detail: scope.source && run.result !== "完成" ? run.checks?.[0]?.detail : undefined };
 	});
 	app.post("/api/sync/jobs", (request, reply) => {
 		const owner = hash(request.cookies[cookieName]!);
