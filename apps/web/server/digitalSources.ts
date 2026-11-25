@@ -1,0 +1,161 @@
+import { readFile } from "node:fs/promises";
+import Papa from "papaparse";
+import type { Page } from "playwright-core";
+import { z } from "zod";
+import { currencies } from "../src/data/model.ts";
+import { continueBankVerification, loginAtBank, trustedBankUrl } from "./bankLogin.ts";
+import { bankNames, bankStatement, type BankOutcome, type BankStatement } from "./bankSync.ts";
+import type { Verification } from "./syncJobs.ts";
+
+export type ReportProvider = "paypal" | "wise" | "etherfi";
+const dateFormatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+const activity = z.object({
+	data: z.array(z.object({ type: z.string(), usdc_size: z.coerce.number(), timestamp: z.number(), transaction_hash: z.string() })),
+	pagination: z.object({ has_more: z.boolean(), next_cursor: z.string().nullish() })
+});
+export async function readPolymarket(address: string | undefined, signal?: AbortSignal): Promise<BankOutcome> {
+	if (!address) return { status: "error", detail: "尚未設定 Polymarket 公開錢包地址" };
+	const url = new URL("https://data-api.polymarket.com/v2/activity");
+	url.search = new URLSearchParams({ user: address, type: "DEPOSIT,WITHDRAWAL", exclude_deposits_withdrawals: "false", limit: "200" }).toString();
+	const timeout = AbortSignal.timeout(20_000);
+	const transactions: BankStatement["transactions"] = [];
+	for (let page = 0; page < 25; page++) {
+		const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, redirect: "error" });
+		if (!response.ok) return { status: "error", detail: "Polymarket 公開活動查詢失敗" };
+		const result = activity.parse(await response.json());
+		for (const row of result.data) {
+			if (row.type !== "DEPOSIT" && row.type !== "WITHDRAWAL") continue;
+			const amount = Math.round(Math.abs(row.usdc_size) * 100);
+			if (amount <= 0) continue;
+			transactions.push({
+				account: address.toLowerCase(),
+				id: `${row.transaction_hash}:${row.type}`,
+				date: dateFormatter.format(new Date(row.timestamp * 1000)),
+				memo: row.type === "DEPOSIT" ? "Polymarket 入金" : "Polymarket 出金",
+				amountMinor: row.type === "DEPOSIT" ? amount : -amount,
+				kind: "transfer"
+			});
+		}
+		if (!result.pagination.has_more) return { statement: bankStatement({ accounts: [{ key: address.toLowerCase(), name: "Polymarket 資金", currency: "USDC", type: "投資" }], transactions }) };
+		const cursor = result.pagination.next_cursor;
+		if (!cursor || cursor === url.searchParams.get("cursor")) break;
+		url.searchParams.set("cursor", cursor);
+	}
+	return { status: "error", detail: "Polymarket 回傳的查詢分頁未完成" };
+}
+
+const accountCurrency = z.enum(currencies);
+function rowDate(raw: string, dayFirst: boolean) {
+	const iso = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s|T|$)/);
+	if (iso) return z.iso.date().parse(`${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`);
+	const separated = raw.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:\s|$)/);
+	if (!separated) throw new Error("無法辨識日期格式");
+	const [, first, second, year] = separated;
+	const [month, day] = dayFirst || Number(first) > 12 ? [second, first] : [first, second];
+	return z.iso.date().parse(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`);
+}
+
+export function parseReport(provider: ReportProvider, contents: string): BankStatement {
+	const report = Papa.parse<Record<string, string>>(contents, {
+		header: true,
+		skipEmptyLines: "greedy",
+		transformHeader: head => head.trim().toLowerCase()
+	});
+	if (report.errors.length) throw new Error("報表欄位格式有誤");
+	const normalize = (input: string) => input.replace(/[\s,]/g, "").replace(/−/g, "-");
+	const accounts = new Set<(typeof currencies)[number]>();
+	const transactions: BankStatement["transactions"] = [];
+	for (const row of report.data) {
+		const get = (...keys: string[]) => keys.map(key => row[key]?.trim()).find(Boolean) ?? "";
+		const status = get("status", "交易狀態", "狀態");
+		if (/^(pending|cancelled|canceled|declined|failed|waiting|待處理|取消|失敗|待核准)$/i.test(status)) continue;
+		const currencyText = get("currency", "幣別", "貨幣", "fee currency", "source currency").toUpperCase();
+		const currency = accountCurrency.safeParse(currencyText);
+		if (!currency.success) throw new Error("報表包含無法辨識或未支援的幣別");
+		const type = get("direction", "type", "transaction type", "類型", "交易類型");
+		const minorText = normalize(get(provider === "paypal" ? "net" : "amount", "net amount", "金額", "淨額", "transaction amount"));
+		if (!/^[+-]?\d+(?:\.\d+)?$/.test(minorText)) throw new Error("無法辨識報表的金額格式");
+		let sign = minorText.startsWith("-") ? -1 : minorText.startsWith("+") ? 1 : 0;
+		if (provider === "paypal") sign ||= 1;
+		if (/^(in|incoming|credit|received|deposit|入金|收入|存入)$/i.test(type)) sign = 1;
+		if (/^(out|outgoing|debit|sent|withdrawal|card purchase|card payment|spend|支出|出金)$/i.test(type)) sign = -1;
+		if (!sign) throw new Error("報表缺少可以驗證的收支方向");
+		const amountMinor = Math.round(Math.abs(Number(minorText)) * 100) * sign;
+		if (!amountMinor) continue;
+		const date = rowDate(get("date", "date/time", "created on", "created", "transaction date", "日期", "時間"), provider === "wise");
+		accounts.add(currency.data);
+		transactions.push({
+			account: currency.data,
+			id: get("transaction id", "transfer id", "id", "交易編號", "交易序號") || undefined,
+			date,
+			posted: date,
+			memo: get("name", "description", "merchant", "merchant name", "reference", "recipient", "target name", "名稱", "交易說明") || type || bankNames[provider],
+			amountMinor
+		});
+	}
+	if (!accounts.size) throw new Error("報表沒有已支援幣別的明細");
+	return bankStatement({ accounts: [...accounts].map(currency => ({ key: currency, name: `${bankNames[provider]} ${currency}`, currency, type: "電子支付" })), transactions });
+}
+
+export async function readDigitalReport(page: Page, provider: ReportProvider, verification?: Verification): Promise<BankOutcome> {
+	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
+	const login = page.locator("input[type=password]:visible, input[type=email]:visible, #email:visible");
+	const reportAccess = page.getByRole("link", { name: /^(Transactions|交易活動|交易記錄|交易紀錄|Reports|報表)$/i }).filter({ visible: true });
+	const exportButton = page.getByRole("button", { name: /^(Export|匯出|下載報表|下載交易紀錄)$/i }).filter({ visible: true });
+	const entry = provider === "paypal" ? "https://www.paypal.com/reports/accountStatements" : provider === "etherfi" ? "https://www.ether.fi/app/cash/transaction-history" : undefined;
+	if (entry) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
+	await login
+		.first()
+		.or(exportButton.first())
+		.or(reportAccess.first())
+		.first()
+		.waitFor({ timeout: 10_000 })
+		.catch(() => {});
+	if (await login.count()) {
+		if (provider === "etherfi") return { status: "error", detail: "需在 ether.fi 網頁完成 Passkey 授權" };
+		const credentials = verification?.credentials?.();
+		if (!credentials || !verification || !(await loginAtBank(page, provider, credentials, verification))) return { status: "error", detail: "需先建立此來源的已授權瀏覽器工作階段" };
+		await page
+			.locator('input[autocomplete="one-time-code"]:visible')
+			.first()
+			.or(reportAccess.first())
+			.or(exportButton.first())
+			.first()
+			.waitFor({ timeout: 10_000 })
+			.catch(() => {});
+		if (!(await continueBankVerification(page, provider, verification))) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+		if (entry && !(await login.count())) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
+	}
+	if ((await reportAccess.count()) === 1 && !(await exportButton.count())) await reportAccess.click({ timeout: 6000 });
+	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
+	if ((await exportButton.count()) === 1) await exportButton.click({ timeout: 6000 });
+	const csv = page
+		.getByRole("button", { name: /^(CSV|Download CSV|下載 CSV|CSV 格式)$/i })
+		.or(page.getByRole("link", { name: /^(CSV|Download CSV|下載 CSV|CSV 格式)$/i }))
+		.filter({ visible: true });
+	await csv
+		.first()
+		.waitFor({ timeout: 8000 })
+		.catch(() => {});
+	if ((await csv.count()) !== 1) return { status: "error", detail: "未找到可直接下載的官方 CSV 明細" };
+	const download = page.waitForEvent("download", { timeout: 145_000 }).catch(() => undefined);
+	await csv.click({ timeout: 7000 });
+	const next = await Promise.race([
+		download.then(file => ({ file })),
+		page
+			.locator('input[autocomplete="one-time-code"]:visible, input[name*="otp" i]:visible, input[placeholder*="簡訊驗證碼"]:visible')
+			.first()
+			.waitFor({ timeout: 10_000 })
+			.then(
+				() => ({}),
+				() => ({})
+			)
+	]);
+	let file = "file" in next ? next.file : undefined;
+	if (!file) {
+		if (verification && !(await continueBankVerification(page, provider, verification))) return { status: "error", detail: "官方報表驗證尚未完成" };
+		file = await Promise.race([download, new Promise<undefined>(resolve => setTimeout(resolve, 14_000))]);
+	}
+	if (!file || !/\.csv$/i.test(file.suggestedFilename())) return { status: "error", detail: "沒有收到官方 CSV 明細" };
+	return { statement: parseReport(provider, await readFile(await file.path(), "utf8")) };
+}

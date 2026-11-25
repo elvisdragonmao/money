@@ -16,6 +16,10 @@ const variables = z
 		EM_MONEY_PASSWORD: z.string().optional(),
 		EM_MONEY_PASSWORD_FILE: z.string().optional(),
 		EM_MONEY_DATABASE: z.string().optional(),
+		EM_MONEY_POLYMARKET_WALLET: z
+			.string()
+			.regex(/^0x[0-9a-f]{40}$/i)
+			.optional(),
 		EM_MONEY_CONNECTOR: z.string().refine(isAbsolute).optional(),
 		EM_MONEY_BROWSER_DIR: z.string().refine(isAbsolute).optional(),
 		EM_MONEY_CHROMIUM: z.string().refine(isAbsolute).optional(),
@@ -33,9 +37,17 @@ const configuredBanks = new Set(z.array(z.enum(bankIds)).parse(configured));
 const browser = variables.EM_MONEY_BROWSER_DIR && variables.EM_MONEY_CHROMIUM;
 if (configured.length && !variables.EM_MONEY_CONNECTOR && !browser) throw new Error("已設定同步銀行，請提供瀏覽器或同步程式");
 const readBank =
-	browser && variables.EM_MONEY_BROWSER_DIR ? browserBankReader(variables.EM_MONEY_BROWSER_DIR, browser, configuredBanks) : connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks);
+	browser && variables.EM_MONEY_BROWSER_DIR
+		? browserBankReader(
+				variables.EM_MONEY_BROWSER_DIR,
+				browser,
+				configuredBanks,
+				variables.EM_MONEY_CONNECTOR ? connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks) : undefined,
+				variables.EM_MONEY_POLYMARKET_WALLET
+			)
+		: connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks);
 const root = process.platform === "darwin" ? join(homedir(), "Library", "Application Support") : join(homedir(), ".local", "share");
-const password = variables.EM_MONEY_PASSWORD_FILE ? readFileSync(variables.EM_MONEY_PASSWORD_FILE, "utf8").trimEnd() : (variables.EM_MONEY_PASSWORD ?? "");
+const password = () => (variables.EM_MONEY_PASSWORD_FILE ? readFileSync(variables.EM_MONEY_PASSWORD_FILE, "utf8").trimEnd() : (variables.EM_MONEY_PASSWORD ?? ""));
 const readToken = (path?: string, value?: string) => (path ? z.string().min(32).parse(readFileSync(path, "utf8").trim()) : value);
 const app = await createApp({
 	password,

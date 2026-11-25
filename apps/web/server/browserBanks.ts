@@ -1,10 +1,12 @@
-import { access, chmod, mkdir } from "node:fs/promises";
+import { access, chmod, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type BrowserContext, type Page } from "playwright-core";
+import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
+import { continueBankVerification, loginAtBank, trustedBankUrl } from "./bankLogin.ts";
 import { bankStatement, bankUrls, type BankId, type BankOutcome, type BankReader } from "./bankSync.ts";
 
 type Table = { headings: string[]; rows: string[][] };
-const tableMenu: Record<BankId, RegExp> = {
+const tableMenu: Partial<Record<BankId, RegExp>> = {
 	cathay: /^(臺幣明細|台幣明細)$/,
 	chinatrust: /^(臺幣活存明細|台幣活存明細)$/,
 	line: /^帳戶交易明細查詢$/,
@@ -12,11 +14,11 @@ const tableMenu: Record<BankId, RegExp> = {
 	post: /^交易明細查詢$/
 };
 
-export async function openBank(browserDir: string, bank: BankId, executablePath: string, headless: boolean) {
+export async function openBank(browserDir: string, bank: BankId, executablePath: string, headless: boolean, acceptDownloads = false) {
 	const directory = join(browserDir, bank);
 	await mkdir(directory, { mode: 0o700, recursive: true });
 	await chmod(directory, 0o700);
-	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads: false, timeout: 20_000 });
+	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000 });
 }
 
 function dateOf(value: string) {
@@ -93,11 +95,28 @@ async function findTable(page: Page) {
 	}
 }
 
-export function browserBankReader(directory: string, executablePath: string, configured: ReadonlySet<string>): BankReader {
-	return async bank => {
+async function persistBrowserState(context: BrowserContext, path: string) {
+	const temporary = `${path}.${crypto.randomUUID()}`;
+	try {
+		await context.storageState({ path: temporary });
+		await chmod(temporary, 0o600);
+		await rename(temporary, path);
+	} catch {
+		await rm(temporary, { force: true }).catch(() => {});
+	}
+}
+
+export function browserBankReader(directory: string, executablePath: string, configured: ReadonlySet<string>, external?: BankReader, wallet?: string): BankReader {
+	return async (bank, verification) => {
 		if (!configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
-		let context;
+		const report = bank === "paypal" || bank === "wise" || bank === "etherfi";
+		const menuText = tableMenu[bank];
+		if (bank === "polymarket") return readPolymarket(verification?.credentials?.()?.address ?? wallet, verification?.signal);
+		if (bank === "jkpay") return external ? external(bank, verification) : { status: "error", detail: "街口個人交易需 App 的已授權讀取程式" };
+		if (!menuText && !report) return { status: "skipped", detail: "此來源需設定專用讀取方式" };
+		let context: BrowserContext | undefined;
 		let browser;
+		const cancel = () => void context?.close().catch(() => {});
 		try {
 			const storageState = join(directory, bank, "storage-state.json");
 			const hasState = await access(storageState).then(
@@ -106,50 +125,100 @@ export function browserBankReader(directory: string, executablePath: string, con
 			);
 			if (hasState) {
 				browser = await chromium.launch({ executablePath, headless: true, timeout: 20_000 });
-				context = await browser.newContext({ storageState, locale: "zh-TW", acceptDownloads: false });
+				context = await browser.newContext({ storageState, locale: "zh-TW", acceptDownloads: report });
 			} else {
-				context = await openBank(directory, bank, executablePath, true);
+				context = await openBank(directory, bank, executablePath, true, report);
 			}
+			if (verification?.signal.aborted) return { status: "skipped", detail: "已取消同步" };
+			verification?.signal.addEventListener("abort", cancel, { once: true });
 			const page = context.pages()[0] ?? (await context.newPage());
+			if (report) {
+				await page.goto(bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
+				const result = await readDigitalReport(page, bank, verification);
+				if ("statement" in result) {
+					if (hasState) await persistBrowserState(context, storageState);
+					return result;
+				}
+				return external ? external(bank, verification) : result;
+			}
+			if (!menuText) return { status: "error", detail: "未設定此來源的明細頁" };
 			await page.goto(bank === "line" ? new URL("/transaction", bankUrls[bank]).href : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
 			await page.locator("body").waitFor({ timeout: 7000 });
-			const current = new URL(page.url());
-			const institution = new URL(bankUrls[bank]).hostname
-				.replace(/^www\./, "")
-				.replace(/^ipost\./, "")
-				.replace(/^accessibility\./, "");
-			if (current.protocol !== "https:" || (current.hostname !== institution && !current.hostname.endsWith(`.${institution}`))) {
-				return { status: "error", detail: "網銀導向未驗證的網址" };
-			}
-			// Navigate only through the bank's read-only transaction history controls.
-			const menu = page.getByText(tableMenu[bank], { exact: true }).filter({ visible: true }).first();
-			const login = page.locator("input[type=password]:visible").first();
-			const account = bank === "line" ? page.locator("#account-dropdown") : page.getByRole("combobox", { name: /帳戶|帳號/ }).first();
-			await (bank === "line" ? account.or(login) : menu.or(login))
+			if (!trustedBankUrl(bank, page.url())) return { status: "error", detail: "網銀導向未驗證的網址" };
+			let portal = page;
+			const ready = (tab: Page) => (bank === "line" ? tab.locator("#account-dropdown") : tab.getByText(menuText, { exact: true }).filter({ visible: true }).first());
+			const login = (tab: Page) => tab.locator("input[type=password]:visible").first();
+			await ready(page)
+				.or(login(page))
 				.first()
 				.waitFor({ timeout: 10_000 })
 				.catch(() => {});
-			if (bank !== "line" && (await menu.isVisible().catch(() => false))) await menu.click({ timeout: 4000 });
-			if (await login.isVisible()) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+			if (await login(page).isVisible()) {
+				const credentials = verification?.credentials?.();
+				if (!verification || !credentials || !(await loginAtBank(page, bank, credentials, verification))) {
+					return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+				}
+				if (bank === "chinatrust") {
+					const tab = context.pages().find(tab => tab !== page && /^https:/.test(tab.url()) && trustedBankUrl(bank, tab.url()));
+					if (tab) portal = tab;
+				}
+				if (bank === "line") {
+					await portal
+						.locator('a[href="/transaction"]')
+						.filter({ visible: true })
+						.first()
+						.waitFor({ timeout: 10_000 })
+						.catch(() => {});
+					if (!trustedBankUrl(bank, portal.url())) return { status: "error", detail: "網銀導向未驗證的網址" };
+					if (!(await continueBankVerification(portal, bank, verification))) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+					await portal.goto(new URL("/transaction", bankUrls[bank]).href, { waitUntil: "domcontentloaded", timeout: 13_000 });
+				} else {
+					await portal
+						.locator('input[autocomplete="one-time-code"], input[id*="otp" i], input[name*="otp" i]')
+						.filter({ visible: true })
+						.first()
+						.or(ready(portal))
+						.first()
+						.waitFor({ timeout: 10_000 })
+						.catch(() => {});
+					if (!(await continueBankVerification(portal, bank, verification))) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+					if (bank === "cathay") {
+						const skipTrust = portal.getByRole("button", { name: "暫時不用", exact: true }).filter({ visible: true });
+						if ((await skipTrust.count()) === 1) await skipTrust.click({ timeout: 6000 });
+					}
+				}
+			}
+			await ready(portal)
+				.waitFor({ timeout: 10_000 })
+				.catch(() => {});
+			if ((await login(portal).isVisible()) || !trustedBankUrl(bank, portal.url())) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+			if (
+				bank !== "line" &&
+				(await ready(portal)
+					.isVisible()
+					.catch(() => false))
+			)
+				await ready(portal).click({ timeout: 4000 });
+			const account = bank === "line" ? portal.locator("#account-dropdown") : portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
 			if (await account.isVisible().catch(() => false)) {
 				const options = account.locator("option[value]:not([value='']):not([disabled])");
 				if ((await options.count()) > 1) return { status: "error", detail: "有多個帳戶，需分別對應明細" };
 				if ((await options.count()) === 1) await account.selectOption({ index: (await account.locator("option").count()) - 1 });
 			}
-			const search = page
+			const search = portal
 				.locator("button")
 				.filter({ hasText: /^(查詢|搜尋)$/ })
 				.filter({ visible: true })
 				.first();
 			if (await search.isVisible().catch(() => false)) await search.click({ timeout: 7500 });
-			let rows = await findTable(page);
+			let rows = await findTable(portal);
 			if (!rows?.length) {
-				const grid = page
+				const grid = portal
 					.locator("table:visible")
 					.filter({ hasText: /摘要|交易內容|交易說明/ })
 					.first();
 				await grid.waitFor({ timeout: 8500 }).catch(() => {});
-				rows = await findTable(page);
+				rows = await findTable(portal);
 			}
 			if (!rows?.length) return { status: "error", detail: "網銀未提供可驗證的明細資料" };
 			const latest = rows.toSorted((a, b) => b.date.localeCompare(a.date))[0];
@@ -157,10 +226,12 @@ export function browserBankReader(directory: string, executablePath: string, con
 				accounts: [{ key: "default-twd", name: bank === "line" ? "LINE Bank 臺幣帳戶" : "臺幣帳戶", currency: "TWD", balanceMinor: latest.balanceMinor }],
 				transactions: rows.map(({ balanceMinor: _, ...row }) => ({ ...row, account: "default-twd", posted: row.date }))
 			});
+			if (hasState) await persistBrowserState(context, storageState);
 			return { statement } satisfies BankOutcome;
 		} catch {
 			return { status: "error", detail: "網銀明細讀取失敗" };
 		} finally {
+			verification?.signal.removeEventListener("abort", cancel);
 			await context?.close().catch(() => {});
 			await browser?.close().catch(() => {});
 		}
