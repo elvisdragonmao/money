@@ -1,0 +1,56 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { createApp } from "./app.ts";
+import { browserBankReader } from "./browserBanks.ts";
+import { bankIds, connectorReader } from "./bankSync.ts";
+
+process.umask(0o077);
+const variables = z
+	.object({
+		EM_MONEY_HOST: z.string().default("127.0.0.1"),
+		EM_MONEY_PORT: z.coerce.number().int().min(1).max(65_535).default(4317),
+		EM_MONEY_ORIGIN: z.url().optional(),
+		EM_MONEY_PASSWORD: z.string().optional(),
+		EM_MONEY_PASSWORD_FILE: z.string().optional(),
+		EM_MONEY_DATABASE: z.string().optional(),
+		EM_MONEY_CONNECTOR: z.string().refine(isAbsolute).optional(),
+		EM_MONEY_BROWSER_DIR: z.string().refine(isAbsolute).optional(),
+		EM_MONEY_CHROMIUM: z.string().refine(isAbsolute).optional(),
+		EM_MONEY_CONNECTED_BANKS: z.string().default(""),
+		EM_MONEY_WORKER_TOKEN: z.string().min(32).optional(),
+		EM_MONEY_WORKER_TOKEN_FILE: z.string().optional(),
+		EM_MONEY_MCP_TOKEN: z.string().min(32).optional(),
+		EM_MONEY_MCP_TOKEN_FILE: z.string().optional()
+	})
+	.parse(process.env);
+const configured = variables.EM_MONEY_CONNECTED_BANKS.split(",")
+	.map(item => item.trim())
+	.filter(Boolean);
+const configuredBanks = new Set(z.array(z.enum(bankIds)).parse(configured));
+const browser = variables.EM_MONEY_BROWSER_DIR && variables.EM_MONEY_CHROMIUM;
+if (configured.length && !variables.EM_MONEY_CONNECTOR && !browser) throw new Error("已設定同步銀行，請提供瀏覽器或同步程式");
+const readBank =
+	browser && variables.EM_MONEY_BROWSER_DIR ? browserBankReader(variables.EM_MONEY_BROWSER_DIR, browser, configuredBanks) : connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks);
+const root = process.platform === "darwin" ? join(homedir(), "Library", "Application Support") : join(homedir(), ".local", "share");
+const password = variables.EM_MONEY_PASSWORD_FILE ? readFileSync(variables.EM_MONEY_PASSWORD_FILE, "utf8").trimEnd() : (variables.EM_MONEY_PASSWORD ?? "");
+const readToken = (path?: string, value?: string) => (path ? z.string().min(32).parse(readFileSync(path, "utf8").trim()) : value);
+const app = await createApp({
+	password,
+	path: variables.EM_MONEY_DATABASE ?? join(root, "em-dollar", "ledger.sqlite"),
+	origin: new URL(variables.EM_MONEY_ORIGIN ?? `http://${variables.EM_MONEY_HOST}:${variables.EM_MONEY_PORT}`).origin,
+	publicDir: fileURLToPath(new URL("../dist", import.meta.url)),
+	workerToken: readToken(variables.EM_MONEY_WORKER_TOKEN_FILE, variables.EM_MONEY_WORKER_TOKEN),
+	mcpToken: readToken(variables.EM_MONEY_MCP_TOKEN_FILE, variables.EM_MONEY_MCP_TOKEN),
+	readBank,
+	configuredBanks,
+	timer: true
+});
+const address = await app.listen({ host: variables.EM_MONEY_HOST, port: variables.EM_MONEY_PORT });
+console.log(`em$ ${address}`);
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+	process.once(signal, () => {
+		void app.close();
+	});

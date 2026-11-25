@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { type Workspace, workspaceSchema } from "@/data/model";
+import { ApiError, api, fetchWorkspace, stateSchema, type ServerState } from "@/data/server";
 import { allocateAdvanceExpenses } from "@/features/flows/fundFlows";
 import { additionalSources } from "@/features/sync/sourceCatalog";
 import { seed } from "@/data/seed";
 
 const storageKey = "em-money-demo/v1";
-const key = ["workspace", "demo"] as const;
-const initial = loadWorkspace();
+const demoKey = ["workspace", "demo"] as const;
+const liveKey = ["workspace", "server"] as const;
 
-function loadWorkspace() {
+function loadDemo() {
 	try {
 		const parsed = workspaceSchema.safeParse(JSON.parse(localStorage.getItem(storageKey) ?? "null"));
 		if (parsed.success)
@@ -17,29 +19,93 @@ function loadWorkspace() {
 				sources: [...parsed.data.sources, ...additionalSources.filter(source => !parsed.data.sources.some(item => item.id === source.id))]
 			};
 	} catch {
-		// Start with the demo if browser storage is unavailable.
+		// Use the preview defaults when browser storage is unavailable.
 	}
 	return seed();
 }
 
-export function useWorkspace() {
+export function useWorkspace(mode: "demo" | "live" | "closed") {
 	const queryClient = useQueryClient();
-	const { data } = useQuery({
-		queryKey: key,
-		queryFn: loadWorkspace,
-		initialData: initial,
-		staleTime: Infinity
+	const [writeError, setWriteError] = useState<Error>();
+	const pending = useRef(Promise.resolve());
+	const generation = useRef(0);
+	const demo = useQuery({ queryKey: demoKey, queryFn: loadDemo, enabled: mode === "demo", staleTime: Infinity });
+	const server = useQuery({
+		queryKey: liveKey,
+		queryFn: ({ signal }) => fetchWorkspace(signal),
+		enabled: mode === "live",
+		staleTime: Infinity,
+		retry: false
 	});
+
 	function save(update: (current: Workspace) => Workspace) {
-		const current = queryClient.getQueryData<Workspace>(key) ?? data;
-		const updated = allocateAdvanceExpenses(update(current));
-		queryClient.setQueryData(key, updated);
-		try {
-			localStorage.setItem(storageKey, JSON.stringify(updated));
-			return true;
-		} catch {
-			return false;
+		if (mode === "demo") {
+			const current = queryClient.getQueryData<Workspace>(demoKey);
+			if (!current) return false;
+			const data = allocateAdvanceExpenses(update(current));
+			queryClient.setQueryData(demoKey, data);
+			try {
+				localStorage.setItem(storageKey, JSON.stringify(data));
+				return true;
+			} catch {
+				return false;
+			}
 		}
+		if (mode !== "live") return false;
+		const current = queryClient.getQueryData<ServerState>(liveKey);
+		if (!current) return false;
+		const data = allocateAdvanceExpenses(update(current.data));
+		const epoch = generation.current;
+		queryClient.setQueryData(liveKey, { revision: current.revision + 1, data });
+		setWriteError(undefined);
+		pending.current = pending.current.then(async () => {
+			if (epoch !== generation.current) return;
+			try {
+				const committed = stateSchema.parse(await api("/api/workspace", "PUT", { revision: current.revision, data }));
+				if (queryClient.getQueryData<ServerState>(liveKey)?.revision === committed.revision) queryClient.setQueryData(liveKey, committed);
+			} catch (error) {
+				generation.current++;
+				setWriteError(error instanceof Error ? error : new Error("未能儲存修改"));
+				queryClient.setQueryData(liveKey, current);
+				try {
+					queryClient.setQueryData(liveKey, await fetchWorkspace());
+				} catch {
+					// Keep the last known revision, allowing the user to retry.
+				}
+			}
+		});
+		return true;
 	}
-	return { data, save };
+	async function sync(source?: string) {
+		await pending.current;
+		const result = stateSchema.parse(await api("/api/sync", "POST", { source }));
+		reconcile(result);
+		return result.data.runs[0];
+	}
+	async function setConnection(source: string, status: "off" | "auth") {
+		await pending.current;
+		const payload = await api(`/api/sources/${encodeURIComponent(source)}`, "POST", { status });
+		reconcile(stateSchema.parse(payload));
+		return typeof payload.authorizationUrl === "string" ? payload.authorizationUrl : undefined;
+	}
+	function reconcile(result: ServerState) {
+		const current = queryClient.getQueryData<ServerState>(liveKey);
+		if (!current || current.revision <= result.revision) queryClient.setQueryData(liveKey, result);
+	}
+	function clear() {
+		generation.current++;
+		queryClient.removeQueries({ queryKey: liveKey });
+		setWriteError(undefined);
+	}
+	const error = mode === "live" ? (writeError ?? server.error) : demo.error;
+	return {
+		data: mode === "live" ? server.data?.data : demo.data,
+		error,
+		expired: error instanceof ApiError && error.status === 401,
+		save,
+		sync,
+		setConnection,
+		clear,
+		reload: () => void (mode === "live" ? server.refetch() : demo.refetch())
+	};
 }

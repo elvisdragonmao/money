@@ -8,16 +8,32 @@ type Props = {
 	notify: Notify;
 	sync: (id?: string) => void;
 	syncing: boolean;
+	connect?: (source: string, status: "off" | "auth") => Promise<string | undefined>;
 };
 
-export default function Sources({ data, update, notify, sync, syncing }: Props) {
+export default function Sources({ data, update, notify, sync, syncing, connect }: Props) {
 	const [open, setOpen] = useState<string>();
+	const [authorization, setAuthorization] = useState<{ name: string; url: string }>();
+	const [changing, setChanging] = useState(false);
 	const [time, setTime] = useState(data.schedule.time);
 	const [enabled, setEnabled] = useState(data.schedule.enabled);
 	const sources = data.sources.filter(source => source.status !== "manual");
 	const runs = data.runs.filter(run => !["等待匯入"].includes(run.result) && !run.source.includes("CSV"));
-	function toggleConnection(source: Source) {
+	async function toggleConnection(source: Source) {
 		const revoked = source.status === "ready";
+		if (connect) {
+			setChanging(true);
+			try {
+				const url = await connect(source.id, revoked ? "off" : "auth");
+				setAuthorization(url ? { name: source.name, url } : undefined);
+				if (revoked) notify(`已停用 ${source.name} 同步`);
+			} catch (error) {
+				notify(error instanceof Error ? error.message : "無法更新資料來源");
+			} finally {
+				setChanging(false);
+			}
+			return;
+		}
 		update(current => ({
 			...current,
 			sources: current.sources.map(item => (item.id === source.id ? { ...item, status: revoked ? "off" : "ready" } : item))
@@ -30,6 +46,13 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>
+					{authorization && (
+						<div className="panel-inner">
+							<a className="btn control" href={authorization.url} target="_blank" rel="noreferrer">
+								開啟 {authorization.name} 網銀
+							</a>
+						</div>
+					)}
 					<div className="overflow-x-auto">
 						<table className="table table-sm data-table source-table">
 							<thead>
@@ -49,15 +72,15 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 											<strong>{source.name}</strong>
 										</td>
 										<td>
-											<Badge tone={source.status === "ready" ? "green" : "amber"}>{source.status === "ready" ? "已連線" : source.status === "auth" ? "授權過期" : "未連線"}</Badge>
+											<Badge tone={source.status === "ready" ? "green" : "amber"}>{source.status === "ready" ? "已連線" : source.status === "auth" ? "待授權" : "未連線"}</Badge>
 										</td>
 										<td>{source.last ?? "—"}</td>
 										<td>
 											<div className="inline-actions">
-												<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || source.status !== "ready"}>
+												<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || (connect ? source.status === "off" : source.status !== "ready")}>
 													同步
 												</Button>
-												<Button aria-label={`${source.status === "ready" ? "撤銷" : "重新授權"} ${source.name}`} onClick={() => toggleConnection(source)}>
+												<Button aria-label={`${source.status === "ready" ? "撤銷" : "重新授權"} ${source.name}`} onClick={() => void toggleConnection(source)} disabled={changing}>
 													{source.status === "ready" ? "撤銷" : "重新授權"}
 												</Button>
 											</div>

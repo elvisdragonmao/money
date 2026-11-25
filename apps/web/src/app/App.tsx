@@ -1,7 +1,9 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { type FundFlow, type Transaction, type Workspace, syncErrorCount } from "@/data/model";
+import { type FundFlow, type Transaction, type Workspace, syncErrorCount, localTimestamp, DEMO_DAY } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
+import { api, getSession } from "@/data/server";
 import { useWorkspace } from "@/data/workspace";
 import Review from "@/features/review/Review";
 import { Brand, Button, Field } from "@/ui/components";
@@ -53,13 +55,17 @@ export function App() {
 	const [notice, setNotice] = useState<{ message: string; undo?: () => void; id: number }>();
 	const noticeId = useRef(0);
 	const syncLock = useRef(false);
-	const workspace = useWorkspace();
+	const queryClient = useQueryClient();
+	const sessionKey = ["server-session"] as const;
+	const auth = useQuery({ queryKey: sessionKey, queryFn: ({ signal }) => getSession(signal), staleTime: Infinity, retry: false });
+	const live = auth.data?.backend === true;
+	const workspace = useWorkspace(live ? (auth.data?.authenticated ? "live" : "closed") : auth.data === null ? "demo" : "closed");
 	const { data, save: update } = workspace;
 	const reducedMotion = useReducedMotion();
 	const active = navigation.find(link => link.id === (route === "analysis" ? "overview" : route));
-	const pending = data.transactions.filter(row => row.status === "pending").length;
-	const syncErrors = syncErrorCount(data);
-	const loggedOut = !signedIn || route === "login";
+	const pending = data?.transactions.filter(row => row.status === "pending").length ?? 0;
+	const syncErrors = data ? syncErrorCount(data) : 0;
+	const loggedOut = (live ? !auth.data?.authenticated || workspace.expired : !signedIn) || route === "login";
 
 	useEffect(() => {
 		document.title = `${loggedOut ? "登入" : (active?.label ?? "記帳")} · em$`;
@@ -109,27 +115,36 @@ export function App() {
 		const saved = update(operation);
 		notify(saved ? message : `${message}（僅保留在本次頁面）`);
 	}
-	function session(next: boolean) {
-		try {
-			localStorage.setItem(authKey, next ? "signed-in" : "signed-out");
-		} catch {
-			/* Temporary session. */
+	async function session(next: boolean, password?: string) {
+		if (live) {
+			const result = next ? await api("/api/session", "POST", { password }) : await api("/api/session", "DELETE");
+			workspace.clear();
+			queryClient.setQueryData(sessionKey, result);
+		} else {
+			try {
+				localStorage.setItem(authKey, next ? "signed-in" : "signed-out");
+			} catch {}
+			setSignedIn(next);
 		}
-		setSignedIn(next);
 		setMobile(false);
 		setEditor(undefined);
 		setNotice(undefined);
 		location.hash = next ? "/review" : "/login";
 	}
 	async function sync(id?: string) {
-		if (syncLock.current) return;
-		if (!data.sources.some(source => source.status === "ready" && (!id || source.id === id))) {
+		if (syncLock.current || !data) return;
+		if (!live && !data.sources.some(source => source.status === "ready" && (!id || source.id === id))) {
 			notify("目前沒有已啟用的同步來源");
 			return;
 		}
 		syncLock.current = true;
 		setSyncing(true);
 		try {
+			if (live) {
+				const run = await workspace.sync(id);
+				notify(`${run.result} · 新增 ${run.count} 筆待核對記錄`);
+				return;
+			}
 			await new Promise(resolve => setTimeout(resolve, reducedMotion ? 0 : 420));
 			let imported = 0;
 			let partial = false;
@@ -141,6 +156,8 @@ export function App() {
 			});
 			const detail = imported ? `新增 ${imported} 筆待核對記錄` : "沒有新記錄";
 			notify(`同步${partial ? "部分完成" : "完成"}，${detail}${saved ? "" : "（僅保留在本次頁面）"}`);
+		} catch (error) {
+			notify(error instanceof Error ? error.message : "無法完成同步");
 		} finally {
 			syncLock.current = false;
 			setSyncing(false);
@@ -150,7 +167,33 @@ export function App() {
 	const add = () => setEditor({});
 	const edit = (existing: Transaction) => setEditor({ existing });
 	const repay = (advance: Transaction) => setEditor({ advance });
-	if (loggedOut) return <Login signIn={() => session(true)} />;
+	if (auth.isPending)
+		return (
+			<main className="loading-state" role="status">
+				載入中…
+			</main>
+		);
+	if (auth.isError)
+		return (
+			<main className="loading-state">
+				<p role="alert">無法連線至帳本</p>
+				<Button onClick={() => void auth.refetch()}>重新連線</Button>
+			</main>
+		);
+	if (loggedOut) return <Login signIn={password => session(true, password)} />;
+	if (!data)
+		return (
+			<main className="loading-state">
+				{workspace.error ? (
+					<>
+						<p role="alert">{workspace.error.message}</p>
+						<Button onClick={workspace.reload}>重新載入</Button>
+					</>
+				) : (
+					<p role="status">載入帳本…</p>
+				)}
+			</main>
+		);
 	let screen;
 	switch (route) {
 		case "overview":
@@ -208,18 +251,18 @@ export function App() {
 			);
 			break;
 		case "sync":
-			screen = <Sources key={hash} data={data} update={update} notify={notify} sync={sync} syncing={syncing} />;
+			screen = <Sources key={hash} data={data} update={update} connect={live ? workspace.setConnection : undefined} notify={notify} sync={sync} syncing={syncing} />;
 			break;
 
 		case "settings":
-			screen = <Settings key={hash} data={data} update={update} notify={notify} reset={() => commit(seed, "已還原帳本")} syncing={syncing} />;
+			screen = <Settings key={hash} data={data} update={update} notify={notify} reset={live ? undefined : () => commit(seed, "已還原帳本")} syncing={syncing} />;
 			break;
 		default:
 			screen = <Review key={hash} data={data} repay={repay} add={add} update={update} notify={notify} sync={() => sync()} syncing={syncing} />;
 	}
 
 	return (
-		<PeriodProvider>
+		<PeriodProvider today={live ? localTimestamp().slice(0, 10) : DEMO_DAY}>
 			<div className="workspace">
 				<a
 					className="skip-link"
@@ -261,7 +304,7 @@ export function App() {
 						))}
 					</nav>
 					<div className="sidebar-bottom">
-						<Button variant="quiet" onClick={() => session(false)}>
+						<Button variant="quiet" onClick={() => void session(false).catch(error => notify(error instanceof Error ? error.message : "登出失敗"))}>
 							Logout
 						</Button>
 					</div>
@@ -271,6 +314,11 @@ export function App() {
 						選單
 					</Button>
 					<main className="content" id="workspace-main" tabIndex={-1}>
+						{workspace.error && (
+							<p className="workspace-error" role="alert">
+								{workspace.error.message}
+							</p>
+						)}
 						<AnimatePresence initial={false} mode="wait">
 							<motion.div key={route} initial={false} animate={{ opacity: 1 }} exit={{ opacity: reducedMotion ? 1 : 0 }} transition={{ duration: reducedMotion ? 0 : 0.14 }}>
 								<Suspense
@@ -286,6 +334,7 @@ export function App() {
 						</AnimatePresence>
 					</main>
 				</div>
+
 				<Suspense fallback={null}>
 					{editor && (
 						<TransactionForm
@@ -357,14 +406,21 @@ function RouteContent({ children, reducedMotion }: { children: ReactNode; reduce
 	);
 }
 
-function Login({ signIn }: { signIn: () => void }) {
+function Login({ signIn }: { signIn: (password: string) => Promise<void> }) {
+	const [pending, setPending] = useState(false);
+	const [error, setError] = useState("");
 	return (
 		<main className="grid min-h-screen place-items-center px-5">
 			<form
 				className="card panel login-form"
 				onSubmit={event => {
 					event.preventDefault();
-					signIn();
+					const password = String(new FormData(event.currentTarget).get("password") ?? "");
+					setPending(true);
+					setError("");
+					void signIn(password)
+						.catch(error => setError(error instanceof Error ? error.message : "無法登入"))
+						.finally(() => setPending(false));
 				}}
 			>
 				<Brand />
@@ -372,8 +428,13 @@ function Login({ signIn }: { signIn: () => void }) {
 				<Field label="密碼">
 					<input className="input field-control" name="password" type="password" autoComplete="current-password" required />
 				</Field>
-				<Button variant="primary" type="submit">
-					登入
+				{error && (
+					<p className="form-error" role="alert">
+						{error}
+					</p>
+				)}
+				<Button variant="primary" type="submit" disabled={pending}>
+					{pending ? "登入中…" : "登入"}
 				</Button>
 			</form>
 		</main>

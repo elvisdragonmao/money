@@ -31,6 +31,7 @@ export const accountSchema = z.object({
 	type: z.enum(["銀行帳戶", "信用卡", "電子支付", "現金", "投資"]),
 	currency: z.enum(currencies),
 	balance: z.number(),
+	balanceKnown: z.boolean().optional(),
 	cost: z.number().nonnegative().optional(),
 	due: z.iso.date().optional(),
 	paymentAccount: z.string().optional(),

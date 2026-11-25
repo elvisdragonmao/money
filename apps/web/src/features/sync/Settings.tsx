@@ -14,7 +14,7 @@ export default function Settings({
 	data: Workspace;
 	update: (fn: (data: Workspace) => Workspace) => boolean;
 	notify: Notify;
-	reset: () => void;
+	reset?: () => void;
 	syncing: boolean;
 }) {
 	const [resetting, setResetting] = useState(false);
@@ -26,13 +26,15 @@ export default function Settings({
 				<McpSettings key={resetVersion} config={data.mcp} notify={notify} save={mcp => update(current => ({ ...current, mcp }))} />
 				<AiSettings key={resetVersion} config={data.ai} notify={notify} save={ai => update(current => ({ ...current, ai }))} />
 			</div>
-			<section className="panel inset-panel later-panel settings-panel">
-				<PanelTitle>帳本管理</PanelTitle>
-				<Button variant="danger" disabled={syncing} onClick={() => setResetting(true)}>
-					重設帳本
-				</Button>
-			</section>
-			{resetting && (
+			{reset && (
+				<section className="panel inset-panel later-panel settings-panel">
+					<PanelTitle>帳本管理</PanelTitle>
+					<Button variant="danger" disabled={syncing} onClick={() => setResetting(true)}>
+						重設帳本
+					</Button>
+				</section>
+			)}
+			{reset && resetting && (
 				<Dialog title="重設帳本？" close={() => setResetting(false)}>
 					<div className="dialog-form">
 						<p>交易修改、核對結果與帳本設定會還原到初始狀態。</p>

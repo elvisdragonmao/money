@@ -3358,3 +3358,11 @@ details summary::-webkit-details-marker {
 		font-size: 10px;
 	}
 }
+
+.workspace-error {
+	margin-block: 12px;
+	padding: 10px 14px;
+	color: var(--color-error-content);
+	background: var(--color-error);
+	border-radius: var(--radius-box);
+}

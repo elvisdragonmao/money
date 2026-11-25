@@ -1,0 +1,208 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { z } from "zod";
+import { applyRule, currencies, localTimestamp, type Source, type SyncRun, type Transaction, type Workspace } from "../src/data/model.ts";
+
+const runConnector = promisify(execFile);
+export const bankUrls = {
+	cathay: "https://www.cathaybk.com.tw/mybank/",
+	chinatrust: "https://www.ctbcbank.com/twrbo/zh_tw/index.html",
+	line: "https://accessibility.linebank.com.tw/login",
+	taishin: "https://richart.tw/WebBank/users/login?lang=zh-tw",
+	post: "https://ipost.post.gov.tw/"
+};
+export type BankId = keyof typeof bankUrls;
+const bankNames: Record<BankId, string> = {
+	cathay: "國泰世華",
+	chinatrust: "中國信託",
+	line: "LINE Bank",
+	taishin: "台新 Richart",
+	post: "中華郵政"
+};
+export const bankIds = Object.keys(bankUrls) as BankId[];
+
+const accountId = z.string().trim().min(1).max(120);
+const accountKind = z.enum(["銀行帳戶", "信用卡", "電子支付"]);
+const stmtSchema = z
+	.object({
+		accounts: z
+			.array(
+				z.object({
+					key: accountId,
+					name: z.string().trim().min(1).max(80),
+					type: accountKind.default("銀行帳戶"),
+					currency: z.enum(currencies),
+					balanceMinor: z.number().int().optional()
+				})
+			)
+			.min(1)
+			.max(80),
+		transactions: z
+			.array(
+				z.object({
+					account: accountId,
+					id: z.string().trim().min(1).max(160).optional(),
+					date: z.iso.date(),
+					posted: z.iso.date().optional(),
+					memo: z.string().trim().min(1).max(500),
+					amountMinor: z
+						.number()
+						.int()
+						.refine(value => value !== 0)
+				})
+			)
+			.max(25_000)
+	})
+	.superRefine((batch, context) => {
+		const keys = new Set(batch.accounts.map(account => account.key));
+		if (keys.size !== batch.accounts.length) context.addIssue({ code: "custom", message: "Repeated accounts" });
+		if (batch.transactions.some(item => !keys.has(item.account))) context.addIssue({ code: "custom", message: "Unknown transaction account" });
+	});
+export type BankStatement = z.infer<typeof stmtSchema>;
+export type BankOutcome = { statement: BankStatement } | { status: "error" | "skipped"; detail: string };
+export type BankReader = (bank: BankId) => Promise<BankOutcome>;
+
+export function emptyWorkspace(): Workspace {
+	return {
+		transactions: [],
+		flowCases: [],
+		accounts: [{ id: "cash", name: "隨身現金", type: "現金", currency: "TWD", balance: 0, tone: "amber" }],
+		sources: bankIds.map(id => ({
+			id,
+			name: bankNames[id],
+			initial: bankNames[id].slice(0, 1),
+			type: "銀行帳戶",
+			status: "auth",
+			report: "帳戶交易明細",
+			tone: "blue"
+		})),
+		runs: [],
+		rules: [],
+		schedule: { enabled: true, time: "05:00" }
+	};
+}
+
+export function connectorReader(program: string | undefined, configured: ReadonlySet<string>): BankReader {
+	return async bank => {
+		if (!program || !configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
+		try {
+			const { stdout } = await runConnector(program, [bank], {
+				timeout: 120_000,
+				maxBuffer: 12 * 1024 * 1024,
+				env: {
+					PATH: process.env.PATH,
+					EM_MONEY_CONNECTOR_STATE: process.env.EM_MONEY_CONNECTOR_STATE,
+					EM_MONEY_CONNECTOR_CREDENTIALS: process.env.EM_MONEY_CONNECTOR_CREDENTIALS
+				}
+			});
+			const response = JSON.parse(stdout);
+			if (response?.status === "authorization_required") return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+			const parsed = stmtSchema.safeParse(response);
+			return parsed.success ? { statement: parsed.data } : { status: "error", detail: "連線回傳的帳戶或明細格式有誤" };
+		} catch {
+			return { status: "error", detail: "未取得銀行明細" };
+		}
+	};
+}
+export const bankStatement = (payload: unknown) => stmtSchema.parse(payload);
+const keyOf = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
+export function importStatement(data: Workspace, bank: BankId, statement: BankStatement) {
+	const aliases = new Map<string, string>();
+	const accounts = new Map(data.accounts.map(account => [account.id, account]));
+	for (const item of statement.accounts) {
+		const id = `bank-${keyOf(bank, item.key)}`;
+		const existing = accounts.get(id);
+		aliases.set(item.key, id);
+		accounts.set(id, {
+			id,
+			name: existing?.name ?? item.name,
+			type: item.type,
+			currency: item.currency,
+			source: bank,
+			tone: existing?.tone ?? "blue",
+			balance: item.balanceMinor === undefined ? (existing?.balance ?? 0) : item.balanceMinor / 100,
+			balanceKnown: item.balanceMinor !== undefined || existing?.balanceKnown === true,
+			cost: existing?.cost,
+			due: existing?.due,
+			paymentAccount: existing?.paymentAccount
+		});
+	}
+	const rows = new Map(data.transactions.map(row => [row.id, row]));
+	const occurrences = new Map<string, number>();
+	let added = 0;
+	let duplicates = 0;
+	let updated = 0;
+	for (const entry of statement.transactions) {
+		const account = aliases.get(entry.account)!;
+		const signature = keyOf(account, entry.date, entry.amountMinor, entry.memo);
+		const occurrence = (occurrences.get(signature) ?? 0) + 1;
+		occurrences.set(signature, occurrence);
+		const id = `tx-${entry.id ? keyOf(bank, account, entry.id) : keyOf(bank, signature, occurrence)}`;
+		const existing = rows.get(id);
+		const amount = Math.abs(entry.amountMinor) / 100;
+		const kind = entry.amountMinor > 0 ? "income" : "expense";
+		if (existing) {
+			if (existing.amount === amount && existing.posted === entry.posted && existing.raw === entry.memo && existing.date === entry.date) {
+				duplicates++;
+				continue;
+			}
+			updated++;
+			const changedAmount = existing.amount !== amount;
+			rows.set(id, { ...existing, date: entry.date, posted: entry.posted, raw: entry.memo, amount, status: changedAmount ? "pending" : existing.status });
+			continue;
+		}
+		const row: Transaction = {
+			id,
+			account,
+			name: entry.memo,
+			raw: entry.memo,
+			date: entry.date,
+			posted: entry.posted,
+			amount,
+			kind,
+			status: "pending",
+			review: "category",
+			externalKey: id
+		};
+		rows.set(id, applyRule(row, data.rules));
+		added++;
+	}
+	return { data: { ...data, accounts: [...accounts.values()], transactions: [...rows.values()] }, added, duplicates, updated };
+}
+export function applySync(data: Workspace, results: { bank: BankId; outcome: BankOutcome }[], trigger: "manual" | "scheduled") {
+	let updated = data;
+	let count = 0;
+	let duplicates = 0;
+	const date = localTimestamp();
+	const checks: NonNullable<SyncRun["checks"]> = [];
+	const sources = new Map<string, Source>(data.sources.map(source => [source.id, source]));
+	for (const { bank, outcome } of results) {
+		const source = sources.get(bank);
+		if (!("statement" in outcome)) {
+			if (source && outcome.status === "error" && outcome.detail === "銀行登入或裝置驗證未完成") sources.set(bank, { ...source, status: "auth" });
+			checks.push({ sourceId: bank, name: bankNames[bank], ...outcome });
+			continue;
+		}
+		const result = importStatement(updated, bank, outcome.statement);
+		updated = result.data;
+		count += result.added;
+		duplicates += result.duplicates;
+		if (source) sources.set(bank, { ...source, status: "ready", last: date });
+		checks.push({ sourceId: bank, name: bankNames[bank], status: "done", detail: `新增 ${result.added} 筆，更新 ${result.updated} 筆` });
+	}
+	const completed = checks.filter(check => check.status === "done").length;
+	const result = completed === checks.length ? "完成" : completed ? "部分完成" : "未完成";
+	const run: SyncRun = {
+		id: crypto.randomUUID(),
+		date,
+		source: trigger === "scheduled" ? "排程同步" : checks.length === 1 ? checks[0].name : "手動同步",
+		sourceId: checks.length === 1 ? checks[0].sourceId : undefined,
+		result,
+		count,
+		duplicates,
+		checks,
+		trigger
+	};
+	return { data: { ...updated, sources: [...sources.values()], runs: [run, ...updated.runs].slice(0, 150) }, run };
+}

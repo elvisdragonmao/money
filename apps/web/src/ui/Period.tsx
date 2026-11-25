@@ -34,16 +34,16 @@ function shift(period: Period, direction: number): Period {
 	const days = direction * duration(period);
 	return { ...period, start: dateOffset(period.start, days), end: dateOffset(period.end, days) };
 }
-export function recentPeriod(length: "week" | 3 | 6): Period {
+export function recentPeriod(length: "week" | 3 | 6, today: string): Period {
 	const start =
 		length === "week"
-			? dateOffset(DEMO_DAY, -6)
+			? dateOffset(today, -6)
 			: (() => {
-					const start = new Date(`${DEMO_DAY.slice(0, 7)}-01T00:00:00Z`);
+					const start = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
 					start.setUTCMonth(start.getUTCMonth() - length + 1);
 					return start.toISOString().slice(0, 10);
 				})();
-	return { start, end: DEMO_DAY, mode: "custom" };
+	return { start, end: today, mode: "custom" };
 }
 export const inRange = (date: string, period: Period) => date >= period.start && date <= period.end;
 export function periodText(period: Period) {
@@ -53,20 +53,21 @@ export function periodText(period: Period) {
 	return `${period.start.slice(0, 4) === period.end.slice(0, 4) ? shortDate(period.start) : period.start.replaceAll("-", "/")} – ${shortDate(period.end)}`;
 }
 
-const PeriodContext = createContext<{ period: Period; setPeriod: (period: Period) => void }>({
+const PeriodContext = createContext<{ today: string; period: Period; setPeriod: (period: Period) => void }>({
+	today: DEMO_DAY,
 	period: preset("month"),
 	setPeriod: () => {}
 });
-export function PeriodProvider({ children }: { children: ReactNode }) {
-	const [period, setPeriod] = useState(() => preset("month"));
-	return <PeriodContext.Provider value={{ period, setPeriod }}>{children}</PeriodContext.Provider>;
+export function PeriodProvider({ children, today }: { children: ReactNode; today: string }) {
+	const [period, setPeriod] = useState(() => preset("month", today));
+	return <PeriodContext.Provider value={{ today, period, setPeriod }}>{children}</PeriodContext.Provider>;
 }
 export function usePeriod() {
 	return useContext(PeriodContext);
 }
 
 export function PeriodPicker() {
-	const { period, setPeriod } = usePeriod();
+	const { today, period, setPeriod } = usePeriod();
 	const popover = useRef<HTMLDetailsElement>(null);
 	useDismissDetails(popover);
 	const [editor, setEditor] = useState<"custom" | "month">("custom");
@@ -118,13 +119,13 @@ export function PeriodPicker() {
 								["month", "本月"]
 							] as const
 						).map(([mode, label]) => (
-							<Button key={mode} onClick={() => apply(preset(mode))}>
+							<Button key={mode} onClick={() => apply(preset(mode, today))}>
 								{label}
 							</Button>
 						))}
-						<Button onClick={() => apply(recentPeriod("week"))}>近一週</Button>
+						<Button onClick={() => apply(recentPeriod("week", today))}>近一週</Button>
 						{([3, 6] as const).map(months => (
-							<Button key={months} onClick={() => apply(recentPeriod(months))}>
+							<Button key={months} onClick={() => apply(recentPeriod(months, today))}>
 								近 {months} 月
 							</Button>
 						))}

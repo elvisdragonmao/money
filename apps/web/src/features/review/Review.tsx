@@ -21,7 +21,6 @@ import {
 	type Account,
 	type FundFlow,
 	transactionCurrency,
-	DEMO_DAY,
 	getPayment,
 	matchKeyword,
 	paymentChoices,
@@ -84,7 +83,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 	const requested = params.get("view") as ReviewView;
 	const [view, setView] = useState<ReviewView>(Object.hasOwn(reviewViews, requested) ? requested : "open");
 	const status = view === "waiting" ? "waiting" : view === "done" ? "done" : "pending";
-	const { period } = usePeriod();
+	const { period, today } = usePeriod();
 	const [query, setQuery] = useState("");
 	const [type, setType] = useState("");
 	const [accountId, setAccountId] = useState("");
@@ -97,6 +96,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 	const filter = useRef<HTMLDetailsElement>(null);
 	useDismissDetails(filter);
 	const { accounts, transactions } = data;
+	const latestSync = data.runs[0]?.date;
 	const flows = flowsFor(data);
 
 	const cases = transactions.filter(row => inRange(row.date, period) && (row.status !== "done" || row.review));
@@ -105,7 +105,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 	const confirmable = (row: Transaction) => group(row) === "audit";
 	const counts = Object.fromEntries(Object.keys(reviewViews).map(key => [key, cases.filter(row => (key === "open" ? row.status === "pending" : group(row) === key)).length]));
 	const weekly = totals(
-		transactions.filter(row => inRange(row.date, preset("week", DEMO_DAY))),
+		transactions.filter(row => inRange(row.date, preset("week", today))),
 		accounts,
 		data.flowCases
 	);
@@ -494,7 +494,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 			<div className="review-foot">
 				<span>
 					<ArrowsClockwiseIcon size={16} />
-					最近同步 {shortDate(data.runs[0].date.slice(0, 10))} {data.runs[0].date.slice(11)}
+					{latestSync ? `最近同步 ${shortDate(latestSync.slice(0, 10))} ${latestSync.slice(11)}` : "尚未同步"}
 				</span>
 				<a href="#/sync">
 					查看同步紀錄 <ArrowRightIcon size={15} />

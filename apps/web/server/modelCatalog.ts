@@ -26,7 +26,10 @@ const requestTimeout = 12_000;
 
 function codexCatalog() {
 	return new Promise<Model[]>((resolve, reject) => {
-		const child = spawn("codex", ["app-server", "--listen", "stdio://"], { stdio: ["pipe", "pipe", "ignore"] });
+		const child = spawn("codex", ["app-server", "--listen", "stdio://"], {
+			stdio: ["pipe", "pipe", "ignore"],
+			env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("EM_MONEY_")))
+		});
 		const lines = createInterface({ input: child.stdout });
 		const models: Model[] = [];
 		const cursors = new Set<string>();
@@ -133,6 +136,8 @@ async function openAiCatalog(): Promise<Model[]> {
 		.sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || Number(!!b.efforts.length) - Number(!!a.efforts.length) || b.id.localeCompare(a.id, "en", { numeric: true }));
 }
 
+export const loadModelCatalog = (provider: "codex" | "openai") => (provider === "codex" ? codexCatalog() : openAiCatalog());
+
 export function modelCatalog(): Plugin {
 	const requests = new Map<string, Promise<Model[]>>();
 	function install({ middlewares }: { middlewares: { use: (path: string, fn: (request: IncomingMessage, response: ServerResponse) => void) => void } }) {
@@ -153,7 +158,7 @@ export function modelCatalog(): Plugin {
 
 			let pending = requests.get(provider);
 			if (!pending) {
-				pending = (provider === "codex" ? codexCatalog() : openAiCatalog()).finally(() => requests.delete(provider));
+				pending = loadModelCatalog(provider).finally(() => requests.delete(provider));
 				requests.set(provider, pending);
 			}
 			try {

@@ -2,10 +2,13 @@
 	"name": "em-money",
 	"private": true,
 	"scripts": {
+		"bank:authorize": "pnpm --filter @em-money/web bank:authorize",
 		"build": "pnpm --filter @em-money/web build",
 		"dev": "pnpm --filter @em-money/web dev",
 		"format": "prettier --write .",
 		"preview": "pnpm --filter @em-money/web preview",
+		"start": "pnpm --filter @em-money/web start",
+		"test": "pnpm --filter @em-money/web test",
 		"typecheck": "pnpm --filter @em-money/web typecheck"
 	},
 	"devDependencies": {

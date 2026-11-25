@@ -69,8 +69,8 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 									<td>
 										<Badge>{account.currency}</Badge>
 									</td>
-									<td className="numeric-col">{money(balance, account.currency)}</td>
-									<td className="numeric-col">{money(balance * rates[account.currency])}</td>
+									<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance, account.currency)}</td>
+									<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance * rates[account.currency])}</td>
 									<td>
 										<div className="inline-actions">
 											<a className="btn control control-quiet" href={`#/ledger?account=${account.id}`}>

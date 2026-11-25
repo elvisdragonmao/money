@@ -3,7 +3,6 @@ import { type ReactNode, useState } from "react";
 import {
 	assetSummary,
 	cashFlow,
-	DEMO_DAY,
 	getPayment,
 	isFlowTransfer,
 	isMealReimbursement,
@@ -19,7 +18,7 @@ import {
 } from "@/data/model";
 import Chart, { axis, plotColors, plotGrid, tooltip } from "@/features/insights/Chart";
 import { Badge, Button, Empty, PanelTitle } from "@/ui/components";
-import { dateOffset, duration, inRange, type Period, periodText } from "@/ui/Period";
+import { dateOffset, duration, inRange, type Period, periodText, usePeriod } from "@/ui/Period";
 
 export const palette = { income: "#68804f", expense: "#b75b45", cash: "#3e6f7c" };
 export const signed = (value: number) => (value > 0 ? `+${money(value)}` : money(value));
@@ -105,7 +104,7 @@ export function AssetHero({ data }: { data: Workspace }) {
 		</section>
 	);
 }
-function buckets(rows: Transaction[], period: Period) {
+function buckets(rows: Transaction[], period: Period, today: string) {
 	if (period.mode === "day" || period.start === period.end) {
 		return [0, 6, 12, 18].map(hour => ({
 			label: `${String(hour).padStart(2, "0")} 時`,
@@ -116,7 +115,7 @@ function buckets(rows: Transaction[], period: Period) {
 			})
 		}));
 	}
-	const end = period.end > DEMO_DAY && period.start <= DEMO_DAY ? rows.reduce((max, row) => (row.date > max ? row.date : max), DEMO_DAY) : period.end;
+	const end = period.end > today && period.start <= today ? rows.reduce((max, row) => (row.date > max ? row.date : max), today) : period.end;
 	const days = duration({ start: period.start, end });
 	const step = Math.max(1, Math.ceil(days / (period.mode === "week" ? 7 : 6)));
 	return Array.from({ length: Math.ceil(days / step) }, (_, i) => {
@@ -131,9 +130,10 @@ function buckets(rows: Transaction[], period: Period) {
 
 export function TrendPanel({ data, period, rows }: { data: Workspace; period: Period; rows: Transaction[] }) {
 	const [selected, choose] = useState<number>();
+	const { today } = usePeriod();
 	const total = totals(rows, data.accounts, data.flowCases);
 	const flow = cashFlow(rows, data.accounts);
-	const groups = buckets(rows, period).map(group => ({
+	const groups = buckets(rows, period, today).map(group => ({
 		...group,
 		...totals(group.rows, data.accounts, data.flowCases),
 		flow: cashFlow(group.rows, data.accounts)
@@ -528,11 +528,12 @@ export function GoalPanel({ net }: { net: number }) {
 }
 
 function HistoryChart({ data, title, balance, span, accountIds }: { data: Workspace; title: string; balance: number; span: "month" | "year"; accountIds?: string[] }) {
+	const { today } = usePeriod();
 	const steps = span === "month" ? 7 : 12;
 	const stride = span === "month" ? 5 : 30;
-	const dates = Array.from({ length: steps }, (_, i) => dateOffset(DEMO_DAY, -(steps - 1 - i) * stride));
+	const dates = Array.from({ length: steps }, (_, i) => dateOffset(today, -(steps - 1 - i) * stride));
 	const values = dates.map(date => {
-		const later = data.transactions.filter(row => row.date > date && row.date <= DEMO_DAY && row.status === "done" && !row.skip && !isFlowTransfer(row));
+		const later = data.transactions.filter(row => row.date > date && row.date <= today && row.status === "done" && !row.skip && !isFlowTransfer(row));
 		const delta = accountIds
 			? later.reduce((sum, row) => {
 					const direct = accountIds.includes(row.account) ? standardAmount(row, data.accounts) * (row.kind === "income" || row.kind === "repayment" ? 1 : -1) : 0;
@@ -578,7 +579,10 @@ const institutionMarks = new Map([
 	["cathay", "cathy.svg"],
 	["line", "linebank.svg"],
 	["ipass", "ipass.svg"],
-	["wise", "wise.png"]
+	["wise", "wise.png"],
+	["taishin", "taishin.png"],
+	["chinatrust", "chinatrust.png"],
+	["post", "post.png"]
 ]);
 
 export function AssetSection({ data }: { data: Workspace }) {
@@ -622,7 +626,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 									<span>{label}</span>
 									<Badge>{entries.length} 個項目</Badge>
 								</span>
-								<strong>{money(total(entries))}</strong>
+								<strong>{entries.every(entry => entry.account.balanceKnown === false) ? "—" : money(total(entries))}</strong>
 							</summary>
 							<div className="institution-grid">
 								<dl className="amount-list">
@@ -634,13 +638,15 @@ export function AssetSection({ data }: { data: Workspace }) {
 												</a>
 											</dt>
 											<dd>
-												{money(balance, account.currency)}
-												{account.currency !== "TWD" && ` · ${money(balance * rates[account.currency])}`}
+												{account.balanceKnown === false ? "—" : money(balance, account.currency)}
+												{account.balanceKnown !== false && account.currency !== "TWD" && ` · ${money(balance * rates[account.currency])}`}
 											</dd>
 										</div>
 									))}
 								</dl>
-								{institutionsOpen.includes(id) && <HistoryChart data={data} title={`${label}餘額變化`} balance={total(entries)} span="month" accountIds={entries.map(entry => entry.account.id)} />}
+								{institutionsOpen.includes(id) && entries.some(entry => entry.account.balanceKnown !== false) && (
+									<HistoryChart data={data} title={`${label}餘額變化`} balance={total(entries)} span="month" accountIds={entries.map(entry => entry.account.id)} />
+								)}
 							</div>
 						</details>
 					);

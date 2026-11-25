@@ -4,3 +4,6 @@ research/
 dist/
 /plan.md
 /password.md
+.env
+.env.*
+!.env.example

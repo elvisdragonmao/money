@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from "react";
-import { categories, type Category, DEMO_DAY, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
+import { categories, type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@/features/flows/fundFlows";
+import { usePeriod } from "@/ui/Period";
 import MealEditor from "@/features/review/MealEditor";
 import { Button, Dialog, Field, Select } from "@/ui/components";
 
@@ -14,7 +15,6 @@ const createModes = {
 	receivable: "待收款"
 } as const;
 const modeLabel = (mode: Mode) => (mode in createModes ? createModes[mode as keyof typeof createModes] : kindLabels[mode as Transaction["kind"]]);
-const today = DEMO_DAY;
 
 function infer(name: string) {
 	const incomingFriend = name.match(/^(.+?)(?:幫我|替我)(?:代墊|先墊|買|付)?\s*(.*)$/);
@@ -61,6 +61,7 @@ export default function TransactionForm(props: FormProps) {
 	return <TransactionEditor {...props} />;
 }
 function TransactionEditor({ data, existing, advance, close, onSave }: FormProps) {
+	const { today } = usePeriod();
 	const flows = flowsFor(data);
 	const originalLink = existing ? linkOf(existing, flows) : advance ? linkOf(advance, flows) : undefined;
 	const cash = data.accounts.filter(account => account.type === "現金");
