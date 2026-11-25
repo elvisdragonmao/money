@@ -143,7 +143,7 @@ export const bankStatement = (payload: unknown) => stmtSchema.parse(payload);
 const keyOf = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
 function sourceTitle(fields: Record<string, string> | undefined, memo: string) {
 	const primary = fields?.["說明"] ?? fields?.["摘要"] ?? memo;
-	const notes = [fields?.["備註"], fields?.["註記"]].filter(Boolean);
+	const notes = [fields?.["備註"], fields?.["註記"], fields?.["附言"]].filter(Boolean);
 	return [...new Set([primary, ...(notes.length ? notes : [fields?.["交易資訊"]])].filter(Boolean).map(value => value!.replace(/\s+/g, " ").trim()))].join(" · ").slice(0, 160);
 }
 

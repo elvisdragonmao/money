@@ -98,7 +98,7 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 				const promptLines = body.innerText
 					.split(/\r?\n/)
 					.filter(line =>
-						/必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|Turnstile error|Captcha verification failed|We couldn't log you in|that email or password didn't work|安全驗證|匯出失敗|查無明細|查詢失敗/i.test(
+						/您已在其它裝置|前次未正常登出|請關閉視窗|必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|Turnstile error|Captcha verification failed|We couldn't log you in|that email or password didn't work|安全驗證|匯出失敗|查無明細|查詢失敗/i.test(
 							line
 						)
 					);
@@ -200,6 +200,31 @@ async function enter(fields: Locator[], values: string[], activate = false) {
 	return true;
 }
 
+export async function dismissPostNotice(page: Page, progress?: SyncStepReporter) {
+	const notice = page.locator(".ngdialog:visible").filter({ hasText: "請勿依他人指示操作，以維護帳戶安全。" });
+	if ((await notice.count()) === 1) {
+		const close = notice.getByRole("button", { name: "關閉", exact: true });
+		if ((await close.count()) !== 1) return false;
+		await close.click({ timeout: 5000 });
+		await notice.waitFor({ state: "hidden", timeout: 5000 });
+		progress?.("notice_dismissed", { expected: "防詐公告、關閉", observed: "已關閉防詐公告" });
+	}
+	return true;
+}
+
+export async function preparePostLogin(page: Page, progress?: SyncStepReporter) {
+	if (!(await dismissPostNotice(page, progress))) return false;
+	const text = await page.locator("body").innerText();
+	if (/您已在其它裝置上登入\s*或\s*前次未正常登出/.test(text)) {
+		const logout = page.getByText("登出", { exact: true }).filter({ visible: true });
+		if ((await logout.count()) !== 1) return false;
+		await logout.click({ timeout: 6000 });
+		await page.locator("#userPWD_1_Input:visible").waitFor({ timeout: 15000 });
+		progress?.("login_confirmed", { expected: "前次未正常登出、登出", observed: "已結束舊的郵局工作階段並回到登入表單" });
+	}
+	return true;
+}
+
 export async function loginAtBank(page: Page, bank: BankId, credentials: BankCredentials, verification: Verification) {
 	if (!trustedBankUrl(bank, page.url()) || !credentials.username) return false;
 	if (bank === "paypal" || bank === "wise") {
@@ -247,16 +272,7 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		);
 		await field(page, "#btnGeneralLogin").click({ trial: true, timeout: 7000 });
 	}
-	if (bank === "post") {
-		const notice = page.locator(".ngdialog:visible").filter({ hasText: "請勿依他人指示操作，以維護帳戶安全。" });
-		if ((await notice.count()) === 1) {
-			const close = notice.getByRole("button", { name: "關閉", exact: true });
-			if ((await close.count()) !== 1) return false;
-			await close.click({ timeout: 5000 });
-			await notice.waitFor({ state: "hidden", timeout: 5000 });
-			verification.step?.("notice_dismissed", { expected: "防詐公告、關閉", observed: "已關閉防詐公告" });
-		}
-	}
+	if (bank === "post" && !(await dismissPostNotice(page, verification.step))) return false;
 	const names = coordinates[bank as keyof typeof coordinates];
 	const submit =
 		bank === "line"
@@ -282,6 +298,7 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		if (!(await imageChallenge(input, picture, verification))) return false;
 	}
 	if (bank === "post" && !(await imageChallenge(field(page, '#tab1 input[name="captcha"]'), field(page, '#tab1 img[src*="jcaptcha"]'), verification))) return false;
+	if (bank === "post" && !(await dismissPostNotice(page, verification.step))) return false;
 	if (!trustedBankUrl(bank, page.url())) return false;
 	if ((await submit.count()) !== 1) {
 		await unexpectedBankScreen(page, verification.step, "登入");

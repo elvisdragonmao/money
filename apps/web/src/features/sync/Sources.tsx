@@ -113,7 +113,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 	const [uploading, setUploading] = useState<WalletSource>();
 	const [changing, setChanging] = useState(false);
 	const [rangeMode, setRangeMode] = useState<SyncRange["mode"]>(
-		["cathay", "chinatrust", "line", "taishin"].some(id => methods[id] && !data.accounts.some(account => account.source === id)) ? "all" : "month"
+		["cathay", "chinatrust", "line", "taishin", "post"].some(id => methods[id] && !data.accounts.some(account => account.source === id)) ? "all" : "month"
 	);
 	const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 	const [start, setStart] = useState(today.slice(0, 8) + "01");
@@ -137,7 +137,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 		const revoked = source.status === "ready";
 		if (connect) {
 			if (!revoked) {
-				sync(source.id, true, ["cathay", "chinatrust", "line", "taishin"].includes(source.id) ? range : undefined);
+				sync(source.id, true, ["cathay", "chinatrust", "line", "taishin", "post"].includes(source.id) ? range : undefined);
 				return;
 			}
 			setChanging(true);
@@ -184,7 +184,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>
-					{(methods.cathay || methods.chinatrust || methods.line || methods.taishin) && (
+					{(methods.cathay || methods.chinatrust || methods.line || methods.taishin || methods.post) && (
 						<div className="flex flex-wrap items-end gap-3 px-5 pb-4">
 							<Field label="匯入期間">
 								<Select aria-label="匯入期間" value={rangeMode} disabled={syncing} onChange={event => setRangeMode(event.target.value as SyncRange["mode"])}>
@@ -276,8 +276,8 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 														<div className="inline-actions">
 															<Button
 																aria-label={`同步 ${source.name}`}
-																onClick={() => sync(source.id, false, ["cathay", "chinatrust", "line", "taishin"].includes(source.id) ? range : undefined)}
-																disabled={syncing || changing || !ready || (["cathay", "chinatrust", "line", "taishin"].includes(source.id) && !!rangeError)}
+																onClick={() => sync(source.id, false, ["cathay", "chinatrust", "line", "taishin", "post"].includes(source.id) ? range : undefined)}
+																disabled={syncing || changing || !ready || (["cathay", "chinatrust", "line", "taishin", "post"].includes(source.id) && !!rangeError)}
 															>
 																同步
 															</Button>

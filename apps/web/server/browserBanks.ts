@@ -2,9 +2,10 @@ import { access, chmod, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
-import { continueBankVerification, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
+import { continueBankVerification, preparePostLogin, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankStatement, bankUrls, type BankId, type BankOutcome, type BankReader } from "./bankSync.ts";
 import { openChromeProfile } from "./bankChrome.ts";
+import { readPostStatement } from "./postStatement.ts";
 import { readTaishinStatement } from "./taishinStatement.ts";
 import { readLineStatement } from "./lineStatement.ts";
 import { readChinatrustStatement } from "./chinatrustStatement.ts";
@@ -102,7 +103,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			if (!menuText) return { status: "error", detail: "未設定此來源的明細頁" };
 			await page.goto(bank === "line" ? new URL("/transaction", bankUrls[bank]).href : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
-			if (bank === "chinatrust" || bank === "line") {
+			if (bank === "chinatrust" || bank === "line" || bank === "post") {
 				await page.waitForLoadState("load", { timeout: 15000 });
 				await page.waitForLoadState("networkidle", { timeout: 7000 }).catch(() => {});
 			}
@@ -112,16 +113,19 @@ export function browserBankReader(directory: string, executablePath: string, con
 				return { status: "error", detail: "網銀導向未驗證的網址" };
 			}
 			progress?.("portal_ready");
+			if (bank === "post" && !(await preparePostLogin(page, progress))) return { status: "error", detail: "無法關閉網路郵局公告" };
 			let portal = page;
 			const ready = (tab: Page) =>
-				bank === "taishin"
-					? tab.getByText("臺幣活存帳戶", { exact: true })
-					: bank === "chinatrust"
-						? tab.getByRole("link", { name: "臺幣/轉帳", exact: true })
-						: bank === "line"
-							? tab.locator("#account-dropdown")
-							: tab.getByText(menuText, { exact: true }).filter({ visible: true }).first();
-			const login = (tab: Page) => tab.locator("input[type=password]:visible").first();
+				bank === "post"
+					? tab.getByText("資產總覽", { exact: true }).and(tab.locator("a")).filter({ visible: true })
+					: bank === "taishin"
+						? tab.getByText("臺幣活存帳戶", { exact: true })
+						: bank === "chinatrust"
+							? tab.getByRole("link", { name: "臺幣/轉帳", exact: true })
+							: bank === "line"
+								? tab.locator("#account-dropdown")
+								: tab.getByText(menuText, { exact: true }).filter({ visible: true }).first();
+			const login = (tab: Page) => tab.locator(bank === "post" ? "#userPWD_1_Input:visible" : "input[type=password]:visible").first();
 			await ready(page)
 				.or(login(page))
 				.first()
@@ -207,17 +211,26 @@ export function browserBankReader(directory: string, executablePath: string, con
 				.isVisible()
 				.catch(() => false);
 			const accountPageTitle =
-				bank === "taishin" ? "臺幣活存帳戶" : bank === "chinatrust" ? "臺幣/轉帳" : bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
-			if ((await login(portal).isVisible()) || (["cathay", "chinatrust", "line", "taishin"].includes(bank) && !hasAccountPage)) {
+				bank === "post"
+					? "資產總覽"
+					: bank === "taishin"
+						? "臺幣活存帳戶"
+						: bank === "chinatrust"
+							? "臺幣/轉帳"
+							: bank === "line"
+								? "帳戶選擇欄位"
+								: menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
+			if ((await login(portal).isVisible()) || (["cathay", "chinatrust", "line", "taishin", "post"].includes(bank) && !hasAccountPage)) {
 				await unexpectedBankScreen(portal, progress, bank === "chinatrust" ? "臺幣/轉帳" : accountPageTitle);
 				return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 			}
 			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
-			if (bank !== "line" && bank !== "chinatrust" && bank !== "taishin" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
+			if (bank !== "line" && bank !== "chinatrust" && bank !== "taishin" && bank !== "post" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
 			if (bank === "cathay") return await readCathayStatement(portal, progress, range);
 			if (bank === "chinatrust") return await readChinatrustStatement(portal, progress, range);
 			if (bank === "line") return await readLineStatement(portal, progress, range);
 			if (bank === "taishin") return await readTaishinStatement(portal, progress, range);
+			if (bank === "post") return await readPostStatement(portal, progress, range);
 			progress?.("statement_read");
 			const account = portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
 			if (await account.isVisible().catch(() => false)) {
@@ -266,6 +279,20 @@ export function browserBankReader(directory: string, executablePath: string, con
 				if (tab) {
 					const logout = tab.getByText("登出", { exact: true }).filter({ visible: true });
 					if ((await logout.count()) === 1) await logout.click({ timeout: 4000 }).catch(() => {});
+				}
+			}
+			if (bank === "post" && context) {
+				const tab = context.pages().find(tab => trustedBankUrl(bank, tab.url()) && new URL(tab.url()).pathname === "/pst/index.html");
+				if (tab) {
+					try {
+						await tab.getByText("登出", { exact: true }).and(tab.locator("a")).filter({ visible: true }).click({ timeout: 5000 });
+						await tab.getByText("確定登出系統？", { exact: true }).waitFor({ timeout: 5000 });
+						await tab.getByText("確定", { exact: true }).filter({ visible: true }).click({ timeout: 5000 });
+						await tab.waitForURL(url => url.pathname === "/pst/home.html", { timeout: 8000 });
+						progress?.("bank_logout", { expected: "登出、回到網路郵局首頁", observed: "已結束此次網路郵局登入" });
+					} catch {
+						await unexpectedBankScreen(tab, progress, "網路郵局正常登出").catch(() => {});
+					}
 				}
 			}
 			await context?.close().catch(() => {});

@@ -245,7 +245,7 @@ export async function createApp(config: {
 					};
 					step("start");
 					const read = await config
-						.readBank(bank, tracking?.verify(bank, step), step, ["cathay", "chinatrust", "line", "taishin"].includes(bank) ? scope.range : undefined)
+						.readBank(bank, tracking?.verify(bank, step), step, ["cathay", "chinatrust", "line", "taishin", "post"].includes(bank) ? scope.range : undefined)
 						.catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
 					const outcome =
 						"statement" in read
