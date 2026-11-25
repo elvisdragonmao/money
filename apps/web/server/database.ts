@@ -81,7 +81,20 @@ export function preserveSyncedData(current: Workspace, draft: Workspace): Worksp
 		const edit = editedTransactions.get(row.id);
 		transactions.set(
 			row.id,
-			edit ? { ...edit, externalKey: row.externalKey, account: row.account, amount: row.amount, date: row.date, time: row.time, posted: row.posted, raw: row.raw, manual: false } : row
+			edit
+				? {
+						...edit,
+						externalKey: row.externalKey,
+						account: row.account,
+						amount: row.amount,
+						date: row.date,
+						time: row.time,
+						posted: row.posted,
+						raw: row.raw,
+						bankFields: row.bankFields,
+						manual: false
+					}
+				: row
 		);
 	}
 	return {

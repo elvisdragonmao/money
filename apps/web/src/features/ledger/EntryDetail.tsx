@@ -92,10 +92,19 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 	return (
 		<div className="entry-detail">
 			<dl className="entry-evidence">
-				<div>
-					<dt>原始備註</dt>
-					<dd>{row.raw ?? row.memo ?? row.name}</dd>
-				</div>
+				{row.bankFields ? (
+					Object.entries(row.bankFields).map(([label, value]) => (
+						<div key={label}>
+							<dt>{label}</dt>
+							<dd className="whitespace-pre-line break-words">{value}</dd>
+						</div>
+					))
+				) : (
+					<div>
+						<dt>原始備註</dt>
+						<dd>{row.raw ?? row.memo ?? row.name}</dd>
+					</div>
+				)}
 				<div>
 					<dt>結帳與扣款</dt>
 					<dd>

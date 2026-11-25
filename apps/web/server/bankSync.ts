@@ -73,6 +73,7 @@ const stmtSchema = z
 					posted: z.iso.date().optional(),
 					kind: z.enum(["income", "expense", "transfer"]).optional(),
 					memo: z.string().trim().min(1).max(500),
+					bankFields: z.record(z.string().min(1).max(40), z.string().max(2000)).optional(),
 					amountMinor: z
 						.number()
 						.int()
@@ -140,6 +141,12 @@ export function connectorReader(program: string | undefined, configured: Readonl
 }
 export const bankStatement = (payload: unknown) => stmtSchema.parse(payload);
 const keyOf = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
+function sourceTitle(fields: Record<string, string> | undefined, memo: string) {
+	const primary = fields?.["說明"] ?? fields?.["摘要"] ?? memo;
+	const notes = [fields?.["備註"], fields?.["註記"]].filter(Boolean);
+	return [...new Set([primary, ...(notes.length ? notes : [fields?.["交易資訊"]])].filter(Boolean).map(value => value!.replace(/\s+/g, " ").trim()))].join(" · ").slice(0, 160);
+}
+
 export function importStatement(data: Workspace, bank: BankId, statement: BankStatement) {
 	const aliases = new Map<string, string>();
 	const accounts = new Map(data.accounts.map(account => [account.id, account]));
@@ -174,22 +181,48 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		const id = `tx-${entry.id ? keyOf(bank, account, entry.id) : keyOf(bank, signature, occurrence)}`;
 		const existing = rows.get(id);
 		const amount = Math.abs(entry.amountMinor) / 100;
+		const fields = entry.bankFields ?? existing?.bankFields;
+		const raw = fields
+			? Object.entries(fields)
+					.map(([label, value]) => `${label}｜${value}`)
+					.join("\n")
+			: entry.memo;
+		const title = sourceTitle(fields, entry.memo);
 		const kind = entry.kind ?? (entry.amountMinor > 0 ? "income" : "expense");
 		if (existing) {
-			if (existing.amount === amount && existing.posted === entry.posted && existing.raw === entry.memo && existing.date === entry.date && existing.time === entry.time) {
+			if (
+				existing.amount === amount &&
+				existing.posted === entry.posted &&
+				existing.raw === raw &&
+				JSON.stringify(existing.bankFields) === JSON.stringify(fields) &&
+				existing.date === entry.date &&
+				existing.time === entry.time
+			) {
 				duplicates++;
 				continue;
 			}
 			updated++;
 			const changedAmount = existing.amount !== amount;
-			rows.set(id, { ...existing, date: entry.date, posted: entry.posted, time: entry.time, raw: entry.memo, amount, status: changedAmount ? "pending" : existing.status });
+			const automaticName = !existing.bankFields ? existing.name === existing.raw || existing.name === entry.memo : existing.name === sourceTitle(existing.bankFields, entry.memo);
+			rows.set(id, {
+				...existing,
+				name: automaticName ? title : existing.name,
+				date: entry.date,
+				posted: entry.posted,
+				time: entry.time,
+				raw,
+				bankFields: fields,
+				amount,
+				status: changedAmount ? "pending" : existing.status
+			});
 			continue;
 		}
 		const row: Transaction = {
 			id,
 			account,
-			name: entry.memo,
-			raw: entry.memo,
+			name: title,
+			raw,
+			bankFields: fields,
 			date: entry.date,
 			time: entry.time,
 			posted: entry.posted,

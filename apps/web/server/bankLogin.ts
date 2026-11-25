@@ -76,6 +76,21 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 		.evaluate(
 			body => {
 				if (!(body instanceof HTMLElement)) return [];
+				const dialogs = Array.from(body.querySelectorAll<HTMLElement>("[role=dialog], dialog[open], [aria-modal=true]"))
+					.filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
+					.map(el => el.innerText.trim())
+					.filter(text => text.length <= 250);
+				const columns = Array.from(body.querySelectorAll<HTMLTableElement>("table"))
+					.filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
+					.map(table =>
+						Array.from(table.querySelectorAll<HTMLElement>("th"))
+							.filter(el => el.getClientRects().length)
+							.map(el => el.innerText.trim())
+							.filter(Boolean)
+							.join("、")
+					)
+					.filter(Boolean)
+					.map(text => "明細欄位：" + text);
 				const notices = Array.from(body.querySelectorAll<HTMLElement>("h1, h2, h3, [role=alert], [aria-live=assertive], [data-btn-word]"))
 					.filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
 					.map(el => el.dataset.btnWord ?? el.innerText);
@@ -86,7 +101,7 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 							line
 						)
 					);
-				return [...new Set([...notices, ...promptLines].map(line => line.trim()).filter(line => line && line.length <= 140))].slice(0, 5);
+				return [...new Set([...dialogs, ...promptLines, ...columns, ...notices].map(line => line.trim()).filter(line => line && line.length <= 140))].slice(0, 5);
 			},
 			undefined,
 			{ timeout: 2500 }

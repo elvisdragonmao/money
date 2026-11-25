@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 import { createApp } from "./app.ts";
-import { bankIds, bankStatement } from "./bankSync.ts";
+import { bankIds, bankStatement, emptyWorkspace, importStatement } from "./bankSync.ts";
+import { preserveSyncedData } from "./database.ts";
 import { openVault } from "./vault.ts";
 import { parseDepositTable } from "./depositTables.ts";
 import { createSyncJobs } from "./syncJobs.ts";
@@ -105,8 +106,8 @@ test("reads Cathay transaction date, time and posting date from the displayed co
 			]
 		}),
 		[
-			{ date: "2026-11-24", posted: "2026-11-25", time: "22:10", memo: "測試支出", amountMinor: -105000, balanceMinor: 895000 },
-			{ date: "2026-11-25", posted: "2026-11-25", time: "08:15", memo: "測試收入", amountMinor: 12000, balanceMinor: 907000 }
+			{ date: "2026-11-24", posted: "2026-11-25", time: "22:10", memo: "測試支出", bankFields: { 說明: "測試支出" }, amountMinor: -105000, balanceMinor: 895000 },
+			{ date: "2026-11-25", posted: "2026-11-25", time: "08:15", memo: "測試收入", bankFields: { 說明: "測試收入" }, amountMinor: 12000, balanceMinor: 907000 }
 		]
 	);
 });
@@ -382,4 +383,40 @@ test("forwards the selected bank import range through the sync job", async () =>
 	} finally {
 		await app.close();
 	}
+});
+
+test("keeps bank notes and enriches existing Cathay rows without changing their identity", () => {
+	const grid = {
+		headings: ["交易日期", "帳務日期", "說明", "提出", "存入", "餘額", "交易資訊", "備註"],
+		rows: [["2026/11/25 12:10", "2026/11/25", "網銀轉帳", "350", "—", "1,000", "某銀行\n收款人姓名", "代購午餐"]]
+	};
+	const parsed = parseDepositTable(grid)![0];
+	assert.deepEqual(parsed.bankFields, { 說明: "網銀轉帳", 交易資訊: "某銀行\n收款人姓名", 備註: "代購午餐" });
+	const { bankFields, ...old } = parsed;
+	const account = { key: "one", name: "主帳戶", currency: "TWD" };
+	const original = bankStatement({ accounts: [account], transactions: [{ ...old, account: "one" }] });
+	const base = importStatement(emptyWorkspace(), "cathay", original);
+	base.data.transactions[0].status = "done";
+	base.data.transactions[0].category = "餐飲";
+	base.data.transactions[0].memo = "使用者自己的筆記";
+	const enriched = bankStatement({ accounts: [account], transactions: [{ ...parsed, account: "one" }] });
+	const updated = importStatement(base.data, "cathay", enriched);
+	assert.equal(updated.added, 0);
+	assert.equal(updated.updated, 1);
+	assert.equal(updated.data.transactions[0].id, base.data.transactions[0].id);
+	assert.equal(updated.data.transactions[0].name, "網銀轉帳 · 代購午餐");
+	assert.equal(updated.data.transactions[0].status, "done");
+	assert.equal(updated.data.transactions[0].category, "餐飲");
+	assert.equal(updated.data.transactions[0].memo, "使用者自己的筆記");
+	assert.ok(updated.data.transactions[0].raw?.includes("收款人姓名"));
+	assert.equal(importStatement(updated.data, "cathay", enriched).duplicates, 1);
+	updated.data.transactions[0].name = "我設定的交易名稱";
+	const changed = structuredClone(enriched);
+	changed.transactions[0].bankFields!["備註"] = "代購午餐（補記）";
+	const renamed = importStatement(updated.data, "cathay", changed);
+	assert.equal(renamed.added, 0);
+	assert.equal(renamed.data.transactions[0].name, "我設定的交易名稱");
+	const draft = structuredClone(renamed.data);
+	draft.transactions[0].bankFields = { 備註: "自行改寫銀行資料" };
+	assert.deepEqual(preserveSyncedData(renamed.data, draft).transactions[0].bankFields, renamed.data.transactions[0].bankFields);
 });

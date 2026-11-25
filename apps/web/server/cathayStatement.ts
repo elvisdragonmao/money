@@ -6,7 +6,7 @@ import { trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import type { BankOutcome, BankStatement } from "./bankSync.ts";
 import { parseDepositTable, readDepositTables } from "./depositTables.ts";
 
-const headings = ["交易日期", "帳務日期", "說明", "提出", "存入", "餘額"];
+const headings = ["交易日期", "帳務日期", "說明", "提出", "存入", "餘額", "交易資訊", "備註"];
 
 async function optionsFor(page: Page, field: Locator) {
 	if ((await field.getAttribute("aria-expanded")) !== "true") await field.press("ArrowDown", { timeout: 6000 });
@@ -129,6 +129,7 @@ export async function readCathayStatement(page: Page, progress?: SyncStepReporte
 			const tables = await readDepositTables(result.locator("table:visible"));
 			const table = tables.find(table => headings.every(label => table.headings.includes(label)));
 			if (!table) return fail(headings.join("、"), "國泰明細欄位與預期不符");
+			progress?.("statement_columns", { expected: headings.join("、"), observed: table.headings.join("、") });
 			let rows: ReturnType<typeof parseDepositTable> = undefined;
 			try {
 				rows = parseDepositTable(table);

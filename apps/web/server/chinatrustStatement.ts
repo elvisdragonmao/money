@@ -9,7 +9,7 @@ import { bankStatement, type BankOutcome, type BankStatement } from "./bankSync.
 import { parseDepositTable, readDepositTables } from "./depositTables.ts";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const labels = ["日期", "摘要", "支出", "存入", "結餘", "備註", "註記"];
+const labels = ["日期", "摘要", "支出", "存入", "結餘", "備註", "對方帳號", "註記"];
 
 export async function readChinatrustStatement(page: Page, progress?: SyncStepReporter, selection: SyncRange = { mode: "month" }): Promise<BankOutcome> {
 	const fail = async (expected: string, detail: string): Promise<BankOutcome> => {
@@ -103,16 +103,13 @@ export async function readChinatrustStatement(page: Page, progress?: SyncStepRep
 				const grids = await readDepositTables(table);
 				const grid = grids.find(grid => labels.every(label => grid.headings.includes(label)));
 				if (!grid) return fail(labels.join("、"), "中國信託的活存明細欄位與預期不符");
-				const description = grid.headings.indexOf("摘要");
-				const notes = ["備註", "註記"].map(label => grid.headings.indexOf(label));
-				const parsed = parseDepositTable({
-					...grid,
-					rows: grid.rows.map(row => row.map((cell, i) => (i === description ? [...new Set([cell, ...notes.map(index => row[index])].filter(value => value && value !== "-"))].join(" · ") : cell)))
-				});
+				progress?.("statement_columns", { expected: labels.join("、"), observed: grid.headings.join("、") });
+				const parsed = parseDepositTable(grid);
 				if (!parsed || parsed.length !== count || parsed.some(row => row.date.slice(0, 7) !== month.replace("/", "-"))) return fail(expected, "中國信託明細的月份或筆數與銀行回應不符");
 				for (const { balanceMinor, ...row } of parsed) {
 					if (row.date < start || row.date > end) continue;
-					transactions.push({ ...row, account: key, id: hash(JSON.stringify([row.date, row.amountMinor, row.memo, balanceMinor])) });
+					const identityMemo = [...new Set([row.memo, row.bankFields?.["備註"], row.bankFields?.["註記"]].filter(value => value && value !== "-"))].join(" · ");
+					transactions.push({ ...row, memo: identityMemo, account: key, id: hash(JSON.stringify([row.date, row.amountMinor, identityMemo, balanceMinor])) });
 				}
 				progress?.("statement_verified", { expected, observed: `已讀取 ${count} 筆，與銀行回報相符` });
 			}

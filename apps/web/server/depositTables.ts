@@ -29,6 +29,7 @@ export function parseDepositTable({ headings, rows }: Table) {
 	const signed = labels.findIndex(label => /^(金額|交易金額)$/.test(label));
 	const balance = labels.findIndex(label => /^(餘額|存款餘額|帳戶餘額|結存餘額|結餘|可用餘額)$/.test(label));
 	if (date < 0 || memo < 0 || (signed < 0 && (deposited < 0 || spent < 0))) return;
+	const detailColumns = labels.flatMap((label, index) => (/^(說明|摘要|交易資訊|備註|註記|對方帳號)$/.test(label) ? [{ label, index }] : []));
 	const transactions = rows.flatMap(row => {
 		if (!row[date] || !dateOf(row[date])) return [];
 		const amount = row[signed] ?? "";
@@ -42,6 +43,8 @@ export function parseDepositTable({ headings, rows }: Table) {
 						? moneyOf(amount)
 						: NaN;
 		if (!Number.isSafeInteger(amountMinor) || !amountMinor) throw new Error("Unrecognized account entry");
+		const bankFields = Object.fromEntries(detailColumns.map(({ label, index }) => [label, row[index]?.trim() ?? ""]).filter(([, value]) => value && !/^[—–−-]$/.test(value)));
+		const hasDetails = detailColumns.some(({ label }) => ["交易資訊", "備註", "註記", "對方帳號"].includes(label) && label !== labels[memo]);
 		const time = row[date].match(/(?:\s|T)((?:[01]\d|2[0-3]):[0-5]\d)(?!\d)/)?.[1];
 		const postingDate = posted >= 0 ? dateOf(row[posted] ?? "") : undefined;
 		return [
@@ -50,6 +53,7 @@ export function parseDepositTable({ headings, rows }: Table) {
 				...(postingDate ? { posted: postingDate } : {}),
 				...(time ? { time } : {}),
 				memo: row[memo]?.trim() || "銀行交易",
+				...(hasDetails ? { bankFields } : {}),
 				amountMinor,
 				balanceMinor: balance >= 0 ? moneyOf(row[balance] ?? "") : undefined
 			}

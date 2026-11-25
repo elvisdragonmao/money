@@ -77,6 +77,7 @@ export const transactionSchema = z.object({
 	meal: z.enum(meals).optional(),
 	review: z.enum(["category", "transfer", "advance", "meal", "match", "invoice"]).optional(),
 	raw: z.string().optional(),
+	bankFields: z.record(z.string().min(1).max(40), z.string().max(2000)).optional(),
 	memo: z.string().optional(),
 	peer: z
 		.object({
