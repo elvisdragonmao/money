@@ -29,6 +29,8 @@ export const syncSteps = {
 	trust_deferred: ["已略過銀行的裝置信任設定", "success"],
 	login_ready: ["已進入網銀帳務頁面", "success"],
 	statement_read: ["正在查詢交易明細", "working"],
+	statement_query: ["已選擇帳戶與查詢期間", "working"],
+	statement_verified: ["已核對銀行明細筆數", "success"],
 	report_read: ["正在取得官方報表", "working"],
 	api_read: ["正在查詢公開 API", "working"],
 	external_read: ["正在向同步程式讀取明細", "working"],

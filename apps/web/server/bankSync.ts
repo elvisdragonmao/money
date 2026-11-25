@@ -66,6 +66,10 @@ const stmtSchema = z
 					account: accountId,
 					id: z.string().trim().min(1).max(160).optional(),
 					date: z.iso.date(),
+					time: z
+						.string()
+						.regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+						.optional(),
 					posted: z.iso.date().optional(),
 					kind: z.enum(["income", "expense", "transfer"]).optional(),
 					memo: z.string().trim().min(1).max(500),
@@ -164,7 +168,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 	let updated = 0;
 	for (const entry of statement.transactions) {
 		const account = aliases.get(entry.account)!;
-		const signature = keyOf(account, entry.date, entry.amountMinor, entry.memo);
+		const signature = bank === "cathay" && entry.time ? keyOf(account, entry.date, entry.time, entry.amountMinor, entry.memo) : keyOf(account, entry.date, entry.amountMinor, entry.memo);
 		const occurrence = (occurrences.get(signature) ?? 0) + 1;
 		occurrences.set(signature, occurrence);
 		const id = `tx-${entry.id ? keyOf(bank, account, entry.id) : keyOf(bank, signature, occurrence)}`;
@@ -172,13 +176,13 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		const amount = Math.abs(entry.amountMinor) / 100;
 		const kind = entry.kind ?? (entry.amountMinor > 0 ? "income" : "expense");
 		if (existing) {
-			if (existing.amount === amount && existing.posted === entry.posted && existing.raw === entry.memo && existing.date === entry.date) {
+			if (existing.amount === amount && existing.posted === entry.posted && existing.raw === entry.memo && existing.date === entry.date && existing.time === entry.time) {
 				duplicates++;
 				continue;
 			}
 			updated++;
 			const changedAmount = existing.amount !== amount;
-			rows.set(id, { ...existing, date: entry.date, posted: entry.posted, raw: entry.memo, amount, status: changedAmount ? "pending" : existing.status });
+			rows.set(id, { ...existing, date: entry.date, posted: entry.posted, time: entry.time, raw: entry.memo, amount, status: changedAmount ? "pending" : existing.status });
 			continue;
 		}
 		const row: Transaction = {
@@ -187,6 +191,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			name: entry.memo,
 			raw: entry.memo,
 			date: entry.date,
+			time: entry.time,
 			posted: entry.posted,
 			amount,
 			kind,

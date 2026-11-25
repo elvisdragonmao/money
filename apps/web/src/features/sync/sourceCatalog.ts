@@ -25,7 +25,11 @@ export const previewSyncMethods: SyncMethods = {
 
 type SourceDetails = { period: string; range: string; input: string };
 export const sourceDetails: Record<string, SourceDetails> = {
-	cathay: { period: "2019 年起", range: "網銀從 2019 年 1 月 1 日起可查，單次最多 12 個月。", input: "登入網銀並讀取臺幣存款明細表。若銀行要求簡訊驗證，驗證視窗會開在帳本內。" },
+	cathay: {
+		period: "2019 年起",
+		range: "網銀從 2019 年 1 月 1 日起可查，單次最多 12 個月。帳本目前逐一查詢各臺幣帳戶近 30 天的交易。",
+		input: "登入網銀，核對臺幣明細的帳戶、幣別與筆數，再匯入帳本。若銀行要求簡訊驗證，驗證視窗會開在帳本內。"
+	},
 	chinatrust: { period: "近 6 個月", range: "網銀可查近 6 個月，單次最多 3 個月、3,000 筆。", input: "登入網銀並讀取臺幣活存明細表。" },
 	line: { period: "上限待驗證", range: "友善網銀的歷史查詢上限待驗證。", input: "登入友善網銀，讀取所選臺幣帳戶的交易明細表。" },
 	taishin: { period: "上限待驗證", range: "網銀的「看更多」可載入較早交易，歷史查詢上限待驗證。", input: "登入 Richart WebBank，讀取臺幣活存明細表。若出現圖形驗證，驗證視窗會開在帳本內。" },

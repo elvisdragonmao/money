@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createApp } from "./app.ts";
 import { bankIds, bankStatement } from "./bankSync.ts";
 import { openVault } from "./vault.ts";
-import { parseDepositTable } from "./browserBanks.ts";
+import { parseDepositTable } from "./depositTables.ts";
 import { createSyncJobs } from "./syncJobs.ts";
 
 async function completedJob(app: Awaited<ReturnType<typeof createApp>>, headers: { cookie: string }, id: string) {
@@ -92,6 +92,22 @@ test("parses signed amounts and dates from both netbank table formats", () => {
 	const twoColumns = parseDepositTable({ headings: ["交易日", "摘要", "存入金額", "支出金額", "餘額"], rows: [["115/11/25", "交易", "-", "1,000", "4,000"]] });
 	assert.deepEqual(twoColumns, [{ date: "2026-11-25", memo: "交易", amountMinor: -100000, balanceMinor: 400000 }]);
 	assert.throws(() => parseDepositTable({ headings: ["時間", "摘要", "金額"], rows: [["2026年11月25日", "交易", "NT$1,000"]] }));
+});
+
+test("reads Cathay transaction date, time and posting date from the displayed columns", () => {
+	assert.deepEqual(
+		parseDepositTable({
+			headings: ["交易日期", "帳務日期", "說明", "提出", "存入", "餘額", "交易資訊", "備註"],
+			rows: [
+				["2026/11/24\n22:10", "2026/11/25", "測試支出", "1,050", "—", "8,950", "", ""],
+				["2026/11/25\n08:15", "2026/11/25", "測試收入", "—", "120", "9,070", "", ""]
+			]
+		}),
+		[
+			{ date: "2026-11-24", posted: "2026-11-25", time: "22:10", memo: "測試支出", amountMinor: -105000, balanceMinor: 895000 },
+			{ date: "2026-11-25", posted: "2026-11-25", time: "08:15", memo: "測試收入", amountMinor: 12000, balanceMinor: 907000 }
+		]
+	);
 });
 
 test("validates challenges of parallel providers and scopes images to the initiating session", async () => {
