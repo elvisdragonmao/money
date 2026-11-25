@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { money, shortDate, type FundFlow, type Transaction, type Workspace } from "@/data/model";
 import FlowEditor from "@/features/flows/FlowEditor";
 import { flowBalances, flowLabels, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
-import { Badge, Button, Empty, PageHead, Search } from "@/ui/components";
+import { Badge, Button, Empty, PageHead, Search, onRowToggle } from "@/ui/components";
 
 const selections = { all: "全部", open: "未完成", done: "已完成" } as const;
 
@@ -79,6 +79,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 								{rows.map(flow => {
 									const { paid, dueIn, dueOut } = summarizeFlow(flow, balances);
 									const checked = open.includes(flow.id);
+									const toggle = () => setOpen(ids => (ids.includes(flow.id) ? ids.filter(id => id !== flow.id) : [...ids, flow.id]));
 									const related = links.get(flow.id) ?? [];
 									const pending = (side: "receive" | "purchase") => related.some(row => row.status === "pending" && linkOf(row, flows)?.side === side);
 									const pendingPair = flow.kind === "transfer" ? related.find(row => row.status === "pending" && row.peer) : undefined;
@@ -87,15 +88,9 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 									const targetCurrency = flow.targetCurrency ?? flow.currency;
 									return (
 										<Fragment key={flow.id}>
-											<tr className={`fund-row ${target === flow.id ? "fund-target" : ""}`} id={flow.id} role="row">
+											<tr className={`fund-row clickable-row ${target === flow.id ? "fund-target" : ""}`} id={flow.id} role="row" onClick={event => onRowToggle(event, toggle)}>
 												<td className="fund-name" role="cell">
-													<button
-														type="button"
-														className="expand-trigger"
-														aria-expanded={checked}
-														aria-controls={`detail-${flow.id}`}
-														onClick={() => setOpen(ids => (ids.includes(flow.id) ? ids.filter(id => id !== flow.id) : [...ids, flow.id]))}
-													>
+													<button type="button" className="expand-trigger" aria-expanded={checked} aria-controls={`detail-${flow.id}`} onClick={toggle}>
 														<span aria-hidden="true">{checked ? "▾" : "▸"}</span>
 														<strong>{flow.name}</strong>
 													</button>

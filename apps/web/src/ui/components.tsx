@@ -12,7 +12,7 @@ import {
 	WalletIcon,
 	XIcon
 } from "@phosphor-icons/react";
-import { type ButtonHTMLAttributes, cloneElement, isValidElement, useId, type ComponentProps, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type ButtonHTMLAttributes, cloneElement, isValidElement, useId, type ComponentProps, type ReactNode, type MouseEvent, type RefObject, useEffect, useRef } from "react";
 import type { Account, Kind } from "@/data/model";
 
 export function Button({
@@ -221,4 +221,10 @@ export function AddButton({ onClick, label = "新增記錄" }: { onClick: () => 
 			{label}
 		</Button>
 	);
+}
+
+export function onRowToggle(event: MouseEvent<HTMLTableRowElement>, toggle: () => void) {
+	if (event.target instanceof Element && !event.target.closest("button, a, input, select, textarea, label, summary, [contenteditable]") && !window.getSelection()?.toString()) {
+		toggle();
+	}
 }

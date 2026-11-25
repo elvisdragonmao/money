@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { getPayment, isFlowTransfer, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
-import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select } from "@/ui/components";
+import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle } from "@/ui/components";
 import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
 
 const pageSize = 25;
@@ -37,7 +37,6 @@ export default function Ledger({
 	const { period, setPeriod } = usePeriod();
 	const [linked, setLinked] = useState(params.get("item") ?? "");
 	const [query, setQuery] = useState("");
-	const [kind, setKind] = useState("");
 	const [category, setCategory] = useState("");
 	const [payment, setPayment] = useState("");
 	const [status, setStatus] = useState("");
@@ -73,7 +72,6 @@ export default function Ledger({
 				(view === "movement" && (isFlowTransfer(row) || !["income", "expense"].includes(row.kind)));
 			return (
 				matchesView &&
-				(!kind || (kind === "transfer" ? row.kind === kind || isFlowTransfer(row) : row.kind === kind && !isFlowTransfer(row))) &&
 				(!accountId || row.account === accountId || row.peer?.account === accountId) &&
 				(!status || status === item.status) &&
 				(!category || item.category === category) &&
@@ -186,16 +184,6 @@ export default function Ledger({
 							))}
 						</Select>
 					</Field>
-					<Field label="交易類型">
-						<Select value={kind} onChange={event => change(setKind, event.target.value)}>
-							<option value="">全部</option>
-							{Object.entries(kindLabels).map(([key, label]) => (
-								<option key={key} value={key}>
-									{label}
-								</option>
-							))}
-						</Select>
-					</Field>
 					<Field label="日期口徑">
 						<Select value={basis} onChange={event => change(setBasis, event.target.value)}>
 							<option value="date">依交易日</option>
@@ -240,14 +228,15 @@ export default function Ledger({
 							<tbody>
 								{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, category, account, payment, status }) => {
 									const isOpen = open === row.id;
+									const toggle = () => setOpen(isOpen ? "" : row.id);
 									const link = linkOf(row, flows);
 									const income = row.kind === "income" || row.kind === "repayment";
 									return (
 										<Fragment key={row.id}>
-											<tr>
+											<tr className="clickable-row" onClick={event => onRowToggle(event, toggle)}>
 												<td className="muted tabular">{shortDate(dateOf(row)!)}</td>
 												<td>
-													<button type="button" className="expand-trigger" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : row.id)}>
+													<button type="button" className="expand-trigger" aria-expanded={isOpen} onClick={toggle}>
 														{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
 														<span className="row-name">{row.name}</span>
 													</button>
@@ -296,7 +285,6 @@ export default function Ledger({
 							<Button
 								onClick={() => {
 									setQuery("");
-									setKind("");
 									setAccountId("");
 									setStatus("");
 									setCategory("");

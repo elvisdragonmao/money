@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { syncChecks, type Source, type Workspace } from "@/data/model";
-import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle } from "@/ui/components";
+import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, onRowToggle } from "@/ui/components";
 
 type Props = {
 	data: Workspace;
@@ -108,7 +108,7 @@ export default function Sources({ data, update, notify, sync, syncing }: Props) 
 						<tbody>
 							{runs.map(run => (
 								<Fragment key={run.id}>
-									<tr className="clickable-row" onClick={() => setOpen(open === run.id ? undefined : run.id)}>
+									<tr className="clickable-row" onClick={event => onRowToggle(event, () => setOpen(open === run.id ? undefined : run.id))}>
 										<td>
 											<Button
 												variant="quiet"

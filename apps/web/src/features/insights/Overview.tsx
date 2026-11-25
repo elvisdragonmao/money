@@ -1,3 +1,5 @@
+import { flowsFor } from "@/features/flows/fundFlows";
+import { recognitionGaps, reviewGroup } from "@/features/review/reviewQueue";
 import { type Workspace } from "@/data/model";
 import { AssetHero, AssetSection, BreakdownPie, BreakdownTree, expenseRows, incomeRows, MealPanel, TrendPanel } from "@/features/insights/FinancialPanels";
 import { Button, PageHead, PanelTitle } from "@/ui/components";
@@ -8,25 +10,15 @@ export default function Overview({ data, add }: { data: Workspace; add: () => vo
 	const rows = data.transactions.filter(row => inRange(row.date, period));
 	const expense = expenseRows(rows);
 	const income = incomeRows(rows);
+	const flows = flowsFor(data);
+	const queue = rows.filter(row => row.status !== "done" || row.review).map(row => reviewGroup(row, recognitionGaps(row, flows)));
 	const keys = [
-		{
-			key: "todo",
-			label: "待處理",
-			count: rows.filter(row => row.status === "pending" && (row.review === "advance" || row.deferred)).length
-		},
-		{
-			key: "audit",
-			label: "待審核",
-			count: rows.filter(row => row.status === "pending" && row.review !== "meal" && row.review !== "advance" && !row.deferred).length
-		},
-		{ key: "done", label: "已處理", count: rows.filter(row => row.status === "done" && row.review).length },
-		{
-			key: "missing",
-			label: "缺少餐次",
-			count: rows.filter(row => row.status === "pending" && row.review === "meal").length
-		},
-		{ key: "waiting", label: "等待入帳", count: rows.filter(row => row.status === "waiting").length }
-	];
+		{ key: "todo", label: "待處理" },
+		{ key: "audit", label: "待審核" },
+		{ key: "done", label: "已處理" },
+		{ key: "missing", label: "缺少餐次" },
+		{ key: "waiting", label: "等待入帳" }
+	] as const;
 	return (
 		<>
 			<PageHead title="財務總覽">
@@ -53,7 +45,7 @@ export default function Overview({ data, add }: { data: Workspace; add: () => vo
 					{keys.map(item => (
 						<a href={`#/review?view=${item.key}`} key={item.key}>
 							<span>{item.label}</span>
-							<strong>{item.count}</strong>
+							<strong>{queue.filter(group => group === item.key).length}</strong>
 							<span>{item.key === "missing" ? "餐" : "筆"}</span>
 						</a>
 					))}
