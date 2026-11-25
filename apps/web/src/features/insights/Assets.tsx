@@ -8,7 +8,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 	const value = assetSummary(data, outstandingAdvances(data));
 	const availableUsd = value.tracked.filter(({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)).reduce((sum, { balance }) => sum + balance, 0);
 	return (
-		<>
+		<div className="accounts-page">
 			<PageHead title="帳戶與資產">
 				<a className="btn control" href="#/sync">
 					資料來源
@@ -99,7 +99,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 					}}
 				/>
 			)}
-		</>
+		</div>
 	);
 }
 

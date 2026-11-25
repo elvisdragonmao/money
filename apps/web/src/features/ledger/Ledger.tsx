@@ -11,6 +11,7 @@ const pageSize = 25;
 const columns = {
 	date: "交易日",
 	name: "交易",
+	flowId: "流向 ID",
 	amount: "金額",
 	account: "扣款帳戶",
 	category: "分類",
@@ -18,7 +19,7 @@ const columns = {
 	status: "狀態"
 };
 type Column = keyof typeof columns;
-const views = { all: "全部", pending: "待處理", expense: "個人支出", movement: "資金移動", income: "收入" };
+const views = { all: "全部", spending: "收支", pending: "待處理", expense: "個人支出", movement: "資金移動", income: "收入" };
 const statuses = ["已入帳", "待入帳", "待核對", "等待明細", "已配對"];
 export default function Ledger({
 	data,
@@ -54,6 +55,7 @@ export default function Ledger({
 		.filter(row => !row.skip && row.amount > 0 && !!dateOf(row) && inRange(dateOf(row)!, period))
 		.map(row => ({
 			row,
+			flowId: linkOf(row, flows)?.id ?? "",
 			payment: getPayment(row, accounts, data.rules).channel,
 			status: transactionStatus(row),
 			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
@@ -63,9 +65,10 @@ export default function Ledger({
 	const rows = scoped
 		.filter(item => {
 			const { row } = item;
-			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment].filter(Boolean).join(" ").toLowerCase();
+			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
 			const matchesView =
 				view === "all" ||
+				(view === "spending" && (row.kind === "income" || row.kind === "expense" || row.kind === "split") && !isFlowTransfer(row)) ||
 				(view === "pending" && row.status !== "done") ||
 				(view === "expense" && (row.kind === "expense" || row.kind === "split") && !isFlowTransfer(row)) ||
 				(view === "income" && row.kind === "income" && !isFlowTransfer(row)) ||
@@ -107,7 +110,7 @@ export default function Ledger({
 	function download() {
 		exportCsv(
 			"交易明細",
-			rows.map(({ row, account, payment, status, category }) => ({
+			rows.map(({ row, account, payment, status, category, flowId }) => ({
 				交易日: row.date,
 				入帳日: row.posted,
 				名稱: row.name,
@@ -116,7 +119,7 @@ export default function Ledger({
 				幣別: findAccount(row.account)?.currency,
 				金額: row.amount,
 				類型: isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
-				流向_ID: linkOf(row, flows)?.id,
+				流向_ID: flowId,
 				分類: category,
 				結帳方式: payment,
 				狀態: status,
@@ -197,7 +200,12 @@ export default function Ledger({
 							<thead>
 								<tr>
 									{(Object.entries(columns) as [Column, string][]).map(([key, label]) => (
-										<th key={key} scope="col" aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : undefined} className={key === "amount" ? "numeric-col" : ""}>
+										<th
+											key={key}
+											scope="col"
+											aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : undefined}
+											className={key === "amount" ? "numeric-col" : key === "flowId" ? "col-flow" : ""}
+										>
 											<button
 												type="button"
 												className="sort-control"
@@ -226,10 +234,9 @@ export default function Ledger({
 								</tr>
 							</thead>
 							<tbody>
-								{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, category, account, payment, status }) => {
+								{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, category, account, payment, status, flowId }) => {
 									const isOpen = open === row.id;
 									const toggle = () => setOpen(isOpen ? "" : row.id);
-									const link = linkOf(row, flows);
 									const income = row.kind === "income" || row.kind === "repayment";
 									return (
 										<Fragment key={row.id}>
@@ -240,10 +247,14 @@ export default function Ledger({
 														{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
 														<span className="row-name">{row.name}</span>
 													</button>
-													{link && (
-														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(link.id)}`}>
-															{link.id}
+												</td>
+												<td className="col-flow">
+													{flowId ? (
+														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(flowId)}`}>
+															{flowId}
 														</a>
+													) : (
+														"—"
 													)}
 												</td>
 												<td className={`numeric-col ${income ? "positive" : ""}`}>
@@ -267,7 +278,7 @@ export default function Ledger({
 											</tr>
 											{isOpen && (
 												<tr className="inline-row">
-													<td colSpan={8}>
+													<td colSpan={Object.keys(columns).length + 1}>
 														<EntryDetail data={data} row={row} edit={() => edit(row)} repay={repay} />
 													</td>
 												</tr>

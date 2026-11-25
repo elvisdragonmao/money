@@ -602,7 +602,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 									▸
 								</span>
 								<span className="institution-name">
-									{mark && <img className="institution-mark" src={`/institutions/${mark}`} alt="" width="29" height="29" />}
+									{mark && <img className="institution-mark" src={`/institutions/${mark}`} alt="" width="22" height="22" />}
 									<span>{label}</span>
 									<Badge>{entries.length} 個項目</Badge>
 								</span>

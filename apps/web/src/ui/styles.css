@@ -3002,7 +3002,7 @@ details summary::-webkit-details-marker {
 }
 .account-available strong {
 	font-variant-numeric: tabular-nums;
-	font-size: clamp(20px, 3.5vw, 38px);
+	font-size: clamp(1.5rem, 3.5vw, 2.5rem);
 	line-height: 1.2;
 	overflow-wrap: anywhere;
 }
@@ -3015,11 +3015,23 @@ details summary::-webkit-details-marker {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-.accounts-table {
-	min-width: 650px;
+.accounts-page {
+	font-size: 1.0625rem;
 }
-.accounts-table.table :is(th, td, .badge, .control) {
-	font-size: 14px;
+.accounts-page :is(.head-actions .control, .panel-caption, .account-positions .text-link) {
+	font-size: 1rem;
+}
+.accounts-page .panel-title h2 {
+	font-size: 1.25rem;
+}
+.accounts-table {
+	min-width: 730px;
+}
+.accounts-table.table :is(thead, th, td, .badge, .control) {
+	font-size: 1.0625rem;
+}
+.accounts-table.table td {
+	height: 62px;
 }
 .institution-detail > summary {
 	cursor: pointer;
@@ -3039,7 +3051,6 @@ details summary::-webkit-details-marker {
 .institution-mark {
 	flex: none;
 	object-fit: contain;
-	border-radius: 5px;
 }
 .chart-footer {
 	display: flex;
@@ -3103,6 +3114,30 @@ details summary::-webkit-details-marker {
 	}
 	.analysis-treemap {
 		margin-inline: 9px;
+	}
+}
+.review-table .col-flow {
+	width: 118px;
+}
+.data-table .col-flow {
+	white-space: nowrap;
+}
+.data-table .col-flow .flow-id-link {
+	font-size: inherit;
+}
+.narrow-flow-label {
+	display: none;
+}
+@media (max-width: 575px) {
+	.review-table tbody .col-flow {
+		grid-area: 3 / 3;
+		justify-self: end;
+	}
+	.review-table tbody .col-flow:not(:has(a)) {
+		display: none;
+	}
+	.review-table .narrow-flow-label {
+		display: inline;
 	}
 }
 .flow-id-link {

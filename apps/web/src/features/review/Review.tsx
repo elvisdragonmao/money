@@ -109,7 +109,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 	const visible = cases
 		.filter(row => {
 			const account = accounts.find(item => item.id === row.account);
-			const terms = [row.name, row.raw, row.memo, row.category, account?.name].filter(Boolean).join(" ").toLowerCase();
+			const terms = [row.name, row.raw, row.memo, row.category, account?.name, linkOf(row, flows)?.id].filter(Boolean).join(" ").toLowerCase();
 			return (
 				(view === "open" ? row.status === "pending" : group(row) === view) && (!type || row.review === type) && (!accountId || row.account === accountId) && terms.includes(query.trim().toLowerCase())
 			);
@@ -299,6 +299,9 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 									<th scope="col" className="col-detail">
 										項目與明細
 									</th>
+									<th scope="col" className="col-flow">
+										流向 ID
+									</th>
 									<th className="col-account" scope="col">
 										帳戶
 									</th>
@@ -355,16 +358,21 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 																{row.name}
 															</button>
 															<span className="row-sub">{row.raw ?? row.memo ?? (row.review === "meal" ? "餐費分析" : "手動記錄")}</span>
-															{link && (
-																<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(link.id)}`}>
-																	{link.id}
-																</a>
-															)}
 															<span className="narrow-row-meta">
 																{shortDate(row.date)} · {account?.name ?? "—"}
 															</span>
 														</div>
 													</div>
+												</td>
+												<td className="col-flow">
+													{link ? (
+														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(link.id)}`}>
+															<span className="narrow-flow-label">流向 ID </span>
+															{link.id}
+														</a>
+													) : (
+														"—"
+													)}
 												</td>
 												<td className="col-account">
 													<AccountName account={account} />
@@ -406,7 +414,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 											</tr>
 											{isOpen && (
 												<tr className="inline-row">
-													<td colSpan={status === "pending" ? 8 : 7}>
+													<td colSpan={status === "pending" ? 9 : 8}>
 														<ReviewEditor
 															row={row}
 															accounts={accounts}
