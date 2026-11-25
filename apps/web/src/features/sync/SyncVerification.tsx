@@ -9,7 +9,8 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 	const [error, setError] = useState("");
 	const [imageError, setImageError] = useState(false);
 	const path = `/api/sync/jobs/${job}/challenges/${challenge.id}`;
-	const label = challenge.kind === "sms" ? "簡訊驗證碼" : challenge.kind === "image" ? "圖形驗證碼" : "App 驗證";
+	const approval = challenge.kind === "app" || challenge.kind === "email";
+	const label = { sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼" }[challenge.kind];
 	const sent = events.some(event => event.step === "sms_reported");
 	async function respond(code?: string) {
 		if (sending) return;
@@ -28,7 +29,7 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 				className="dialog-form"
 				onSubmit={event => {
 					event.preventDefault();
-					const code = challenge.kind === "app" ? "approved" : String(new FormData(event.currentTarget).get("code") ?? "");
+					const code = approval ? "approved" : String(new FormData(event.currentTarget).get("code") ?? "");
 					void respond(code);
 				}}
 			>
@@ -38,25 +39,26 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 						{sent ? "銀行頁面顯示已送出簡訊。" : "銀行頁面尚未確認簡訊已送出。"} 驗證期限 {formatSyncTime(challenge.expiresAt)}。
 					</p>
 				)}
+				{challenge.kind === "email_code" && <p className="sync-verification-note">請輸入平台寄至電子郵件的六碼登入驗證碼。驗證期限 {formatSyncTime(challenge.expiresAt)}。</p>}
 				{challenge.kind === "image" && <img className="mx-auto max-h-36 max-w-full object-contain" src={`${path}/image`} alt={`${name}驗證圖片`} onError={() => setImageError(true)} />}
 				{imageError && (
 					<p className="form-error" role="alert">
 						無法顯示驗證圖片
 					</p>
 				)}
-				{challenge.kind === "app" ? (
-					<p>請在官方 App 完成核准，再回來繼續。</p>
+				{approval ? (
+					<p>{challenge.kind === "email" ? "請在這台裝置開啟銀行寄來的郵件，核准新裝置後再回來繼續。" : "請在官方 App 完成核准，再回來繼續。"}</p>
 				) : (
 					<Field label={label}>
 						<input
 							className="input field-control"
 							name="code"
 							type="text"
-							inputMode={challenge.kind === "sms" ? "numeric" : "text"}
-							autoComplete={challenge.kind === "sms" ? "one-time-code" : "off"}
+							inputMode={challenge.kind === "sms" || challenge.kind === "email_code" ? "numeric" : "text"}
+							autoComplete={challenge.kind === "sms" || challenge.kind === "email_code" ? "one-time-code" : "off"}
 							autoCapitalize="none"
 							spellCheck={false}
-							maxLength={16}
+							maxLength={challenge.kind === "email_code" ? 6 : 16}
 							autoFocus
 							required
 							disabled={sending}
@@ -79,7 +81,7 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 						略過此來源
 					</Button>
 					<Button variant="primary" type="submit" disabled={sending || imageError}>
-						{sending ? "處理中…" : challenge.kind === "app" ? "已核准，繼續" : "送出驗證碼"}
+						{sending ? "處理中…" : approval ? "已核准，繼續" : "送出驗證碼"}
 					</Button>
 				</div>
 			</form>

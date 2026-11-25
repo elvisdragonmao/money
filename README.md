@@ -16,11 +16,11 @@
 
 國泰、中信、LINE Bank、台新與中華郵政共用「匯入期間」選擇，可選全部、本週、本月或自訂日期。LINE Bank 友善網銀提供最近 30 天，查詢時核對帳號、餘額、完整筆數與畫面金額。Richart 目前可經「看更多」載入當月及前 11 個月份，逐筆保存交易日期、帳務日期、摘要、備註與轉帳說明；使用銀行交易識別碼避免同日同額明細互相覆蓋。中華郵政可查近一年，依六個月單次上限分段查詢全部存簿帳戶，核對查詢條件與完整筆數，並保留備註、附言及續行內容。較早紀錄可手動匯入。
 
-瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。若平台要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
+瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。Wise 可在驗證視窗完成簡訊與新裝置郵件核准；ether.fi 可輸入六碼電子郵件登入驗證碼。若平台另外要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
 
 ## Ubuntu Server 執行環境
 
-正式服務可使用 Docker。容器包含 Node.js 26、Chromium、Xvfb 和中文字型，並以非 root 使用者執行。中國信託與 Wise 使用一般 Chrome 模式，在 Linux 沒有 `DISPLAY` 時自動啟動 Xvfb 虛擬螢幕；每次同步結束會關閉瀏覽器與該次虛擬螢幕。其他來源依各自讀取方式啟動。瀏覽器的除錯連線只綁定容器內的 loopback。
+正式服務可使用 Docker。容器包含 Node.js 26、Chromium、Xvfb 和中文字型，並以非 root 使用者執行。中國信託、PayPal、Wise 與 ether.fi 使用一般 Chrome 模式，在 Linux 沒有 `DISPLAY` 時自動啟動 Xvfb 虛擬螢幕；每次同步結束會關閉瀏覽器與該次虛擬螢幕。其他來源依各自讀取方式啟動。瀏覽器的除錯連線只綁定容器內的 loopback。
 
 ```sh
 docker build -t em-money .
@@ -47,7 +47,7 @@ MCP 的 `import_wallet_transactions` 可在「新增記錄與匯入錢包交易�
 
 ## 銀行憑證
 
-在服務執行主機，將既有私有憑證檔匯入同一個帳本 SQLite。使用 `pnpm bank:import-credentials /絕對路徑/銀行憑證.json`。匯入器接受以來源 ID 為鍵的 JSON，欄位為 `identity`、`username`、`password` 或公開的 `address`，也可讀取既有標示「身分證字號」、「使用者代號」和「密碼」的本機文件。設定 `EM_MONEY_DATABASE` 並於終端機輸入帳本密碼，或透過 `EM_MONEY_PASSWORD_FILE` 提供。憑證檔只開放擁有者讀寫。
+在服務執行主機，將既有私有憑證檔匯入同一個帳本 SQLite。使用 `pnpm bank:import-credentials /絕對路徑/銀行憑證.json`。匯入器接受以來源 ID 為鍵的 JSON，欄位為 `identity`、`username`、`password` 或公開的 `address`，也可讀取既有標示「身分證字號」、「使用者代號」和「密碼」的本機文件。設定 `EM_MONEY_DATABASE` 並於終端機輸入帳本密碼，或透過 `EM_MONEY_PASSWORD_FILE` 提供。憑證檔只開放擁有者讀寫。更新原始憑證文件後，需要重新執行匯入；同步讀取的是 SQLite 中已加密的憑證。
 
 SQLite 憑證以帳本密碼經 scrypt 衍生的金鑰進行 AES-256-GCM 加密。服務啟動後，以 SQLite 的驗證值檢查輸入的帳本密碼。成功登入才解鎖該工作階段，登出或服務重啟後需重新登入。驗證碼及圖形驗證圖片不入庫。排程使用既有網銀登入工作階段。
 

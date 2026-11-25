@@ -3,6 +3,8 @@ import type { SyncStepReporter } from "../src/data/syncJob.ts";
 import { bankUrls, type BankId } from "./bankSync.ts";
 import type { Verification } from "./syncJobs.ts";
 import type { BankCredentials } from "./vault.ts";
+import { loginEtherfi } from "./etherfiLogin.ts";
+import { verifyWise } from "./wiseVerification.ts";
 
 const loginText = /^(登入|登\s+入|登入 \/ Log in|Log in|Log In|Sign in|下一步|Next)$/;
 const controls = (scope: Page | Locator, pattern: RegExp) =>
@@ -98,7 +100,7 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 				const promptLines = body.innerText
 					.split(/\r?\n/)
 					.filter(line =>
-						/您已在其它裝置|前次未正常登出|請關閉視窗|必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|Turnstile error|Captcha verification failed|We couldn't log you in|that email or password didn't work|安全驗證|匯出失敗|查無明細|查詢失敗/i.test(
+						/您已在其它裝置|前次未正常登出|請關閉視窗|必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|Access denied|Turnstile error|Captcha verification failed|We couldn't log you in|that email or password didn't work|安全驗證|匯出失敗|查無明細|查詢失敗/i.test(
 							line
 						)
 					);
@@ -108,15 +110,16 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 			{ timeout: 2500 }
 		)
 		.catch(() => []);
-	const observed = lines
-		.map(line => line.replace(/[A-Z][1289]\d{8}|[\w.+-]+@[\w.-]+|[\d０-９][\d０-９*＊•×xX -]{7,}/gi, "[已隱藏]"))
-		.join("\n")
-		.slice(0, 340);
+	const observed = lines.join("\n").slice(0, 340);
 	progress("screen_unexpected", { expected, observed: observed || undefined });
 }
 
 export async function continueBankVerification(page: Page, bank: BankId, verification: Verification) {
 	if (!trustedBankUrl(bank, page.url())) return false;
+	if (bank === "wise") {
+		const result = await verifyWise(page, verification, expected => unexpectedBankScreen(page, verification.step, expected));
+		if (result !== undefined) return result;
+	}
 	const content = page.locator("body");
 	const body = await content.innerText({ timeout: 4500 });
 	const sms = smsContext.test(body);
@@ -227,6 +230,7 @@ export async function preparePostLogin(page: Page, progress?: SyncStepReporter) 
 
 export async function loginAtBank(page: Page, bank: BankId, credentials: BankCredentials, verification: Verification) {
 	if (!trustedBankUrl(bank, page.url()) || !credentials.username) return false;
+	if (bank === "etherfi") return loginEtherfi(page, credentials, verification);
 	if (bank === "paypal" || bank === "wise") {
 		if (!credentials.password) return false;
 		const email = field(page, bank === "paypal" ? "#email" : 'input[type=email], input[autocomplete="username"]');

@@ -24,7 +24,7 @@ export async function openBank(browserDir: string, bank: BankId, executablePath:
 	const directory = join(browserDir, bank);
 	await mkdir(directory, { mode: 0o700, recursive: true });
 	await chmod(directory, 0o700);
-	if (bank === "chinatrust" || bank === "wise") return openChromeProfile(directory, executablePath);
+	if (bank === "chinatrust" || bank === "wise" || bank === "etherfi" || bank === "paypal") return openChromeProfile(directory, executablePath);
 	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000 });
 }
 
@@ -68,7 +68,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			progress?.("browser_open");
 			const storageState = join(directory, bank, "storage-state.json");
 			const hasState =
-				!["cathay", "chinatrust", "line", "taishin", "post", "wise"].includes(bank) &&
+				!["cathay", "chinatrust", "line", "taishin", "post", "wise", "etherfi", "paypal"].includes(bank) &&
 				(await access(storageState).then(
 					() => true,
 					() => false

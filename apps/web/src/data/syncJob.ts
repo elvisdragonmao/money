@@ -22,6 +22,10 @@ export const syncSteps = {
 	sms_waiting: ["等待輸入簡訊驗證碼", "waiting"],
 	image_waiting: ["等待輸入圖形驗證碼", "waiting"],
 	image_ready: ["已核對圖形驗證欄位與圖片", "success"],
+	email_code_reported: ["平台已寄送電子郵件驗證碼", "success"],
+	email_code_waiting: ["等待輸入電子郵件驗證碼", "waiting"],
+	email_reported: ["銀行已寄送新裝置核准郵件", "success"],
+	email_waiting: ["等待核准郵件中的新裝置", "waiting"],
 	app_waiting: ["等待在銀行 App 核准", "waiting"],
 	answer_received: ["帳本已收到你的驗證回覆", "success"],
 	answer_forwarded: ["已將驗證碼送給銀行", "success"],
@@ -57,7 +61,7 @@ const jobTrace = z.array(z.object({ source: z.string(), events: syncTraceSchema 
 export const syncChallengeSchema = z.object({
 	id: z.string(),
 	source: z.string(),
-	kind: z.enum(["sms", "image", "app"]),
+	kind: z.enum(["sms", "image", "app", "email", "email_code"]),
 	expiresAt: z.number()
 });
 export type SyncChallenge = z.infer<typeof syncChallengeSchema>;

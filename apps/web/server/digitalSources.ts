@@ -100,7 +100,7 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 
 export async function readDigitalReport(page: Page, provider: ReportProvider, verification?: Verification, progress?: SyncStepReporter): Promise<BankOutcome> {
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
-	const login = page.locator("input[type=password]:visible, input[type=email]:visible, #email:visible");
+	const login = page.locator("input[type=password]:visible, input[type=email]:visible, input[name=email]:visible, #email:visible");
 	const reportAccess = page.getByRole("link", { name: /^(Transactions|交易活動|交易記錄|交易紀錄|Reports|報表)$/i }).filter({ visible: true });
 	const exportButton = page.getByRole("button", { name: /^(Export|匯出|下載報表|下載交易紀錄)$/i }).filter({ visible: true });
 	const entry = provider === "paypal" ? "https://www.paypal.com/reports/accountStatements" : provider === "etherfi" ? "https://www.ether.fi/app/cash/transaction-history" : undefined;
@@ -112,11 +112,13 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		.first()
 		.waitFor({ timeout: 10_000 })
 		.catch(() => {});
-	if (await login.count()) {
-		if (provider === "etherfi") return { status: "error", detail: "需在 ether.fi 網頁完成 Passkey 授權", requiresAuthorization: true };
+	if ((await login.count()) || (provider === "etherfi" && (await page.getByRole("button", { name: /^(Get Started|立即開始)$/ }).isVisible()))) {
 		const credentials = verification?.credentials?.();
-		if (!credentials || !verification || !(await loginAtBank(page, provider, credentials, verification)))
-			return { status: "error", detail: "需先建立此來源的已授權瀏覽器工作階段", requiresAuthorization: true };
+		if (!credentials || !verification) return { status: "error", detail: "需先提供此來源的登入資料", requiresAuthorization: true };
+		if (!(await loginAtBank(page, provider, credentials, verification))) {
+			await unexpectedBankScreen(page, progress, `${bankNames[provider]} 登入驗證完成`);
+			return { status: "error", detail: "此來源的登入驗證尚未完成", requiresAuthorization: true };
+		}
 		await page
 			.locator('input[autocomplete="one-time-code"]:visible')
 			.first()

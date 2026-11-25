@@ -420,3 +420,53 @@ test("keeps bank notes and enriches existing Cathay rows without changing their 
 	draft.transactions[0].bankFields = { 備註: "自行改寫銀行資料" };
 	assert.deepEqual(preserveSyncedData(renamed.data, draft).transactions[0].bankFields, renamed.data.transactions[0].bankFields);
 });
+
+test("keeps email device approval separate from SMS codes and scopes it to its owner", async () => {
+	const jobs = createSyncJobs(async (_owner, _scope, verification, update) => {
+		const answer = await verification("wise", step => update("wise", { step, at: Date.now() })).ask({ kind: "email" });
+		assert.equal(answer, "approved");
+		return { count: 0, result: "完成" };
+	});
+	try {
+		const started = jobs.start("fixture-owner", { source: "wise", authorize: true });
+		assert.ok(started?.status === "running");
+		const challenge = started.challenges[0];
+		assert.equal(challenge.kind, "email");
+		assert.equal(jobs.answer("other-owner", started.id, challenge.id, "approved"), "missing");
+		assert.equal(jobs.answer("fixture-owner", started.id, challenge.id, "123456"), "invalid");
+		assert.equal(jobs.answer("fixture-owner", started.id, challenge.id, "approved"), "ok");
+		await setTimeout(0);
+		assert.equal(jobs.read("fixture-owner", started.id)?.status, "done");
+		assert.deepEqual(
+			jobs.read("fixture-owner", started.id)?.trace[0].events.map(event => event.step),
+			["email_waiting", "answer_received"]
+		);
+	} finally {
+		await jobs.close();
+	}
+});
+
+test("accepts exactly six digits for email login codes and keeps approval replies separate", async () => {
+	const jobs = createSyncJobs(async (_owner, _scope, verification, update) => {
+		const answer = await verification("etherfi", step => update("etherfi", { step, at: Date.now() })).ask({ kind: "email_code" });
+		assert.equal(answer, "654321");
+		return { count: 0, result: "完成" };
+	});
+	try {
+		const started = jobs.start("fixture-owner", { source: "etherfi", authorize: true });
+		assert.ok(started?.status === "running");
+		const challenge = started.challenges[0];
+		assert.equal(challenge.kind, "email_code");
+		for (const value of ["approved", "12345", "1234567", "ABCDEF"]) assert.equal(jobs.answer("fixture-owner", started.id, challenge.id, value), "invalid");
+		assert.equal(jobs.answer("other-owner", started.id, challenge.id, "654321"), "missing");
+		assert.equal(jobs.answer("fixture-owner", started.id, challenge.id, "654321"), "ok");
+		await setTimeout(0);
+		assert.equal(jobs.read("fixture-owner", started.id)?.status, "done");
+		assert.deepEqual(
+			jobs.read("fixture-owner", started.id)?.trace[0].events.map(event => event.step),
+			["email_code_waiting", "answer_received"]
+		);
+	} finally {
+		await jobs.close();
+	}
+});
