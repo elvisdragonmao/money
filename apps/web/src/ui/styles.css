@@ -2957,6 +2957,25 @@ details summary::-webkit-details-marker {
 .sync-timeline-entry time {
 	color: var(--muted);
 }
+.sync-step-evidence {
+	flex: 0 0 100%;
+	margin-block: 3px 4px;
+	color: var(--muted);
+}
+.sync-step-evidence > div {
+	display: flex;
+	gap: 0 8px;
+	margin-top: 2px;
+}
+.sync-step-evidence dt {
+	flex: 0 0 auto;
+	font-weight: 600;
+}
+.sync-step-evidence dd {
+	min-width: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
 .sync-source-log[open] .sync-log-caret {
 	transform: rotate(90deg);
 }

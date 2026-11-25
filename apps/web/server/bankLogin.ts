@@ -1,4 +1,5 @@
 import type { Locator, Page } from "playwright-core";
+import type { SyncStepReporter } from "../src/data/syncJob.ts";
 import { bankUrls, type BankId } from "./bankSync.ts";
 import type { Verification } from "./syncJobs.ts";
 import type { BankCredentials } from "./vault.ts";
@@ -26,7 +27,10 @@ export function trustedBankUrl(bank: BankId, url: string) {
 }
 
 async function imageChallenge(input: Locator, picture: Locator, verification: Verification) {
-	if ((await input.count()) !== 1 || (await picture.count()) !== 1) return false;
+	if ((await input.count()) !== 1 || (await picture.count()) !== 1) {
+		verification.step?.("screen_unexpected", { expected: "圖形驗證碼欄位與圖片" });
+		return false;
+	}
 	await picture.evaluate(
 		async (el: HTMLImageElement) => {
 			await el.decode();
@@ -60,29 +64,76 @@ const otpSend = /^(?:(?:發送|傳送|取得|獲取)(?:簡訊(?:驗證碼|密碼
 const otpSubmit = /^(確認|確定|送出|驗證|下一步|確認送出|確認驗證|Verify|Continue|Submit|Confirm)$/i;
 const smsContext = /簡訊驗證|簡訊動態密碼|簡訊密碼|SMS code|text message|verification code/i;
 const sentText = /(?:簡訊|驗證碼|動態密碼)\s*(?:已(?:成功)?(?:發送|傳送|寄出)|發送成功)|(?:已(?:成功)?(?:發送|傳送|寄出))\s*(?:簡訊|驗證碼|動態密碼)|(?:we (?:have )?sent|code (?:was|has been) sent)/i;
+const cathayVerification = "登入兩步驟驗證";
+const cathaySend = "發送驗證碼";
+const cathaySent = "已傳送簡訊動態密碼";
+const cathayLogin = "CUBE 網路銀行";
+
+export async function unexpectedBankScreen(page: Page, progress: SyncStepReporter | undefined, expected: string) {
+	if (!progress) return;
+	const lines = await page
+		.locator("body")
+		.evaluate(
+			body => {
+				if (!(body instanceof HTMLElement)) return [];
+				const notices = Array.from(body.querySelectorAll<HTMLElement>("h1, h2, h3, [role=alert], [aria-live=assertive], [data-btn-word]"))
+					.filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
+					.map(el => el.dataset.btnWord ?? el.innerText);
+				const promptLines = body.innerText
+					.split(/\r?\n/)
+					.filter(line =>
+						/登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|匯出失敗|查無明細|查詢失敗/i.test(line)
+					);
+				return [...new Set([...notices, ...promptLines].map(line => line.trim()).filter(line => line && line.length <= 140))].slice(0, 5);
+			},
+			undefined,
+			{ timeout: 2500 }
+		)
+		.catch(() => []);
+	const observed = lines
+		.map(line => line.replace(/[A-Z][1289]\d{8}|[\w.+-]+@[\w.-]+|[\d０-９][\d０-９*＊•×xX -]{3,}/gi, "[已隱藏]"))
+		.join("\n")
+		.slice(0, 340);
+	progress("screen_unexpected", { expected, observed: observed || undefined });
+}
 
 export async function continueBankVerification(page: Page, bank: BankId, verification: Verification) {
 	if (!trustedBankUrl(bank, page.url())) return false;
 	const content = page.locator("body");
 	const body = await content.innerText({ timeout: 4500 });
 	const sms = smsContext.test(body);
+	const isCathayPage = bank === "cathay" && (await page.getByText(cathayVerification, { exact: true }).filter({ visible: true }).count()) === 1;
 	const primaryInput = field(page, otpSelector);
 	const alternateInput = field(page, 'input[placeholder*="驗證碼"], input[aria-label*="驗證碼"]');
 	// A one-time code is only requested from a known login or report flow with an identifiable input.
-	if (sms || (await primaryInput.count()) > 0) {
-		const sender = controls(page, otpSend);
-		let reported = sentText.test(body);
+	if (sms || isCathayPage || (await primaryInput.count()) > 0) {
+		if (bank === "cathay" && !isCathayPage) {
+			await unexpectedBankScreen(page, verification.step, cathayVerification);
+			return false;
+		}
+		if (isCathayPage) verification.step?.("sms_page_ready", { expected: cathayVerification, observed: cathayVerification });
+		const sender = isCathayPage ? field(page, `#js-otp-send[data-btn-word="${cathaySend}"]`) : controls(page, otpSend);
+		const confirmation = isCathayPage ? new RegExp(cathaySent) : sentText;
+		let reported = confirmation.test(body);
+		if (isCathayPage && !reported && ((await sender.count()) !== 1 || !(await sender.evaluate((el, text) => getComputedStyle(el, "::before").content === JSON.stringify(text), cathaySend)))) {
+			await unexpectedBankScreen(page, verification.step, cathaySend);
+			return false;
+		}
 		if (!reported && (await sender.count()) === 1 && (await sender.isEnabled())) {
 			await sender.click({ timeout: 6000 });
-			verification.step?.("sms_requested");
+			verification.step?.("sms_requested", isCathayPage ? { expected: cathaySend, observed: cathaySend } : undefined);
 			reported = await page
-				.waitForFunction(source => new RegExp(source, "i").test(document.body.innerText), sentText.source, { timeout: 1800 })
+				.waitForFunction(source => new RegExp(source, "i").test(document.body.innerText), confirmation.source, { timeout: 5000 })
 				.then(
 					() => true,
 					() => false
 				);
 		}
-		verification.step?.(reported ? "sms_reported" : "sms_unconfirmed");
+		verification.step?.(reported ? "sms_reported" : "sms_unconfirmed", isCathayPage && reported ? { expected: cathaySent, observed: cathaySent } : undefined);
+		if (isCathayPage && !reported) {
+			await unexpectedBankScreen(page, verification.step, cathaySent);
+			return false;
+		}
 		const candidate = sms ? primaryInput.or(alternateInput) : primaryInput;
 		await candidate
 			.first()
@@ -92,9 +143,12 @@ export async function continueBankVerification(page: Page, bank: BankId, verific
 		const count = await input.count();
 		if (count !== 1 && (count < 4 || count > 8 || (await input.locator("xpath=self::*[@maxlength='1']").count()) !== count)) {
 			verification.step?.("sms_input_missing");
+			await unexpectedBankScreen(page, verification.step, "可輸入簡訊驗證碼的欄位");
 			return false;
 		}
-		const answer = await verification.ask({ kind: "sms" });
+		const remaining = isCathayPage ? (await content.innerText({ timeout: 3500 })).match(/簡訊動態密碼失效時間剩\s*(\d{1,2}):(\d{2})/) : null;
+		const expiresInMs = remaining ? (Number(remaining[1]) * 60 + Number(remaining[2])) * 1000 : undefined;
+		const answer = await verification.ask({ kind: "sms", expiresInMs });
 		if (!answer || !trustedBankUrl(bank, page.url())) return false;
 		if (count === 1) await input.fill(answer, { timeout: 6000 });
 		else {
@@ -104,11 +158,15 @@ export async function continueBankVerification(page: Page, bank: BankId, verific
 		if ((await input.count()) === 0) return true;
 		const container = input.first().locator("xpath=ancestor::*[self::form or @role='dialog' or @aria-modal='true'][1]");
 		const near = controls(container, otpSubmit);
-		const submit = (await near.count()) === 1 ? near : controls(page, otpSubmit);
+		const submit = isCathayPage ? controls(page, /^確定$/) : (await near.count()) === 1 ? near : controls(page, otpSubmit);
+		if (isCathayPage && (await submit.count()) !== 1) {
+			await unexpectedBankScreen(page, verification.step, "確定");
+			return false;
+		}
 		if ((await submit.count()) === 1) await submit.click({ timeout: 6000 });
 		else if (count === 1 && (await container.count()) === 1) await input.press("Enter", { timeout: 6000 });
 		else if ((await input.count()) > 0) return false;
-		verification.step?.("answer_forwarded");
+		verification.step?.("answer_forwarded", isCathayPage ? { expected: "確定", observed: "確定" } : undefined);
 		return true;
 	}
 	if (/開啟.*(?:App|應用程式).*核准|核准此登入|Approve.*(?:app|device)|Check your (?:Wise|PayPal) app|確認新裝置/i.test(body)) return Boolean(await verification.ask({ kind: "app" }));
@@ -144,6 +202,10 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		return true;
 	}
 	if (!(bank in coordinates) || !credentials.identity || !credentials.password) return false;
+	if (bank === "cathay" && (await page.getByText(cathayLogin, { exact: true }).filter({ visible: true }).count()) !== 1) {
+		await unexpectedBankScreen(page, verification.step, cathayLogin);
+		return false;
+	}
 	const names = coordinates[bank as keyof typeof coordinates];
 	const submit = bank === "chinatrust" ? field(page, "#btnGeneralLogin") : bank === "post" ? field(page, "#tab1 a[ng-click^='loginCheck(']").filter({ hasText: loginText }) : textAction(page);
 	if (
@@ -151,16 +213,22 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 			names.map(name => field(page, name)),
 			[credentials.identity, credentials.username, credentials.password]
 		))
-	)
+	) {
+		await unexpectedBankScreen(page, verification.step, "銀行帳密欄位");
 		return false;
+	}
 	if (bank === "taishin") {
 		const input = field(page, 'input[placeholder="輸入右方數字"]');
 		const picture = page.locator('.form-group:has(input[placeholder="輸入右方數字"]) img').filter({ visible: true });
 		if (!(await imageChallenge(input, picture, verification))) return false;
 	}
 	if (bank === "post" && !(await imageChallenge(field(page, '#tab1 input[name="captcha"]'), field(page, '#tab1 img[src*="jcaptcha"]'), verification))) return false;
-	if ((await submit.count()) !== 1 || !trustedBankUrl(bank, page.url())) return false;
+	if (!trustedBankUrl(bank, page.url())) return false;
+	if ((await submit.count()) !== 1) {
+		await unexpectedBankScreen(page, verification.step, "登入");
+		return false;
+	}
 	await submit.click({ timeout: 7500 });
-	verification.step?.("login_submitted");
+	verification.step?.("login_submitted", bank === "cathay" ? { expected: cathayLogin, observed: cathayLogin } : undefined);
 	return true;
 }

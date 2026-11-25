@@ -6,11 +6,14 @@ export type SyncMethods = z.infer<typeof syncMethodsSchema>;
 export const syncSteps = {
 	start: ["開始同步", "working"],
 	browser_open: ["啟動同步瀏覽器", "working"],
+	device_profile: ["使用此銀行專用的 Chrome 設定檔", "working"],
 	portal_ready: ["已開啟官方網頁", "success"],
 	portal_untrusted: ["網頁導向未驗證的網址", "error"],
 	credentials_missing: ["目前沒有可用的登入資料", "error"],
+	screen_unexpected: ["銀行畫面與預期不符", "error"],
 	login_unavailable: ["無法完成網銀登入表單", "error"],
 	login_submitted: ["已送出登入表單", "success"],
+	sms_page_ready: ["已找到銀行的兩步驟驗證頁", "success"],
 	sms_requested: ["已按下銀行的簡訊發送按鈕", "working"],
 	sms_reported: ["銀行頁面顯示簡訊已送出", "success"],
 	sms_unconfirmed: ["銀行頁面未確認簡訊是否已送出", "waiting"],
@@ -23,6 +26,7 @@ export const syncSteps = {
 	answer_timeout: ["等待驗證逾時", "error"],
 	answer_skipped: ["已略過驗證", "neutral"],
 	answer_cancelled: ["驗證工作階段已關閉", "neutral"],
+	trust_deferred: ["已略過銀行的裝置信任設定", "success"],
 	login_ready: ["已進入網銀帳務頁面", "success"],
 	statement_read: ["正在查詢交易明細", "working"],
 	report_read: ["正在取得官方報表", "working"],
@@ -34,8 +38,10 @@ export const syncSteps = {
 	skipped: ["來源已略過", "neutral"]
 } as const;
 export type SyncStep = keyof typeof syncSteps;
-export type SyncStepReporter = (step: SyncStep) => void;
-export const syncTraceSchema = z.array(z.object({ at: z.number().int().nonnegative(), step: z.enum(Object.keys(syncSteps) as SyncStep[]) })).max(40);
+export const syncEvidenceSchema = z.object({ expected: z.string().max(200), observed: z.string().max(340).optional() });
+export type SyncEvidence = z.infer<typeof syncEvidenceSchema>;
+export type SyncStepReporter = (step: SyncStep, evidence?: SyncEvidence) => void;
+export const syncTraceSchema = z.array(z.object({ at: z.number().int().nonnegative(), step: z.enum(Object.keys(syncSteps) as SyncStep[]), evidence: syncEvidenceSchema.optional() })).max(40);
 export type SyncTrace = z.infer<typeof syncTraceSchema>;
 const jobTrace = z.array(z.object({ source: z.string(), events: syncTraceSchema })).default([]);
 

@@ -2,7 +2,7 @@ import type { SyncChallenge, SyncJob, SyncStep, SyncStepReporter, SyncTrace } fr
 import type { BankId } from "./bankSync.ts";
 import type { BankCredentials } from "./vault.ts";
 
-export type VerificationPrompt = { kind: "sms" | "app" } | { kind: "image"; image: Buffer };
+export type VerificationPrompt = { kind: "sms"; expiresInMs?: number } | { kind: "app" } | { kind: "image"; image: Buffer };
 export type Verification = {
 	signal: AbortSignal;
 	credentials?: () => BankCredentials | undefined;
@@ -56,7 +56,7 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 				step(prompt.kind === "sms" ? "sms_waiting" : prompt.kind === "image" ? "image_waiting" : "app_waiting");
 				return new Promise(resolve => {
 					const id = crypto.randomUUID();
-					const ttl = lifetime[prompt.kind];
+					const ttl = prompt.kind === "sms" && prompt.expiresInMs !== undefined ? Math.min(180_000, Math.max(1000, prompt.expiresInMs)) : lifetime[prompt.kind];
 					const finish = (code?: string, reason: SyncStep = code ? "answer_received" : "answer_skipped") => {
 						if (!job.pending.delete(id)) return;
 						clearTimeout(timer);

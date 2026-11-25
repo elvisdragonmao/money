@@ -106,7 +106,10 @@ test("validates challenges of parallel providers and scopes images to the initia
 		readBank: async (bank: (typeof bankIds)[number], verification?: import("./syncJobs.ts").Verification) => {
 			reads.push(bank);
 			if (bank === "post") supplied.push(await verification?.ask({ kind: "image", image: Buffer.from("fake-png") }));
-			if (bank === "cathay") supplied.push(await verification?.ask({ kind: "sms" }));
+			if (bank === "cathay") {
+				verification?.step?.("sms_reported", { expected: "已傳送簡訊動態密碼", observed: "已傳送簡訊動態密碼" });
+				supplied.push(await verification?.ask({ kind: "sms", expiresInMs: 174_000 }));
+			}
 			return { status: "skipped" as const, detail: "測試" };
 		}
 	};
@@ -138,11 +141,13 @@ test("validates challenges of parallel providers and scopes images to the initia
 		assert.deepEqual(
 			state.trace.map((source: { events: { step: string }[] }) => source.events.map(event => event.step)),
 			[
-				["start", "sms_waiting"],
+				["start", "sms_reported", "sms_waiting"],
 				["start", "image_waiting"]
 			]
 		);
 		const [sms, image] = state.challenges;
+		const smsLifetime = sms.expiresAt - state.trace[0].events.at(-1).at;
+		assert.ok(smsLifetime >= 174_000 && smsLifetime < 174_100);
 		const prompt = `${url}/challenges/${image.id}`;
 		assert.equal((await app.inject({ url: `${prompt}/image`, headers: other })).statusCode, 404);
 		const png = await app.inject({ url: `${prompt}/image`, headers });
@@ -162,10 +167,11 @@ test("validates challenges of parallel providers and scopes images to the initia
 		assert.deepEqual(
 			saved.checks.map((check: { trace: { step: string }[] }) => check.trace.map(event => event.step)),
 			[
-				["start", "sms_waiting", "answer_received", "skipped"],
+				["start", "sms_reported", "sms_waiting", "answer_received", "skipped"],
 				["start", "image_waiting", "answer_skipped", "skipped"]
 			]
 		);
+		assert.deepEqual(saved.checks[0].trace[1].evidence, { expected: "已傳送簡訊動態密碼", observed: "已傳送簡訊動態密碼" });
 
 		reads.length = 0;
 		assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "wise", authorize: true } })).statusCode, 202);

@@ -7,7 +7,7 @@ const clock = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: 
 export function SyncTimeline({ events }: { events: SyncTrace }) {
 	return (
 		<ol className="timeline timeline-vertical timeline-compact timeline-snap-icon sync-timeline" aria-label="同步步驟（台北時間）">
-			{events.map(({ at, step }, index) => {
+			{events.map(({ at, step, evidence }, index) => {
 				const [label, tone] = syncSteps[step];
 				return (
 					<li key={`${step}-${index}`}>
@@ -27,6 +27,27 @@ export function SyncTimeline({ events }: { events: SyncTrace }) {
 						<div className="timeline-end sync-timeline-entry">
 							<span>{label}</span>
 							<time dateTime={new Date(at).toISOString()}>{clock.format(at)}</time>
+							{evidence && (
+								<dl className="sync-step-evidence">
+									{evidence.expected === evidence.observed ? (
+										<div>
+											<dt>已核對</dt>
+											<dd>{evidence.expected}</dd>
+										</div>
+									) : (
+										<>
+											<div>
+												<dt>預期畫面</dt>
+												<dd>{evidence.expected}</dd>
+											</div>
+											<div>
+												<dt>銀行頁面</dt>
+												<dd>{evidence.observed ?? "沒有可辨識的提示文字"}</dd>
+											</div>
+										</>
+									)}
+								</dl>
+							)}
 						</div>
 					</li>
 				);

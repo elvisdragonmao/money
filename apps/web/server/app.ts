@@ -4,7 +4,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
 import { localTimestamp, workspaceSchema } from "../src/data/model.ts";
-import type { SyncMethods, SyncStepReporter, SyncTrace } from "../src/data/syncJob.ts";
+import { syncEvidenceSchema, type SyncMethods, type SyncStepReporter, type SyncTrace } from "../src/data/syncJob.ts";
 import { walletRowsSchema, walletSourceSchema, type WalletSource } from "../src/data/walletImports.ts";
 import { allocateAdvanceExpenses } from "../src/features/flows/fundFlows.ts";
 import { applySync, bankIds, bankStatement, bankSyncMethod, bankUrls, emptyWorkspace, withRegisteredSources, type BankId, type BankReader } from "./bankSync.ts";
@@ -236,9 +236,9 @@ export async function createApp(config: {
 			const outcomes = await Promise.all(
 				selected.map(async bank => {
 					const trace: SyncTrace = [];
-					const step: SyncStepReporter = step => {
+					const step: SyncStepReporter = (step, evidence) => {
 						if (trace.length >= 39) return;
-						const event = { at: Date.now(), step };
+						const event = { at: Date.now(), step, evidence: syncEvidenceSchema.safeParse(evidence).data };
 						trace.push(event);
 						tracking?.update(bank, event);
 					};

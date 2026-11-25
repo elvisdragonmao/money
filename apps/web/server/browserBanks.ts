@@ -2,7 +2,7 @@ import { access, chmod, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
-import { continueBankVerification, loginAtBank, trustedBankUrl } from "./bankLogin.ts";
+import { continueBankVerification, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankStatement, bankUrls, type BankId, type BankOutcome, type BankReader } from "./bankSync.ts";
 
 type Table = { headings: string[]; rows: string[][] };
@@ -124,14 +124,17 @@ export function browserBankReader(directory: string, executablePath: string, con
 		try {
 			progress?.("browser_open");
 			const storageState = join(directory, bank, "storage-state.json");
-			const hasState = await access(storageState).then(
-				() => true,
-				() => false
-			);
+			const hasState =
+				bank !== "cathay" &&
+				(await access(storageState).then(
+					() => true,
+					() => false
+				));
 			if (hasState) {
 				browser = await chromium.launch({ executablePath, headless: true, timeout: 20_000 });
 				context = await browser.newContext({ storageState, locale: "zh-TW", acceptDownloads: report });
 			} else {
+				progress?.("device_profile");
 				context = await openBank(directory, bank, executablePath, true, report);
 			}
 			if (verification?.signal.aborted) return { status: "skipped", detail: "已取消同步" };
@@ -170,7 +173,6 @@ export function browserBankReader(directory: string, executablePath: string, con
 					return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 				}
 				if (!(await loginAtBank(page, bank, credentials, verification))) {
-					progress?.("login_unavailable");
 					return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 				}
 				if (bank === "chinatrust") {
@@ -199,18 +201,34 @@ export function browserBankReader(directory: string, executablePath: string, con
 					if (!(await continueBankVerification(portal, bank, verification))) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 					if (bank === "cathay") {
 						const skipTrust = portal.getByRole("button", { name: "暫時不用", exact: true }).filter({ visible: true });
-						if ((await skipTrust.count()) === 1) await skipTrust.click({ timeout: 6000 });
+						await skipTrust
+							.or(ready(portal))
+							.first()
+							.waitFor({ timeout: 9000 })
+							.catch(() => {});
+						if ((await skipTrust.count()) === 1) {
+							await skipTrust.click({ timeout: 6000 });
+							progress?.("trust_deferred", { expected: "暫時不用", observed: "暫時不用" });
+						}
 					}
 				}
 			}
 			await ready(portal)
 				.waitFor({ timeout: 10_000 })
 				.catch(() => {});
-			if ((await login(portal).isVisible()) || !trustedBankUrl(bank, portal.url())) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+			if (!trustedBankUrl(bank, portal.url())) {
+				progress?.("portal_untrusted");
+				return { status: "error", detail: "網銀導向未驗證的網址" };
+			}
 			const hasAccountPage = await ready(portal)
 				.isVisible()
 				.catch(() => false);
-			if (hasAccountPage) progress?.("login_ready");
+			const accountPageTitle = bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
+			if ((await login(portal).isVisible()) || (bank === "cathay" && !hasAccountPage)) {
+				await unexpectedBankScreen(portal, progress, accountPageTitle);
+				return { status: "error", detail: "銀行登入或裝置驗證未完成" };
+			}
+			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
 			if (bank !== "line" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
 			progress?.("statement_read");
 			const account = bank === "line" ? portal.locator("#account-dropdown") : portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
@@ -234,7 +252,10 @@ export function browserBankReader(directory: string, executablePath: string, con
 				await grid.waitFor({ timeout: 8500 }).catch(() => {});
 				rows = await findTable(portal);
 			}
-			if (!rows?.length) return { status: "error", detail: "網銀未提供可驗證的明細資料" };
+			if (!rows?.length) {
+				await unexpectedBankScreen(portal, progress, "交易日期、摘要與金額的交易明細表");
+				return { status: "error", detail: "網銀未提供可驗證的明細資料" };
+			}
 			const latest = rows.toSorted((a, b) => b.date.localeCompare(a.date))[0];
 			const statement = bankStatement({
 				accounts: [{ key: "default-twd", name: bank === "line" ? "LINE Bank 臺幣帳戶" : "臺幣帳戶", currency: "TWD", balanceMinor: latest.balanceMinor }],

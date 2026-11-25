@@ -4,7 +4,7 @@ import type { Page } from "playwright-core";
 import { z } from "zod";
 import { currencies } from "../src/data/model.ts";
 import type { SyncStepReporter } from "../src/data/syncJob.ts";
-import { continueBankVerification, loginAtBank, trustedBankUrl } from "./bankLogin.ts";
+import { continueBankVerification, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankNames, bankStatement, type BankOutcome, type BankStatement } from "./bankSync.ts";
 import type { Verification } from "./syncJobs.ts";
 
@@ -141,7 +141,10 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		.first()
 		.waitFor({ timeout: 8000 })
 		.catch(() => {});
-	if ((await csv.count()) !== 1) return { status: "error", detail: "未找到可直接下載的官方 CSV 明細" };
+	if ((await csv.count()) !== 1) {
+		await unexpectedBankScreen(page, progress, "CSV、Download CSV 或下載 CSV");
+		return { status: "error", detail: "未找到可直接下載的官方 CSV 明細" };
+	}
 	const download = page.waitForEvent("download", { timeout: 145_000 }).catch(() => undefined);
 	await csv.click({ timeout: 7000 });
 	const next = await Promise.race([
