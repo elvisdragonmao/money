@@ -176,7 +176,10 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 			ref={ref}
 			className="modal"
 			aria-label={title}
-			onCancel={close}
+			onCancel={event => {
+				event.preventDefault();
+				close();
+			}}
 			onClick={event => {
 				if (event.target === event.currentTarget) close();
 			}}

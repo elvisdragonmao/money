@@ -4,6 +4,8 @@ import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, use
 import { type FundFlow, type Transaction, type Workspace, syncErrorCount, localTimestamp, DEMO_DAY } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
 import { api, getSession } from "@/data/server";
+import type { SyncJob } from "@/data/syncJob";
+import SyncVerification from "@/features/sync/SyncVerification";
 import { useWorkspace } from "@/data/workspace";
 import Review from "@/features/review/Review";
 import { Brand, Button, Field } from "@/ui/components";
@@ -52,6 +54,8 @@ export function App() {
 	const [mobile, setMobile] = useState(false);
 	const [editor, setEditor] = useState<TransactionEdit>();
 	const [syncing, setSyncing] = useState(false);
+	const [syncJob, setSyncJob] = useState<SyncJob>();
+	const syncRequest = useRef<AbortController>(undefined);
 	const [notice, setNotice] = useState<{ message: string; undo?: () => void; id: number }>();
 	const noticeId = useRef(0);
 	const syncLock = useRef(false);
@@ -65,6 +69,8 @@ export function App() {
 	const active = navigation.find(link => link.id === (route === "analysis" ? "overview" : route));
 	const pending = data?.transactions.filter(row => row.status === "pending").length ?? 0;
 	const syncErrors = data ? syncErrorCount(data) : 0;
+	const challenges = syncJob?.status === "running" ? syncJob.challenges : [];
+	const challenge = challenges[0];
 	const loggedOut = (live ? !auth.data?.authenticated || workspace.expired : !signedIn) || route === "login";
 
 	useEffect(() => {
@@ -118,6 +124,8 @@ export function App() {
 	async function session(next: boolean, password?: string) {
 		if (live) {
 			const result = next ? await api("/api/session", "POST", { password }) : await api("/api/session", "DELETE");
+			syncRequest.current?.abort();
+			setSyncJob(undefined);
 			workspace.clear();
 			queryClient.setQueryData(sessionKey, result);
 		} else {
@@ -141,7 +149,9 @@ export function App() {
 		setSyncing(true);
 		try {
 			if (live) {
-				const run = await workspace.sync(id);
+				const request = new AbortController();
+				syncRequest.current = request;
+				const run = await workspace.sync(id, setSyncJob, request.signal);
 				notify(`${run.result} · 新增 ${run.count} 筆待核對記錄`);
 				return;
 			}
@@ -157,9 +167,11 @@ export function App() {
 			const detail = imported ? `新增 ${imported} 筆待核對記錄` : "沒有新記錄";
 			notify(`同步${partial ? "部分完成" : "完成"}，${detail}${saved ? "" : "（僅保留在本次頁面）"}`);
 		} catch (error) {
-			notify(error instanceof Error ? error.message : "無法完成同步");
+			if (!syncRequest.current?.signal.aborted) notify(error instanceof Error ? error.message : "無法完成同步");
 		} finally {
 			syncLock.current = false;
+			syncRequest.current = undefined;
+			setSyncJob(undefined);
 			setSyncing(false);
 		}
 	}
@@ -360,6 +372,15 @@ export function App() {
 						/>
 					)}
 				</Suspense>
+				{syncJob && challenge && (
+					<SyncVerification
+						key={challenge.id}
+						job={syncJob.id}
+						challenge={challenge}
+						name={data.sources.find(source => source.id === challenge.source)?.name ?? challenge.source}
+						remaining={challenges.length}
+					/>
+				)}
 				<div className="notice-area" aria-live="polite">
 					<AnimatePresence initial={false}>
 						{notice && (

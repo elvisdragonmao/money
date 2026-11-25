@@ -5,10 +5,12 @@ import Fastify from "fastify";
 import { z } from "zod";
 import { localTimestamp, workspaceSchema } from "../src/data/model.ts";
 import { allocateAdvanceExpenses } from "../src/features/flows/fundFlows.ts";
-import { applySync, bankIds, bankStatement, bankUrls, emptyWorkspace, type BankId, type BankReader } from "./bankSync.ts";
+import { applySync, bankIds, bankStatement, bankUrls, emptyWorkspace, withRegisteredSources, type BankId, type BankReader } from "./bankSync.ts";
 import { openWorkspace, preserveSyncedData } from "./database.ts";
 import { handleMcp } from "./mcp.ts";
 import { loadModelCatalog } from "./modelCatalog.ts";
+import { createSyncJobs, type Verification } from "./syncJobs.ts";
+import { openVault } from "./vault.ts";
 
 const cookieName = "em_money_session";
 const sessionMs = 7 * 24 * 60 * 60 * 1000;
@@ -18,10 +20,13 @@ const bankId = z.enum(bankIds);
 const authBody = z.object({ password: z.string().min(1).max(256) });
 const updateBody = z.object({ revision: z.number().int().nonnegative(), data: workspaceSchema });
 const syncBody = z.object({ source: bankId.optional() }).default({});
+const jobParams = z.object({ id: z.uuid() });
+const challengeParams = jobParams.extend({ challenge: z.uuid() });
+const challengeBody = z.object({ code: z.string().trim().min(1).max(16) }).nullable();
 const sourceBody = z.object({ status: z.enum(["off", "auth"]) });
 
 export async function createApp(config: {
-	password: string;
+	password?: string | (() => string);
 	path: string;
 	origin: string;
 	publicDir?: string;
@@ -31,9 +36,33 @@ export async function createApp(config: {
 	mcpToken?: string;
 	timer?: boolean;
 }) {
-	if (config.password.length < 12) throw new Error("帳本密碼至少需 12 個字元");
+	const vault = openVault(config.path);
+	try {
+		await vault.initialize(() => (typeof config.password === "function" ? config.password() : (config.password ?? "")));
+	} catch (error) {
+		vault.close();
+		throw error;
+	}
 	const app = Fastify({ logger: false, bodyLimit: 25 * 1024 * 1024 });
 	const database = openWorkspace(config.path, emptyWorkspace());
+	const sources = new Set(database.read().data.sources.map(source => source.id));
+	if (bankIds.some(id => !sources.has(id))) database.change(withRegisteredSources);
+	const unlocked = new Map<string, { key: Buffer; expires: number; timer: NodeJS.Timeout }>();
+	function forget(owner: string) {
+		const entry = unlocked.get(owner);
+		if (!entry) return;
+		clearTimeout(entry.timer);
+		entry.key.fill(0);
+		unlocked.delete(owner);
+	}
+	function active(owner: string) {
+		const entry = unlocked.get(owner);
+		if (!entry) return false;
+		const now = Date.now();
+		if (entry.expires > now && database.hasSession(owner, now)) return true;
+		forget(owner);
+		return false;
+	}
 	const secure = config.origin.startsWith("https:");
 	const failures = { count: 0, reset: 0 };
 	let syncing = false;
@@ -56,7 +85,7 @@ export async function createApp(config: {
 			return;
 		}
 		const token = request.cookies[cookieName];
-		if (!token || !database.hasSession(hash(token), Date.now())) return reply.code(401).send({ error: "請重新登入" });
+		if (!token || !active(hash(token))) return reply.code(401).send({ error: "請重新登入" });
 	});
 	app.setErrorHandler((error, _request, reply) => {
 		if (error instanceof z.ZodError) return reply.code(400).send({ error: "資料格式有誤" });
@@ -66,9 +95,9 @@ export async function createApp(config: {
 	app.get("/api/health", () => ({ ok: true }));
 	app.get("/api/session", request => {
 		const token = request.cookies[cookieName];
-		return { backend: true, authenticated: !!token && database.hasSession(hash(token), Date.now()) };
+		return { backend: true, authenticated: !!token && active(hash(token)) };
 	});
-	app.post("/api/session", (request, reply) => {
+	app.post("/api/session", async (request, reply) => {
 		const now = Date.now();
 		if (failures.reset <= now) {
 			failures.reset = now + 5 * 60 * 1000;
@@ -76,19 +105,40 @@ export async function createApp(config: {
 		}
 		if (failures.count >= 8) return reply.code(429).send({ error: "嘗試次數過多，請稍後再試" });
 		const { password } = authBody.parse(request.body);
-		if (!equal(password, config.password)) {
-			failures.count++;
+		failures.count++;
+		const key = await vault.unlock(password);
+		if (!key) {
 			return reply.code(401).send({ error: "密碼不正確" });
 		}
-		if (request.cookies[cookieName]) database.revokeSession(hash(request.cookies[cookieName]));
+		if (request.cookies[cookieName]) {
+			const owner = hash(request.cookies[cookieName]);
+			jobs.cancel(owner);
+			forget(owner);
+			database.revokeSession(owner);
+		}
 		const token = randomBytes(32).toString("base64url");
-		database.createSession(hash(token), now, now + sessionMs);
+		for (const [owner, entry] of unlocked) if (entry.expires <= now) forget(owner);
+		const owner = hash(token);
+		database.createSession(owner, now, now + sessionMs);
+		const timer = setTimeout(
+			() => {
+				jobs.cancel(owner);
+				forget(owner);
+			},
+			Math.max(0, now + sessionMs - Date.now())
+		).unref();
+		unlocked.set(owner, { key, expires: now + sessionMs, timer });
 		failures.count = 0;
 		return reply.setCookie(cookieName, token, { path: "/", httpOnly: true, sameSite: "strict", secure, maxAge: sessionMs / 1000 }).send({ backend: true, authenticated: true });
 	});
 	app.delete("/api/session", (request, reply) => {
 		const token = request.cookies[cookieName];
-		if (token) database.revokeSession(hash(token));
+		if (token) {
+			const owner = hash(token);
+			jobs.cancel(owner);
+			forget(owner);
+			database.revokeSession(owner);
+		}
 		return reply.clearCookie(cookieName, { path: "/", httpOnly: true, sameSite: "strict", secure }).send({ backend: true, authenticated: false });
 	});
 	app.get("/api/workspace", () => database.read());
@@ -116,7 +166,7 @@ export async function createApp(config: {
 		return { ...state, authorizationUrl: status === "auth" ? bankUrls[id] : undefined };
 	});
 
-	async function sync(trigger: "manual" | "scheduled", source?: BankId) {
+	async function sync(trigger: "manual" | "scheduled", source?: BankId, verification?: (bank: BankId) => Verification) {
 		if (syncing) return undefined;
 		syncing = true;
 		try {
@@ -125,7 +175,10 @@ export async function createApp(config: {
 			const outcomes = await Promise.all(
 				selected.map(async bank => ({
 					bank,
-					outcome: data.sources.find(item => item.id === bank)?.status === "off" ? { status: "skipped" as const, detail: "已撤銷連線" } : await config.readBank(bank)
+					outcome:
+						data.sources.find(item => item.id === bank)?.status === "off"
+							? { status: "skipped" as const, detail: "已撤銷連線" }
+							: await config.readBank(bank, verification?.(bank)).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }))
 				}))
 			);
 			const current = database.change(data => {
@@ -142,6 +195,42 @@ export async function createApp(config: {
 	app.post("/api/sync", async (request, reply) => {
 		const current = await sync("manual", syncBody.parse(request.body).source);
 		return current ?? reply.code(409).send({ error: "正在同步" });
+	});
+	const jobs = createSyncJobs(
+		async (owner, source, verification) =>
+			(
+				await sync("manual", source, bank => ({
+					...verification(bank),
+					credentials: () => {
+						const entry = unlocked.get(owner);
+						return entry && active(owner) ? vault.credentials(entry.key)[bank] : undefined;
+					}
+				}))
+			)?.data.runs[0]
+	);
+	app.post("/api/sync/jobs", (request, reply) => {
+		const owner = hash(request.cookies[cookieName]!);
+		const { source } = syncBody.parse(request.body);
+		const job = jobs.start(owner, source);
+		return job ? reply.code(202).send(job) : reply.code(409).send({ error: "正在同步" });
+	});
+	app.get("/api/sync/jobs/:id", (request, reply) => {
+		const { id } = jobParams.parse(request.params);
+		return jobs.read(hash(request.cookies[cookieName]!), id) ?? reply.code(404).send({ error: "找不到這次同步" });
+	});
+	app.get("/api/sync/jobs/:id/challenges/:challenge/image", (request, reply) => {
+		const { id, challenge } = challengeParams.parse(request.params);
+		const image = jobs.image(hash(request.cookies[cookieName]!), id, challenge);
+		if (!image) return reply.code(404).send({ error: "驗證圖片已失效" });
+		return reply.type("image/png").send(image);
+	});
+	app.post("/api/sync/jobs/:id/challenges/:challenge", (request, reply) => {
+		const { id, challenge } = challengeParams.parse(request.params);
+		const answer = challengeBody.parse(request.body);
+		const result = jobs.answer(hash(request.cookies[cookieName]!), id, challenge, answer?.code);
+		if (result === "missing") return reply.code(409).send({ error: "這次驗證已失效" });
+		if (result === "invalid") return reply.code(400).send({ error: "請確認驗證碼格式" });
+		return reply.code(204).send();
 	});
 	app.post("/api/connector-result/:id", (request, reply) => {
 		const bank = z.object({ id: bankId }).parse(request.params).id;
@@ -185,6 +274,9 @@ export async function createApp(config: {
 		}, 30_000);
 	app.addHook("onClose", async () => {
 		if (timer) clearInterval(timer);
+		await jobs.close();
+		for (const owner of unlocked.keys()) forget(owner);
+		vault.close();
 		database.close();
 	});
 	return app;

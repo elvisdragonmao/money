@@ -42,7 +42,11 @@ export default function Sources({ data, update, notify, sync, syncing, connect }
 	}
 	return (
 		<>
-			<PageHead title="資料同步" />
+			<PageHead title="資料同步">
+				<Button variant="primary" onClick={() => sync()} disabled={syncing}>
+					{syncing ? "同步中…" : "立即同步"}
+				</Button>
+			</PageHead>
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>

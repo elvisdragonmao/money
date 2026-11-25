@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type Workspace, workspaceSchema } from "@/data/model";
 import { ApiError, api, fetchWorkspace, stateSchema, type ServerState } from "@/data/server";
+import { syncJobSchema, type SyncJob } from "@/data/syncJob";
 import { allocateAdvanceExpenses } from "@/features/flows/fundFlows";
 import { additionalSources } from "@/features/sync/sourceCatalog";
 import { seed } from "@/data/seed";
@@ -76,11 +77,17 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		});
 		return true;
 	}
-	async function sync(source?: string) {
+	async function sync(source: string | undefined, progress: (job: SyncJob) => void, signal: AbortSignal) {
 		await pending.current;
-		const result = stateSchema.parse(await api("/api/sync", "POST", { source }));
-		reconcile(result);
-		return result.data.runs[0];
+		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { source }, signal));
+		while (job.status === "running") {
+			progress(job);
+			await new Promise(resolve => setTimeout(resolve, 750));
+			job = syncJobSchema.parse(await api(`/api/sync/jobs/${job.id}`, "GET", undefined, signal));
+		}
+		if (job.status === "failed") throw new Error("未能完成同步");
+		reconcile(await fetchWorkspace(signal));
+		return job;
 	}
 	async function setConnection(source: string, status: "off" | "auth") {
 		await pending.current;

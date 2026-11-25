@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"bank:authorize": "node --env-file-if-exists=.env server/authorizeBank.ts",
+		"bank:import-credentials": "node --env-file-if-exists=.env server/importCredentials.ts",
 		"build": "tsc --noEmit && vite build",
 		"dev": "vite",
 		"preview": "vite preview",

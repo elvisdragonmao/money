@@ -4,26 +4,40 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { applyRule, currencies, localTimestamp, type Source, type SyncRun, type Transaction, type Workspace } from "../src/data/model.ts";
 
+import type { Verification } from "./syncJobs.ts";
+
 const runConnector = promisify(execFile);
 export const bankUrls = {
 	cathay: "https://www.cathaybk.com.tw/mybank/",
 	chinatrust: "https://www.ctbcbank.com/twrbo/zh_tw/index.html",
 	line: "https://accessibility.linebank.com.tw/login",
 	taishin: "https://richart.tw/WebBank/users/login?lang=zh-tw",
-	post: "https://ipost.post.gov.tw/"
+	post: "https://ipost.post.gov.tw/",
+	jkpay: "https://www.jkopay.com/",
+	paypal: "https://www.paypal.com/tw/signin",
+	wise: "https://wise.com/login/",
+	etherfi: "https://www.ether.fi/app/cash/transaction-history",
+	polymarket: "https://polymarket.com/"
 };
 export type BankId = keyof typeof bankUrls;
-const bankNames: Record<BankId, string> = {
+export const bankNames: Record<BankId, string> = {
 	cathay: "國泰世華",
 	chinatrust: "中國信託",
 	line: "LINE Bank",
 	taishin: "台新 Richart",
-	post: "中華郵政"
+	post: "中華郵政",
+	jkpay: "街口支付",
+	paypal: "PayPal",
+	wise: "Wise",
+	etherfi: "ether.fi Cash",
+	polymarket: "Polymarket"
 };
 export const bankIds = Object.keys(bankUrls) as BankId[];
 
+const sourceType = (id: BankId) => (id === "polymarket" ? ("投資" as const) : ["jkpay", "paypal", "wise", "etherfi"].includes(id) ? ("電子支付" as const) : ("銀行帳戶" as const));
+
 const accountId = z.string().trim().min(1).max(120);
-const accountKind = z.enum(["銀行帳戶", "信用卡", "電子支付"]);
+const accountKind = z.enum(["銀行帳戶", "信用卡", "電子支付", "投資"]);
 const stmtSchema = z
 	.object({
 		accounts: z
@@ -45,6 +59,7 @@ const stmtSchema = z
 					id: z.string().trim().min(1).max(160).optional(),
 					date: z.iso.date(),
 					posted: z.iso.date().optional(),
+					kind: z.enum(["income", "expense", "transfer"]).optional(),
 					memo: z.string().trim().min(1).max(500),
 					amountMinor: z
 						.number()
@@ -61,7 +76,7 @@ const stmtSchema = z
 	});
 export type BankStatement = z.infer<typeof stmtSchema>;
 export type BankOutcome = { statement: BankStatement } | { status: "error" | "skipped"; detail: string };
-export type BankReader = (bank: BankId) => Promise<BankOutcome>;
+export type BankReader = (bank: BankId, verification?: Verification) => Promise<BankOutcome>;
 
 export function emptyWorkspace(): Workspace {
 	return {
@@ -72,7 +87,7 @@ export function emptyWorkspace(): Workspace {
 			id,
 			name: bankNames[id],
 			initial: bankNames[id].slice(0, 1),
-			type: "銀行帳戶",
+			type: sourceType(id),
 			status: "auth",
 			report: "帳戶交易明細",
 			tone: "blue"
@@ -81,6 +96,11 @@ export function emptyWorkspace(): Workspace {
 		rules: [],
 		schedule: { enabled: true, time: "05:00" }
 	};
+}
+
+export function withRegisteredSources(data: Workspace): Workspace {
+	const known = new Set(data.sources.map(source => source.id));
+	return { ...data, sources: [...data.sources, ...emptyWorkspace().sources.filter(source => !known.has(source.id))] };
 }
 
 export function connectorReader(program: string | undefined, configured: ReadonlySet<string>): BankReader {
@@ -141,7 +161,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		const id = `tx-${entry.id ? keyOf(bank, account, entry.id) : keyOf(bank, signature, occurrence)}`;
 		const existing = rows.get(id);
 		const amount = Math.abs(entry.amountMinor) / 100;
-		const kind = entry.amountMinor > 0 ? "income" : "expense";
+		const kind = entry.kind ?? (entry.amountMinor > 0 ? "income" : "expense");
 		if (existing) {
 			if (existing.amount === amount && existing.posted === entry.posted && existing.raw === entry.memo && existing.date === entry.date) {
 				duplicates++;
@@ -162,7 +182,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			amount,
 			kind,
 			status: "pending",
-			review: "category",
+			review: kind === "transfer" ? "transfer" : "category",
 			externalKey: id
 		};
 		rows.set(id, applyRule(row, data.rules));

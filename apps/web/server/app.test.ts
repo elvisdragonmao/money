@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 import { createApp } from "./app.ts";
-import { bankStatement } from "./bankSync.ts";
+import { bankIds, bankStatement } from "./bankSync.ts";
+import { openVault } from "./vault.ts";
 import { parseDepositTable } from "./browserBanks.ts";
 
 test("imports provider rows once and rejects stale edits to a synchronized ledger", async () => {
@@ -66,4 +71,114 @@ test("parses signed amounts and dates from both netbank table formats", () => {
 	const twoColumns = parseDepositTable({ headings: ["交易日", "摘要", "存入金額", "支出金額", "餘額"], rows: [["115/11/25", "交易", "-", "1,000", "4,000"]] });
 	assert.deepEqual(twoColumns, [{ date: "2026-11-25", memo: "交易", amountMinor: -100000, balanceMinor: 400000 }]);
 	assert.throws(() => parseDepositTable({ headings: ["時間", "摘要", "金額"], rows: [["2026年11月25日", "交易", "NT$1,000"]] }));
+});
+
+test("validates challenges of parallel providers and scopes images to the initiating session", async () => {
+	const reads: string[] = [];
+	const supplied: (string | undefined)[] = [];
+	const config = {
+		password: "fixture-only-password",
+		path: ":memory:",
+		origin: "http://localhost:4317",
+		configuredBanks: new Set(bankIds),
+		readBank: async (bank: (typeof bankIds)[number], verification?: import("./syncJobs.ts").Verification) => {
+			reads.push(bank);
+			if (bank === "post") supplied.push(await verification?.ask({ kind: "image", image: Buffer.from("fake-png") }));
+			if (bank === "cathay") supplied.push(await verification?.ask({ kind: "sms" }));
+			return { status: "skipped" as const, detail: "測試" };
+		}
+	};
+	const app = await createApp(config);
+	try {
+		const signIn = async () => {
+			const response = await app.inject({ method: "POST", url: "/api/session", payload: { password: config.password } });
+			assert.equal(response.statusCode, 200);
+			return { cookie: String(response.headers["set-cookie"]).split(";")[0] };
+		};
+		const headers = await signIn();
+		const other = await signIn();
+		const started = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: {} });
+		assert.equal(started.statusCode, 202, started.body);
+		assert.deepEqual(reads, bankIds);
+		const url = `/api/sync/jobs/${started.json().id}`;
+		const state = (await app.inject({ url, headers })).json();
+		assert.equal(state.challenges.length, 2);
+		assert.equal(JSON.stringify(state).includes("fake-png"), false);
+		const [sms, image] = state.challenges;
+		const prompt = `${url}/challenges/${image.id}`;
+		assert.equal((await app.inject({ url: `${prompt}/image`, headers: other })).statusCode, 404);
+		const png = await app.inject({ url: `${prompt}/image`, headers });
+		assert.equal(png.body, "fake-png");
+		assert.equal(png.headers["cache-control"], "no-store");
+		const post = (path: string, payload: object | string) => app.inject({ method: "POST", url: path, headers: { ...headers, "Content-Type": "application/json" }, payload });
+		assert.equal((await post(`${url}/challenges/${sms.id}`, { code: "invalid" })).statusCode, 400);
+		assert.equal((await post(`${url}/challenges/${sms.id}`, { code: "123456" })).statusCode, 204);
+		assert.equal((await post(prompt, "null")).statusCode, 204);
+		assert.equal((await app.inject({ url: `${prompt}/image`, headers })).statusCode, 404);
+		await setTimeout(5);
+		assert.deepEqual(supplied, ["123456", undefined]);
+		assert.equal((await app.inject({ url, headers })).json().status, "done");
+
+		reads.length = 0;
+		assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "wise" } })).statusCode, 202);
+		assert.deepEqual(reads, ["wise"]);
+	} finally {
+		await app.close();
+	}
+});
+
+test("bank credentials are encrypted by the ledger password and absent from workspace data", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "em-money-vault-test-"));
+	const path = join(folder, "ledger.sqlite");
+	const vault = openVault(path);
+	try {
+		const password = "fixture-ledger-verified";
+		await vault.initialize(() => password);
+		assert.equal(await vault.unlock("wrong-password"), undefined);
+		const key = (await vault.unlock(password))!;
+		const secret = "secret-only-in-test";
+		vault.store(key, { line: { username: "fixture", password: secret } });
+		assert.equal(vault.credentials(key).line?.password, secret);
+		key.fill(0);
+		let readSecret: string | undefined;
+		let readSource: string | undefined;
+		const app = await createApp({
+			path,
+			origin: "http://localhost:4317",
+			configuredBanks: new Set(["line"]),
+			password: () => {
+				throw Error("ledger password must come from SQLite verifier");
+			},
+			readBank: async (source, verification) => {
+				readSecret = verification?.credentials?.()?.password;
+				readSource = source;
+				return { status: "skipped", detail: "測試" };
+			}
+		});
+		try {
+			const login = await app.inject({ method: "POST", url: "/api/session", payload: { password } });
+			assert.equal(login.statusCode, 200, login.body);
+			const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+			const workspace = await app.inject({ url: "/api/workspace", headers });
+			assert.equal(workspace.body.includes(secret), false);
+			const job = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "line" } });
+			assert.equal(job.statusCode, 202);
+			const url = `/api/sync/jobs/${job.json().id}`;
+			let state = (await app.inject({ url, headers })).json();
+			for (let i = 0; i < 20 && state.status === "running"; i++) {
+				await setTimeout(10);
+				state = (await app.inject({ url, headers })).json();
+			}
+			assert.equal(state.status, "done");
+			assert.equal(readSecret, secret);
+			assert.equal(readSource, "line");
+		} finally {
+			await app.close();
+		}
+		assert.equal((await readFile(path)).includes(secret), false);
+		assert.equal((await readFile(path)).includes(password), false);
+	} finally {
+		vault.close();
+		await rm(folder, { recursive: true, force: true });
+	}
 });
