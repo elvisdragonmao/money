@@ -23,7 +23,7 @@ export async function openBank(browserDir: string, bank: BankId, executablePath:
 	const directory = join(browserDir, bank);
 	await mkdir(directory, { mode: 0o700, recursive: true });
 	await chmod(directory, 0o700);
-	if (bank === "chinatrust") return openChromeProfile(directory, executablePath);
+	if (bank === "chinatrust" || bank === "wise") return openChromeProfile(directory, executablePath);
 	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000 });
 }
 
@@ -67,7 +67,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			progress?.("browser_open");
 			const storageState = join(directory, bank, "storage-state.json");
 			const hasState =
-				!["cathay", "chinatrust", "line", "taishin"].includes(bank) &&
+				!["cathay", "chinatrust", "line", "taishin", "post", "wise"].includes(bank) &&
 				(await access(storageState).then(
 					() => true,
 					() => false
@@ -81,6 +81,13 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			if (verification?.signal.aborted) return { status: "skipped", detail: "已取消同步" };
 			verification?.signal.addEventListener("abort", cancel, { once: true });
+			const observeDialogs = (tab: Page) =>
+				tab.on("dialog", async dialog => {
+					progress?.("screen_unexpected", { expected: "銀行登入與明細查詢正常回應", observed: dialog.message().slice(0, 340) });
+					await dialog.dismiss().catch(() => {});
+				});
+			context.pages().forEach(observeDialogs);
+			context.on("page", observeDialogs);
 			const page = context.pages()[0] ?? (await context.newPage());
 			if (bank === "chinatrust") await page.setViewportSize({ width: 1440, height: 1000 });
 			if (report) {

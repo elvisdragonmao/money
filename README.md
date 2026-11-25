@@ -20,7 +20,7 @@
 
 ## Ubuntu Server 執行環境
 
-正式服務可使用 Docker。容器包含 Node.js 26、Chromium、Xvfb 和中文字型，並以非 root 使用者執行。中國信託使用一般 Chrome 模式，在 Linux 沒有 `DISPLAY` 時自動啟動 Xvfb 虛擬螢幕；每次同步結束會關閉瀏覽器與該次虛擬螢幕。其他來源依各自讀取方式啟動。瀏覽器的除錯連線只綁定容器內的 loopback。
+正式服務可使用 Docker。容器包含 Node.js 26、Chromium、Xvfb 和中文字型，並以非 root 使用者執行。中國信託與 Wise 使用一般 Chrome 模式，在 Linux 沒有 `DISPLAY` 時自動啟動 Xvfb 虛擬螢幕；每次同步結束會關閉瀏覽器與該次虛擬螢幕。其他來源依各自讀取方式啟動。瀏覽器的除錯連線只綁定容器內的 loopback。
 
 ```sh
 docker build -t em-money .

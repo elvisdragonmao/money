@@ -98,7 +98,7 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 				const promptLines = body.innerText
 					.split(/\r?\n/)
 					.filter(line =>
-						/必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|匯出失敗|查無明細|查詢失敗/i.test(
+						/必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|Turnstile error|Captcha verification failed|We couldn't log you in|that email or password didn't work|安全驗證|匯出失敗|查無明細|查詢失敗/i.test(
 							line
 						)
 					);
@@ -246,6 +246,16 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 			{ timeout: 5000 }
 		);
 		await field(page, "#btnGeneralLogin").click({ trial: true, timeout: 7000 });
+	}
+	if (bank === "post") {
+		const notice = page.locator(".ngdialog:visible").filter({ hasText: "請勿依他人指示操作，以維護帳戶安全。" });
+		if ((await notice.count()) === 1) {
+			const close = notice.getByRole("button", { name: "關閉", exact: true });
+			if ((await close.count()) !== 1) return false;
+			await close.click({ timeout: 5000 });
+			await notice.waitFor({ state: "hidden", timeout: 5000 });
+			verification.step?.("notice_dismissed", { expected: "防詐公告、關閉", observed: "已關閉防詐公告" });
+		}
 	}
 	const names = coordinates[bank as keyof typeof coordinates];
 	const submit =

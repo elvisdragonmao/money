@@ -128,7 +128,10 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		if (!(await continueBankVerification(page, provider, verification))) return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 		if (entry && !(await login.count())) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
 	}
-	if (await login.count()) return { status: "error", detail: "此來源的網頁登入尚未完成", requiresAuthorization: true };
+	if (await login.count()) {
+		await unexpectedBankScreen(page, progress, `${bankNames[provider]} 登入成功後的交易活動或報表頁`);
+		return { status: "error", detail: "此來源的網頁登入尚未完成", requiresAuthorization: true };
+	}
 	progress?.("report_read");
 	if ((await reportAccess.count()) === 1 && !(await exportButton.count())) await reportAccess.click({ timeout: 6000 });
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
