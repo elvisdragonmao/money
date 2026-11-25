@@ -1,5 +1,5 @@
 import { outstandingAdvances } from "@/features/flows/fundFlows";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { assetSummary, cashFlow, DEMO_DAY, getPayment, isFlowTransfer, money, meals, rates, shortDate, standardAmount, totals, type Transaction, type Workspace } from "@/data/model";
 import Chart, { axis, plotColors, plotGrid, tooltip } from "@/features/insights/Chart";
 import { Badge, Button, Empty, PanelTitle } from "@/ui/components";
@@ -146,9 +146,15 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 					className="short-chart"
 					onSelect={(_, index) => choose(index)}
 					option={{
-						grid: { ...plotGrid, top: 13, bottom: 30 },
+						grid: { ...plotGrid, top: 13, bottom: 30, outerBoundsMode: "same" },
 						tooltip: { ...tooltip, trigger: "axis", valueFormatter: value => money(Number(value)) },
-						xAxis: { ...axis, type: "category", data: groups.map(group => group.label) },
+						xAxis: {
+							...axis,
+							type: "category",
+							axisLine: { show: true, onZero: true, lineStyle: { color: "#a3b2b8" } },
+							axisLabel: { ...axis.axisLabel, showMinLabel: true, showMaxLabel: true },
+							data: groups.map(group => group.label)
+						},
 						yAxis: {
 							...axis,
 							type: "value",
@@ -161,16 +167,18 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 							{
 								name: "收入",
 								type: "bar",
-								barMaxWidth: 18,
+								stack: "收支",
+								barMaxWidth: 24,
 								data: groups.map(group => group.income),
 								itemStyle: { color: palette.income, borderRadius: [3, 3, 0, 0] }
 							},
 							{
 								name: "支出",
 								type: "bar",
-								barMaxWidth: 18,
-								data: groups.map(group => group.expense),
-								itemStyle: { color: palette.expense, borderRadius: [3, 3, 0, 0] }
+								stack: "收支",
+								barMaxWidth: 24,
+								data: groups.map(group => -group.expense),
+								itemStyle: { color: palette.expense, borderRadius: [0, 0, 3, 3] }
 							},
 							{
 								name: "現金淨流",
@@ -211,7 +219,7 @@ export const expenseRows = (rows: Transaction[]) =>
 		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row))
 		.flatMap(row => (row.kind === "expense" ? [row] : (row.kind === "advance" || row.kind === "split") && row.own ? [{ ...row, amount: row.own }] : []));
 export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
-function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {
+export function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {
 	const groups = new Map<string, { value: number; rows: Transaction[] }>();
 	for (const row of rows) {
 		const name = key(row);
@@ -223,7 +231,7 @@ function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction)
 	return [...groups].map(([name, group]) => ({ name, ...group })).sort((a, b) => b.value - a.value);
 }
 
-export function BreakdownTree({ title, data, rows }: { title: string; data: Workspace; rows: Transaction[] }) {
+export function BreakdownTree({ title, data, rows, footer }: { title: string; data: Workspace; rows: Transaction[]; footer?: ReactNode }) {
 	const [selected, select] = useState("");
 	const categories = groupRows(rows, data, row => row.category ?? "其他");
 	const current = categories.find(group => group.name === selected);
@@ -294,6 +302,7 @@ export function BreakdownTree({ title, data, rows }: { title: string; data: Work
 			) : (
 				<Empty text="此期間沒有符合的交易" />
 			)}
+			{footer && <div className="chart-footer">{footer}</div>}
 		</section>
 	);
 }
@@ -549,6 +558,13 @@ function HistoryChart({ data, title, balance, span, accountIds }: { data: Worksp
 	);
 }
 
+const institutionMarks = new Map([
+	["cathay", "cathy.svg"],
+	["line", "linebank.svg"],
+	["ipass", "ipass.svg"],
+	["wise", "wise.png"]
+]);
+
 export function AssetSection({ data }: { data: Workspace }) {
 	const [institutionsOpen, setInstitutionsOpen] = useState<string[]>([]);
 	const value = assetSummary(data, outstandingAdvances(data));
@@ -571,6 +587,7 @@ export function AssetSection({ data }: { data: Workspace }) {
 				<PanelTitle>機構與帳戶</PanelTitle>
 				{[...banks].map(([id, entries]) => {
 					const label = data.sources.find(source => source.id === id)?.name ?? entries[0].account.name;
+					const mark = institutionMarks.get(id);
 					return (
 						<details
 							key={id}
@@ -584,8 +601,10 @@ export function AssetSection({ data }: { data: Workspace }) {
 								<span aria-hidden="true" className="details-caret">
 									▸
 								</span>
-								<span>
-									{label} <Badge>{entries.length} 個項目</Badge>
+								<span className="institution-name">
+									{mark && <img className="institution-mark" src={`/institutions/${mark}`} alt="" width="29" height="29" />}
+									<span>{label}</span>
+									<Badge>{entries.length} 個項目</Badge>
 								</span>
 								<strong>{money(total(entries))}</strong>
 							</summary>

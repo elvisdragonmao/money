@@ -2998,18 +2998,98 @@ details summary::-webkit-details-marker {
 	line-height: 1.2;
 	overflow-wrap: anywhere;
 }
-.asset-stat-grid {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 14px;
-	margin-bottom: 15px;
+.account-available > div {
+	align-content: start;
 }
-@media (max-width: 785px) {
-	.asset-stat-grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+.account-positions .text-link {
+	width: fit-content;
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.accounts-table {
+	min-width: 650px;
+}
+.accounts-table.table :is(th, td, .badge, .control) {
+	font-size: 14px;
+}
+.institution-detail > summary {
+	cursor: pointer;
+	min-height: 49px;
+	margin-inline: -14px;
+	padding-inline: 14px;
+}
+.institution-detail > summary:hover {
+	background: var(--color-base-200);
+}
+.institution-name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 7px;
+}
+.institution-mark {
+	flex: none;
+	object-fit: contain;
+	border-radius: 5px;
+}
+.chart-footer {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: auto;
+	padding: 2px 14px 12px;
+}
+.spending-analysis {
+	display: grid;
+	gap: 14px;
+}
+.spending-analysis .panel-title > h2 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.analysis-treemap {
+	height: clamp(245px, 33vw, 390px);
+	margin: 0 14px 12px;
+}
+.analysis-trend {
+	height: 245px;
+}
+.analysis-table.table tbody th {
+	height: auto;
+	background: transparent;
+	border-block: 0;
+	border-bottom: 1px solid #e6eaea;
+}
+.analysis-table.table td {
+	height: 41px;
+}
+.analysis-table .numeric-col {
+	white-space: nowrap;
+}
+.analysis-category {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	min-height: 24px;
+}
+.analysis-category:hover {
+	color: var(--color-primary);
+}
+.analysis-category > i {
+	width: 10px;
+	height: 10px;
+	border-radius: 2px;
+}
+@media (max-width: 575px) {
+	.analysis-table :is(th, td) {
+		padding-inline: 8px;
+	}
+	.analysis-treemap {
+		margin-inline: 9px;
 	}
 }
-
 .flow-id-link {
 	display: block;
 	width: fit-content;

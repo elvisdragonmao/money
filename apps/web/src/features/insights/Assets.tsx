@@ -25,24 +25,24 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 					<strong>{money(availableUsd, "USD")}</strong>
 				</div>
 			</div>
-			<div className="asset-stat-grid">
-				<section className="stat-card">
-					<div className="stat-label">投資</div>
+			<div className="account-available account-positions">
+				<div>
+					<span>投資</span>
 					<strong>{money(value.investing)}</strong>
 					<p>未實現損益 {money(value.gains)}</p>
-				</section>
-				<section className="stat-card">
-					<div className="stat-label">代墊</div>
+				</div>
+				<div>
+					<span>代墊</span>
 					<strong>{money(value.receivable)}</strong>
 					<a className="text-link" href="#/flows">
 						查看資金流向
 					</a>
-				</section>
+				</div>
 			</div>
 			<section className="panel">
 				<PanelTitle>帳戶清冊</PanelTitle>
 				<div className="overflow-x-auto">
-					<table className="table table-sm data-table general-table">
+					<table className="table data-table general-table accounts-table">
 						<thead>
 							<tr>
 								<th scope="col">帳戶</th>
@@ -116,7 +116,7 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 			name: fields.get("name"),
 			type,
 			currency: account?.currency ?? fields.get("currency"),
-			balance: Number(fields.get("balance")),
+			balance: account?.balance ?? 0,
 			cost: fields.get("cost") ? Number(fields.get("cost")) : undefined,
 			due: fields.get("due") || undefined,
 			paymentAccount: fields.get("paymentAccount") || undefined
@@ -144,9 +144,6 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 								<option key={item}>{item}</option>
 							))}
 						</Select>
-					</Field>
-					<Field label="基準餘額">
-						<input className="input field-control" name="balance" type="number" step="any" defaultValue={account?.balance ?? 0} required />
 					</Field>
 					{type === "投資" && (
 						<Field label="持有成本">

@@ -7,6 +7,7 @@ import Review from "@/features/review/Review";
 import { Brand, Button, Field } from "@/ui/components";
 import { PeriodProvider } from "@/ui/Period";
 
+const SpendingAnalysis = lazy(() => import("@/features/insights/SpendingAnalysis"));
 const Overview = lazy(() => import("@/features/insights/Overview"));
 const Flows = lazy(() => import("@/features/insights/Flows"));
 const Accounts = lazy(() => import("@/features/insights/Assets").then(module => ({ default: module.Accounts })));
@@ -24,7 +25,7 @@ const navigation = [
 	{ id: "sync", label: "資料同步" },
 	{ id: "settings", label: "設定" }
 ] as const;
-type Route = (typeof navigation)[number]["id"] | "login";
+type Route = (typeof navigation)[number]["id"] | "login" | "analysis";
 const authKey = "em-money-demo/session";
 function loadSession() {
 	try {
@@ -43,8 +44,8 @@ type TransactionEdit = { existing?: Transaction; advance?: Transaction };
 export function App() {
 	const hash = useSyncExternalStore(subscribe, getHash);
 	const requested = hash.slice(2).split("?")[0];
-	const redirected = requested === "journal" ? "flows" : requested === "analysis" ? "overview" : requested === "mcp" ? "settings" : requested;
-	const route: Route = redirected === "login" ? "login" : (navigation.find(link => link.id === redirected)?.id ?? "review");
+	const redirected = requested === "journal" ? "flows" : requested === "mcp" ? "settings" : requested;
+	const route: Route = redirected === "login" || redirected === "analysis" ? redirected : (navigation.find(link => link.id === redirected)?.id ?? "review");
 	const [signedIn, setSignedIn] = useState(loadSession);
 	const [mobile, setMobile] = useState(false);
 	const [editor, setEditor] = useState<TransactionEdit>();
@@ -55,7 +56,7 @@ export function App() {
 	const workspace = useWorkspace();
 	const { data, save: update } = workspace;
 	const reducedMotion = useReducedMotion();
-	const active = navigation.find(link => link.id === route);
+	const active = navigation.find(link => link.id === (route === "analysis" ? "overview" : route));
 	const pending = data.transactions.filter(row => row.status === "pending").length;
 	const syncErrors = syncErrorCount(data);
 	const loggedOut = !signedIn || route === "login";
@@ -155,6 +156,9 @@ export function App() {
 		case "overview":
 			screen = <Overview data={data} add={add} />;
 			break;
+		case "analysis":
+			screen = <SpendingAnalysis data={data} />;
+			break;
 		case "ledger":
 			screen = <Ledger key={hash} data={data} add={add} edit={edit} repay={repay} />;
 			break;
@@ -193,7 +197,9 @@ export function App() {
 						commit(
 							current => ({
 								...current,
-								accounts: current.accounts.some(row => row.id === account.id) ? current.accounts.map(row => (row.id === account.id ? account : row)) : [...current.accounts, account]
+								accounts: current.accounts.some(row => row.id === account.id)
+									? current.accounts.map(row => (row.id === account.id ? { ...account, balance: row.balance } : row))
+									: [...current.accounts, account]
 							}),
 							"已儲存帳戶"
 						)

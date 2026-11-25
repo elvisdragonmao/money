@@ -1,11 +1,11 @@
 import { BarChart, LineChart, PieChart, TreemapChart, type TreemapSeriesOption, type BarSeriesOption, type LineSeriesOption, type PieSeriesOption } from "echarts/charts";
-import { GridComponent, TooltipComponent, type GridComponentOption, type TooltipComponentOption } from "echarts/components";
+import { DataZoomComponent, GridComponent, TooltipComponent, type DataZoomComponentOption, type GridComponentOption, type TooltipComponentOption } from "echarts/components";
 import { type ComposeOption, type EChartsType, init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 
-use([BarChart, LineChart, PieChart, TreemapChart, GridComponent, TooltipComponent, CanvasRenderer]);
-export type ChartOption = ComposeOption<BarSeriesOption | LineSeriesOption | PieSeriesOption | TreemapSeriesOption | GridComponentOption | TooltipComponentOption>;
+use([BarChart, LineChart, PieChart, TreemapChart, DataZoomComponent, GridComponent, TooltipComponent, CanvasRenderer]);
+export type ChartOption = ComposeOption<BarSeriesOption | LineSeriesOption | PieSeriesOption | TreemapSeriesOption | DataZoomComponentOption | GridComponentOption | TooltipComponentOption>;
 export const plotColors = ["#3e6f7c", "#82945f", "#a67e62", "#ba8e52", "#957788", "#6d8c9d", "#889d91", "#b75b45", "#65808b"];
 export const axis = {
 	axisLine: { show: false },
@@ -21,7 +21,17 @@ export const tooltip = {
 } as const;
 export const plotGrid = { top: 24, left: 60, right: 20, bottom: 32 };
 
-export default function Chart({ option, label, className = "", onSelect }: { option: ChartOption; label: string; className?: string; onSelect?: (name: string, dataIndex: number) => void }) {
+export default function Chart({
+	option,
+	label,
+	className = "",
+	onSelect
+}: {
+	option: ChartOption;
+	label: string;
+	className?: string;
+	onSelect?: (name: string, dataIndex: number, path?: { name: string }[]) => void;
+}) {
 	const element = useRef<HTMLDivElement>(null);
 	const chart = useRef<EChartsType>(null);
 	useEffect(() => {
@@ -53,7 +63,7 @@ export default function Chart({ option, label, className = "", onSelect }: { opt
 	useEffect(() => {
 		const instance = chart.current;
 		if (!instance || !onSelect) return;
-		const select = (event: { name: string; dataIndex: number }) => onSelect(event.name, event.dataIndex);
+		const select = (event: { name: string; dataIndex: number; treePathInfo?: { name: string }[] }) => onSelect(event.name, event.dataIndex, event.treePathInfo);
 		instance.on("click", select);
 		return () => {
 			instance.off("click", select);
