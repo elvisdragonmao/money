@@ -14,6 +14,8 @@
 - 外部連線程式由 `EM_MONEY_CONNECTOR` 設定絕對路徑，接收一個來源 ID 參數，從標準輸出回傳 `accounts` 和 `transactions`。金額用整數分，正值為收入，負值為支出。交易應提供跨次查詢固定的 `id`；缺少識別碼時用帳戶、日期、金額、原始摘要和同組序號比對。完整欄位見 [bankSync.ts](apps/web/server/bankSync.ts)。
 - 若連線工作者已取得明細，也可帶 `EM_MONEY_WORKER_TOKEN` 呼叫 `POST /api/connector-result/:id`。帳本的資料同步頁只會在服務端成功收錄資料後顯示完成。排程依台北時間，預設 05:00。
 
+國泰、中信、LINE Bank 與台新共用「匯入期間」選擇，可選全部、本週、本月或自訂日期。LINE Bank 友善網銀提供最近 30 天，查詢時核對帳號、餘額、完整筆數與畫面金額。Richart 目前可經「看更多」載入當月及前 11 個月份，逐筆保存交易日期、帳務日期、摘要、備註與轉帳說明；使用銀行交易識別碼避免同日同額明細互相覆蓋。較早紀錄可手動匯入。
+
 瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。若平台要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
 
 ## Ubuntu Server 執行環境
