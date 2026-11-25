@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout } from "node:timers/promises";
+import { bankDisplay } from "./bankDisplay.ts";
 import { chromium } from "playwright-core";
 
 export async function openChromeProfile(directory: string, executablePath: string) {
@@ -13,11 +14,13 @@ export async function openChromeProfile(directory: string, executablePath: strin
 	if (!address || typeof address === "string") throw new Error("無法配置銀行瀏覽器連線");
 	const port = address.port;
 	await new Promise<void>((resolve, reject) => reservation.close(error => (error ? reject(error) : resolve())));
+	const display = await bankDisplay();
 	const chrome = spawn(
 		executablePath,
 		["--user-data-dir=" + directory, "--remote-debugging-port=" + port, "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "about:blank"],
-		{ stdio: "ignore" }
+		{ stdio: "ignore", env: display.env }
 	);
+	chrome.once("exit", display.close);
 	let failure: Error | undefined;
 	chrome.once("error", error => {
 		failure = error;
@@ -39,6 +42,7 @@ export async function openChromeProfile(directory: string, executablePath: strin
 		throw new Error("啟動銀行專用 Chrome 逾時");
 	} catch (error) {
 		chrome.kill("SIGTERM");
+		display.close();
 		throw error;
 	}
 }

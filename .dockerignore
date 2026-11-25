@@ -1,0 +1,17 @@
+.git
+.agents
+node_modules
+**/node_modules
+**/dist
+research
+docs
+password.md
+plan.md
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+**/*.sqlite
+**/*.sqlite-*
+**/browser-profiles

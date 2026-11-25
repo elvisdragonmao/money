@@ -16,6 +16,27 @@
 
 瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。若平台要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
 
+## Ubuntu Server 執行環境
+
+正式服務可使用 Docker。容器包含 Node.js 26、Chromium、Xvfb 和中文字型，並以非 root 使用者執行。中國信託使用一般 Chrome 模式，在 Linux 沒有 `DISPLAY` 時自動啟動 Xvfb 虛擬螢幕；每次同步結束會關閉瀏覽器與該次虛擬螢幕。其他來源依各自讀取方式啟動。瀏覽器的除錯連線只綁定容器內的 loopback。
+
+```sh
+docker build -t em-money .
+docker volume create em-money-data
+docker run --init --name em-money --restart unless-stopped \
+  --shm-size=1g \
+  --security-opt seccomp=deploy/chromium-seccomp.json \
+  -p 127.0.0.1:4317:4317 \
+  -v em-money-data:/data \
+  -v /absolute/private/ledger-password:/run/secrets/ledger-password:ro \
+  -e EM_MONEY_PASSWORD_FILE=/run/secrets/ledger-password \
+  -e EM_MONEY_ORIGIN=https://ledger.example.com \
+  -e EM_MONEY_CONNECTED_BANKS=cathay,chinatrust,line,taishin \
+  em-money
+```
+
+密碼檔需要讓容器的 UID 1000 可讀。SQLite 與各銀行設定檔保存在 `/data` volume。銀行憑證匯入同一個 SQLite 後，由帳本登入密碼解鎖。驗證碼與驗證圖片由帳本網頁顯示。主機原生執行時，需先安裝 Chrome／Chromium 與 `xvfb`，並設定 `EM_MONEY_CHROMIUM` 的絕對路徑。容器使用的 seccomp 設定取自 Playwright 官方專案，授權文字在 `deploy/PLAYWRIGHT-LICENSE`。Linux 有視窗瀏覽器使用 Xvfb 的環境需求見 [Playwright 官方文件](https://playwright.dev/docs/ci#running-headed)。
+
 ## 錢包截圖與 MCP 匯入
 
 街口支付與 iPASS MONEY 可從「新增記錄」選擇錢包帳戶，也可在「資料同步」按「上傳截圖」。每批最多 12 張 PNG、JPG 或 WebP，單張 5 MB、合計 15 MB。截圖會送至「設定」選擇的 Codex CLI 或 OpenAI API 模型，帳本只將通過格式驗證的交易寫入每日核對。截圖不存入 SQLite。
