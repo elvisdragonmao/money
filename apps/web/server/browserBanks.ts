@@ -93,6 +93,10 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			if (!menuText) return { status: "error", detail: "未設定此來源的明細頁" };
 			await page.goto(bank === "line" ? new URL("/transaction", bankUrls[bank]).href : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
+			if (bank === "chinatrust") {
+				await page.waitForLoadState("load", { timeout: 15000 });
+				await page.waitForLoadState("networkidle", { timeout: 7000 }).catch(() => {});
+			}
 			await page.locator("body").waitFor({ timeout: 7000 });
 			if (!trustedBankUrl(bank, page.url())) {
 				progress?.("portal_untrusted");
@@ -122,6 +126,16 @@ export function browserBankReader(directory: string, executablePath: string, con
 					return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 				}
 				if (bank === "chinatrust") {
+					const confirmation = page.getByText("確認登入", { exact: true }).filter({ visible: true });
+					await confirmation
+						.or(ready(page))
+						.first()
+						.waitFor({ timeout: 12000 })
+						.catch(() => {});
+					if ((await confirmation.count()) === 1 && /您可能先前未正常登出/.test(await page.locator("body").innerText())) {
+						await confirmation.click({ timeout: 6000 });
+						progress?.("login_confirmed", { expected: "確認登入", observed: "確認登入" });
+					}
 					const tab = context.pages().find(tab => tab !== page && /^https:/.test(tab.url()) && trustedBankUrl(bank, tab.url()));
 					if (tab) portal = tab;
 				}
@@ -169,9 +183,9 @@ export function browserBankReader(directory: string, executablePath: string, con
 			const hasAccountPage = await ready(portal)
 				.isVisible()
 				.catch(() => false);
-			const accountPageTitle = bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
+			const accountPageTitle = bank === "chinatrust" ? "臺幣/轉帳" : bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
 			if ((await login(portal).isVisible()) || (["cathay", "chinatrust"].includes(bank) && !hasAccountPage)) {
-				await unexpectedBankScreen(portal, progress, accountPageTitle);
+				await unexpectedBankScreen(portal, progress, bank === "chinatrust" ? "臺幣/轉帳" : accountPageTitle);
 				return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 			}
 			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
@@ -212,9 +226,22 @@ export function browserBankReader(directory: string, executablePath: string, con
 			if (hasState) await persistBrowserState(context, storageState);
 			return { statement } satisfies BankOutcome;
 		} catch {
-			return { status: "error", detail: "網銀明細讀取失敗" };
+			await context
+				?.pages()[0]
+				?.screenshot({ path: join(directory, bank, "last-error.png") })
+				.catch(() => {});
+			const page = context?.pages().find(page => trustedBankUrl(bank, page.url()));
+			if (page) await unexpectedBankScreen(page, progress, "網銀登入與明細查詢").catch(() => {});
+			return { status: "error", detail: "網銀明細讀取失敗，請查看銀行畫面回應" };
 		} finally {
 			verification?.signal.removeEventListener("abort", cancel);
+			if (bank === "chinatrust" && context) {
+				const tab = context.pages().find(tab => trustedBankUrl(bank, tab.url()) && new URL(tab.url()).pathname.startsWith("/twrbc/"));
+				if (tab) {
+					const logout = tab.getByText("登出", { exact: true }).filter({ visible: true });
+					if ((await logout.count()) === 1) await logout.click({ timeout: 4000 }).catch(() => {});
+				}
+			}
 			await context?.close().catch(() => {});
 			await browser?.close().catch(() => {});
 		}

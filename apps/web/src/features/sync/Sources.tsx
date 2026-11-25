@@ -112,7 +112,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 	const [open, setOpen] = useState<string>();
 	const [uploading, setUploading] = useState<WalletSource>();
 	const [changing, setChanging] = useState(false);
-	const [rangeMode, setRangeMode] = useState<SyncRange["mode"]>(data.accounts.some(account => account.source === "cathay") ? "month" : "all");
+	const [rangeMode, setRangeMode] = useState<SyncRange["mode"]>(["cathay", "chinatrust"].some(id => methods[id] && !data.accounts.some(account => account.source === id)) ? "all" : "month");
 	const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 	const [start, setStart] = useState(today.slice(0, 8) + "01");
 	const [end, setEnd] = useState(today);
@@ -135,7 +135,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 		const revoked = source.status === "ready";
 		if (connect) {
 			if (!revoked) {
-				sync(source.id, true, source.id === "cathay" ? range : undefined);
+				sync(source.id, true, ["cathay", "chinatrust"].includes(source.id) ? range : undefined);
 				return;
 			}
 			setChanging(true);
@@ -182,11 +182,11 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>
-					{methods.cathay && (
+					{(methods.cathay || methods.chinatrust) && (
 						<div className="flex flex-wrap items-end gap-3 px-5 pb-4">
-							<Field label="國泰世華匯入期間">
-								<Select aria-label="國泰世華匯入期間" value={rangeMode} disabled={syncing} onChange={event => setRangeMode(event.target.value as SyncRange["mode"])}>
-									<option value="all">全部可取得紀錄（2019 年起）</option>
+							<Field label="國泰／中信匯入期間">
+								<Select aria-label="國泰／中信匯入期間" value={rangeMode} disabled={syncing} onChange={event => setRangeMode(event.target.value as SyncRange["mode"])}>
+									<option value="all">全部（依各機構查詢上限）</option>
 									<option value="week">本週</option>
 									<option value="month">本月</option>
 									<option value="custom">自訂日期</option>
@@ -274,8 +274,8 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 														<div className="inline-actions">
 															<Button
 																aria-label={`同步 ${source.name}`}
-																onClick={() => sync(source.id, false, source.id === "cathay" ? range : undefined)}
-																disabled={syncing || changing || !ready || (source.id === "cathay" && !!rangeError)}
+																onClick={() => sync(source.id, false, ["cathay", "chinatrust"].includes(source.id) ? range : undefined)}
+																disabled={syncing || changing || !ready || (["cathay", "chinatrust"].includes(source.id) && !!rangeError)}
 															>
 																同步
 															</Button>

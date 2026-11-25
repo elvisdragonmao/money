@@ -13,6 +13,7 @@ export const syncSteps = {
 	screen_unexpected: ["銀行畫面與預期不符", "error"],
 	login_unavailable: ["無法完成網銀登入表單", "error"],
 	login_submitted: ["已送出登入表單", "success"],
+	login_confirmed: ["已確認接續銀行登入", "success"],
 	sms_page_ready: ["已找到銀行的兩步驟驗證頁", "success"],
 	sms_requested: ["已按下銀行的簡訊發送按鈕", "working"],
 	sms_reported: ["銀行頁面顯示簡訊已送出", "success"],

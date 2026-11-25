@@ -20,8 +20,9 @@ export async function readChinatrustStatement(page: Page, progress?: SyncStepRep
 	const title = page.getByRole("heading", { name: "活存明細查詢", exact: true });
 	if (!(await title.isVisible())) {
 		await page.getByRole("link", { name: "臺幣/轉帳", exact: true }).hover({ timeout: 6000 });
-		await page.locator("a").filter({ hasText: "活存明細查詢" }).filter({ visible: true }).first().click({ timeout: 6000 });
+		await page.getByText("活存明細查詢", { exact: true }).filter({ visible: true }).first().click({ timeout: 6000 });
 	}
+	await title.waitFor({ timeout: 10000 });
 	const replies = new Map<string, { code?: string; rsData?: { detailList?: unknown[]; nextKey?: unknown } }>();
 	const capture = async (response: Response) => {
 		if (!trustedBankUrl("chinatrust", response.url()) || !new URL(response.url()).pathname.endsWith("/ebmwResource") || response.request().method() !== "POST") return;

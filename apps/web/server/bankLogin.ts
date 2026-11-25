@@ -82,7 +82,7 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 				const promptLines = body.innerText
 					.split(/\r?\n/)
 					.filter(line =>
-						/回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|匯出失敗|查無明細|查詢失敗/i.test(
+						/必填欄位|請輸入|回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|匯出失敗|查無明細|查詢失敗/i.test(
 							line
 						)
 					);
@@ -175,9 +175,10 @@ export async function continueBankVerification(page: Page, bank: BankId, verific
 	return true;
 }
 
-async function enter(fields: Locator[], values: string[]) {
+async function enter(fields: Locator[], values: string[], activate = false) {
 	for (let i = 0; i < fields.length; i++) {
 		if ((await fields[i].count()) !== 1) return false;
+		if (activate) await fields[i].click({ timeout: 6000 });
 		await fields[i].fill(values[i], { timeout: 6000 });
 	}
 	return true;
@@ -214,14 +215,25 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 			await unexpectedBankScreen(page, verification.step, "中國信託首頁登入入口");
 			return false;
 		}
-		await header.hover({ timeout: 5000 });
+		await header.click({ timeout: 5000 });
+		await page.waitForFunction(
+			() => {
+				const button = document.querySelector("#btnGeneralLogin");
+				const rect = button?.getBoundingClientRect();
+				return rect && rect.top > 60 && rect.bottom < window.innerHeight;
+			},
+			undefined,
+			{ timeout: 5000 }
+		);
+		await field(page, "#btnGeneralLogin").click({ trial: true, timeout: 7000 });
 	}
 	const names = coordinates[bank as keyof typeof coordinates];
 	const submit = bank === "chinatrust" ? field(page, "#btnGeneralLogin") : bank === "post" ? field(page, "#tab1 a[ng-click^='loginCheck(']").filter({ hasText: loginText }) : textAction(page);
 	if (
 		!(await enter(
 			names.map(name => field(page, name)),
-			[credentials.identity, credentials.username, credentials.password]
+			[credentials.identity, credentials.username, credentials.password],
+			bank === "chinatrust"
 		))
 	) {
 		await unexpectedBankScreen(page, verification.step, "銀行帳密欄位");
