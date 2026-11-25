@@ -345,15 +345,15 @@ test("splits Cathay history without gaps and resolves periods in Taiwan time", (
 	assert.equal(syncRangeSchema.safeParse({ mode: "custom", start: "2018-01-01", end: "2019-01-01" }).success, false);
 });
 
-test("forwards the selected Cathay import range through the sync job", async () => {
+test("forwards the selected bank import range through the sync job", async () => {
 	let received: unknown;
 	const app = await createApp({
 		password: "fixture-only-password",
 		path: ":memory:",
 		origin: "http://localhost:4317",
-		configuredBanks: new Set(["cathay"]),
-		readBank: async (_bank, _verification, _progress, range) => {
-			received = range;
+		configuredBanks: new Set(["cathay", "chinatrust"]),
+		readBank: async (bank, _verification, _progress, range) => {
+			received = { bank, range };
 			return {
 				statement: bankStatement({
 					accounts: [
@@ -372,7 +372,11 @@ test("forwards the selected Cathay import range through the sync job", async () 
 		const response = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "cathay", authorize: true, range } });
 		assert.equal(response.statusCode, 202);
 		assert.equal((await completedJob(app, headers, response.json().id)).result, "完成");
-		assert.deepEqual(received, range);
+		assert.deepEqual(received, { bank: "cathay", range });
+		const ctbc = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "chinatrust", authorize: true, range } });
+		assert.equal(ctbc.statusCode, 202);
+		assert.equal((await completedJob(app, headers, ctbc.json().id)).result, "完成");
+		assert.deepEqual(received, { bank: "chinatrust", range });
 		const invalid = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "cathay", range: { mode: "custom", start: "2018-01-01", end: "2019-01-01" } } });
 		assert.equal(invalid.statusCode, 400);
 	} finally {

@@ -82,7 +82,9 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 				const promptLines = body.innerText
 					.split(/\r?\n/)
 					.filter(line =>
-						/登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|匯出失敗|查無明細|查詢失敗/i.test(line)
+						/回應說明|回應代碼|APP-\d+|登入兩步驟驗證|信任清單|驗證碼|簡訊|密碼錯誤|驗證失敗|登入失敗|無法登入|尚未授權|Passkey|verification code|incorrect password|sign.in failed|匯出失敗|查無明細|查詢失敗/i.test(
+							line
+						)
 					);
 				return [...new Set([...notices, ...promptLines].map(line => line.trim()).filter(line => line && line.length <= 140))].slice(0, 5);
 			},
@@ -91,7 +93,7 @@ export async function unexpectedBankScreen(page: Page, progress: SyncStepReporte
 		)
 		.catch(() => []);
 	const observed = lines
-		.map(line => line.replace(/[A-Z][1289]\d{8}|[\w.+-]+@[\w.-]+|[\d０-９][\d０-９*＊•×xX -]{3,}/gi, "[已隱藏]"))
+		.map(line => line.replace(/[A-Z][1289]\d{8}|[\w.+-]+@[\w.-]+|[\d０-９][\d０-９*＊•×xX -]{7,}/gi, "[已隱藏]"))
 		.join("\n")
 		.slice(0, 340);
 	progress("screen_unexpected", { expected, observed: observed || undefined });
@@ -205,6 +207,14 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 	if (bank === "cathay" && (await page.getByText(cathayLogin, { exact: true }).filter({ visible: true }).count()) !== 1) {
 		await unexpectedBankScreen(page, verification.step, cathayLogin);
 		return false;
+	}
+	if (bank === "chinatrust") {
+		const header = field(page, "#btnHeaderLogin");
+		if ((await header.count()) !== 1) {
+			await unexpectedBankScreen(page, verification.step, "中國信託首頁登入入口");
+			return false;
+		}
+		await header.hover({ timeout: 5000 });
 	}
 	const names = coordinates[bank as keyof typeof coordinates];
 	const submit = bank === "chinatrust" ? field(page, "#btnGeneralLogin") : bank === "post" ? field(page, "#tab1 a[ng-click^='loginCheck(']").filter({ hasText: loginText }) : textAction(page);

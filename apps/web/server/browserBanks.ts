@@ -4,6 +4,8 @@ import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
 import { continueBankVerification, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankStatement, bankUrls, type BankId, type BankOutcome, type BankReader } from "./bankSync.ts";
+import { openChromeProfile } from "./bankChrome.ts";
+import { readChinatrustStatement } from "./chinatrustStatement.ts";
 import { readCathayStatement } from "./cathayStatement.ts";
 import { parseDepositTable, readDepositTables } from "./depositTables.ts";
 
@@ -19,6 +21,7 @@ export async function openBank(browserDir: string, bank: BankId, executablePath:
 	const directory = join(browserDir, bank);
 	await mkdir(directory, { mode: 0o700, recursive: true });
 	await chmod(directory, 0o700);
+	if (bank === "chinatrust") return openChromeProfile(directory, executablePath);
 	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000 });
 }
 
@@ -62,7 +65,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			progress?.("browser_open");
 			const storageState = join(directory, bank, "storage-state.json");
 			const hasState =
-				bank !== "cathay" &&
+				!["cathay", "chinatrust"].includes(bank) &&
 				(await access(storageState).then(
 					() => true,
 					() => false
@@ -77,6 +80,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			if (verification?.signal.aborted) return { status: "skipped", detail: "已取消同步" };
 			verification?.signal.addEventListener("abort", cancel, { once: true });
 			const page = context.pages()[0] ?? (await context.newPage());
+			if (bank === "chinatrust") await page.setViewportSize({ width: 1440, height: 1000 });
 			if (report) {
 				await page.goto(bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
 				if (trustedBankUrl(bank, page.url())) progress?.("portal_ready");
@@ -96,7 +100,12 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			progress?.("portal_ready");
 			let portal = page;
-			const ready = (tab: Page) => (bank === "line" ? tab.locator("#account-dropdown") : tab.getByText(menuText, { exact: true }).filter({ visible: true }).first());
+			const ready = (tab: Page) =>
+				bank === "chinatrust"
+					? tab.getByRole("link", { name: "臺幣/轉帳", exact: true })
+					: bank === "line"
+						? tab.locator("#account-dropdown")
+						: tab.getByText(menuText, { exact: true }).filter({ visible: true }).first();
 			const login = (tab: Page) => tab.locator("input[type=password]:visible").first();
 			await ready(page)
 				.or(login(page))
@@ -161,13 +170,14 @@ export function browserBankReader(directory: string, executablePath: string, con
 				.isVisible()
 				.catch(() => false);
 			const accountPageTitle = bank === "line" ? "帳戶選擇欄位" : menuText.source.replace(/[\^$()]/g, "").replaceAll("|", "／");
-			if ((await login(portal).isVisible()) || (bank === "cathay" && !hasAccountPage)) {
+			if ((await login(portal).isVisible()) || (["cathay", "chinatrust"].includes(bank) && !hasAccountPage)) {
 				await unexpectedBankScreen(portal, progress, accountPageTitle);
 				return { status: "error", detail: "銀行登入或裝置驗證未完成" };
 			}
 			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
-			if (bank !== "line" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
+			if (bank !== "line" && bank !== "chinatrust" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
 			if (bank === "cathay") return await readCathayStatement(portal, progress, range);
+			if (bank === "chinatrust") return await readChinatrustStatement(portal, progress, range);
 			progress?.("statement_read");
 			const account = bank === "line" ? portal.locator("#account-dropdown") : portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
 			if (await account.isVisible().catch(() => false)) {
