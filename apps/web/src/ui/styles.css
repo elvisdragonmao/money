@@ -2717,6 +2717,14 @@ details summary::-webkit-details-marker {
 	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 	gap: 6px 12px;
 }
+.mcp-permissions .check-label {
+	cursor: pointer;
+	min-height: 28px;
+}
+.mcp-permissions .check-label:has(:focus-visible) {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
 .mcp-permissions legend {
 	margin-bottom: 7px;
 }

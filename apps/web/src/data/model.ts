@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { aiProviderSchema } from "@/data/ai";
+
+export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
 export const categories = ["餐飲", "交通", "日用", "訂閱", "學習", "購物", "工作收入", "信用卡回饋", "其他"] as const;
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
@@ -153,18 +156,26 @@ export const workspaceSchema = z.object({
 	sources: z.array(sourceSchema),
 	runs: z.array(runSchema),
 	rules: z.array(ruleSchema),
-	ai: z.object({ provider: z.enum(["off", "ollama", "lmstudio"]), model: z.string() }).optional(),
+	ai: z
+		.union([
+			z.object({ provider: aiProviderSchema, model: z.string(), effort: z.string().optional() }),
+			z.object({ provider: z.enum(["ollama", "lmstudio"]), model: z.string() }).transform(() => ({ provider: "off" as const, model: "", effort: undefined }))
+		])
+		.optional(),
 	mcp: z
 		.object({
 			url: z.string(),
 			enabled: z.boolean(),
-			clients: z.array(
-				z.object({
-					name: z.string(),
-					enabled: z.boolean(),
-					permissions: z.array(z.enum(["read", "record", "review", "sync"]))
-				})
-			)
+			permissions: z.array(mcpPermissionSchema).optional(),
+			clients: z
+				.array(
+					z.object({
+						name: z.string(),
+						enabled: z.boolean(),
+						permissions: z.array(mcpPermissionSchema)
+					})
+				)
+				.optional()
 		})
 		.optional(),
 	schedule: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
