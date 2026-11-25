@@ -2,18 +2,19 @@ import { QuestionIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { syncChecks, type Source, type Workspace } from "@/data/model";
+import { cathayQueryRanges, type SyncRange } from "@/data/syncRange";
 import type { SyncJob, SyncMethods } from "@/data/syncJob";
 import { walletSourceSchema, type WalletSource } from "@/data/walletImports";
 import { ipassMoneySource, sourceDetails } from "@/features/sync/sourceCatalog";
 import { SyncSourceLog } from "@/features/sync/SyncTimeline";
 import WalletScreenshotDialog, { type UploadWalletScreenshots } from "@/features/sync/WalletScreenshotDialog";
-import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, onRowToggle } from "@/ui/components";
+import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, Select, onRowToggle } from "@/ui/components";
 
 type Props = {
 	data: Workspace;
 	update: (fn: (data: Workspace) => Workspace) => boolean;
 	notify: Notify;
-	sync: (id?: string, authorize?: boolean) => void;
+	sync: (id?: string, authorize?: boolean, range?: SyncRange) => void;
 	syncing: boolean;
 	job?: SyncJob;
 	methods: SyncMethods;
@@ -111,6 +112,18 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 	const [open, setOpen] = useState<string>();
 	const [uploading, setUploading] = useState<WalletSource>();
 	const [changing, setChanging] = useState(false);
+	const [rangeMode, setRangeMode] = useState<SyncRange["mode"]>(data.accounts.some(account => account.source === "cathay") ? "month" : "all");
+	const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+	const [start, setStart] = useState(today.slice(0, 8) + "01");
+	const [end, setEnd] = useState(today);
+	const range: SyncRange = rangeMode === "custom" ? { mode: "custom", start, end } : { mode: rangeMode };
+	let rangeError = "";
+	try {
+		cathayQueryRanges(range);
+	} catch {
+		rangeError = "請選擇 2019/01/01 至今天的有效日期範圍";
+	}
+
 	const [time, setTime] = useState(data.schedule.time);
 	const [enabled, setEnabled] = useState(data.schedule.enabled);
 	const sources = data.sources.filter(source => source.status !== "manual");
@@ -122,7 +135,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 		const revoked = source.status === "ready";
 		if (connect) {
 			if (!revoked) {
-				sync(source.id, true);
+				sync(source.id, true, source.id === "cathay" ? range : undefined);
 				return;
 			}
 			setChanging(true);
@@ -145,7 +158,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 	return (
 		<>
 			<PageHead title="資料同步">
-				<Button variant="primary" onClick={() => sync()} disabled={syncing || changing || !canSync}>
+				<Button variant="primary" onClick={() => sync(undefined, false, range)} disabled={syncing || changing || !canSync || !!rangeError}>
 					{syncing ? "同步中…" : "立即同步"}
 				</Button>
 			</PageHead>
@@ -169,6 +182,51 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 			<div className="sync-grid">
 				<section className="panel">
 					<PanelTitle>資料來源</PanelTitle>
+					{methods.cathay && (
+						<div className="flex flex-wrap items-end gap-3 px-5 pb-4">
+							<Field label="國泰世華匯入期間">
+								<Select aria-label="國泰世華匯入期間" value={rangeMode} disabled={syncing} onChange={event => setRangeMode(event.target.value as SyncRange["mode"])}>
+									<option value="all">全部可取得紀錄（2019 年起）</option>
+									<option value="week">本週</option>
+									<option value="month">本月</option>
+									<option value="custom">自訂日期</option>
+								</Select>
+							</Field>
+							{rangeMode === "custom" && (
+								<>
+									<Field label="匯入開始日期">
+										<input
+											className="input field-control"
+											type="date"
+											aria-label="匯入開始日期"
+											min="2019-01-01"
+											max={end || today}
+											value={start}
+											disabled={syncing}
+											onChange={event => setStart(event.target.value)}
+										/>
+									</Field>
+									<Field label="匯入結束日期">
+										<input
+											className="input field-control"
+											type="date"
+											aria-label="匯入結束日期"
+											min={start || "2019-01-01"}
+											max={today}
+											value={end}
+											disabled={syncing}
+											onChange={event => setEnd(event.target.value)}
+										/>
+									</Field>
+								</>
+							)}
+							{rangeError && (
+								<p role="alert" className="text-error">
+									{rangeError}
+								</p>
+							)}
+						</div>
+					)}
 					<div className="overflow-x-auto">
 						<table className="table table-sm data-table source-table">
 							<thead>
@@ -214,7 +272,11 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 												) : (
 													method && (
 														<div className="inline-actions">
-															<Button aria-label={`同步 ${source.name}`} onClick={() => sync(source.id)} disabled={syncing || changing || !ready}>
+															<Button
+																aria-label={`同步 ${source.name}`}
+																onClick={() => sync(source.id, false, source.id === "cathay" ? range : undefined)}
+																disabled={syncing || changing || !ready || (source.id === "cathay" && !!rangeError)}
+															>
 																同步
 															</Button>
 															<Button aria-label={`${connectionAction} ${source.name}`} onClick={() => void toggleConnection(source)} disabled={syncing || changing}>

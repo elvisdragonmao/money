@@ -88,7 +88,7 @@ const stmtSchema = z
 	});
 export type BankStatement = z.infer<typeof stmtSchema>;
 export type BankOutcome = { statement: BankStatement } | { status: "error" | "skipped"; detail: string; requiresAuthorization?: boolean };
-export type BankReader = (bank: BankId, verification?: Verification, progress?: SyncStepReporter) => Promise<BankOutcome>;
+export type BankReader = (bank: BankId, verification?: Verification, progress?: SyncStepReporter, range?: import("../src/data/syncRange.ts").SyncRange) => Promise<BankOutcome>;
 
 export function emptyWorkspace(): Workspace {
 	return {

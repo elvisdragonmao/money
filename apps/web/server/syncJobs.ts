@@ -1,3 +1,4 @@
+import type { SyncRange } from "../src/data/syncRange.ts";
 import type { SyncChallenge, SyncJob, SyncStep, SyncStepReporter, SyncTrace } from "../src/data/syncJob.ts";
 import type { BankId } from "./bankSync.ts";
 import type { BankCredentials } from "./vault.ts";
@@ -14,7 +15,7 @@ type Pending = {
 	image?: Buffer;
 	finish: (code?: string) => void;
 };
-export type SyncScope = { source?: BankId; authorize?: boolean };
+export type SyncScope = { source?: BankId; authorize?: boolean; range?: SyncRange };
 type JobResult = { result: string; count: number; detail?: string; runId?: string };
 type TraceUpdate = (bank: BankId, event: SyncTrace[number]) => void;
 const lifetime = { sms: 120_000, image: 90_000, app: 120_000 };
@@ -39,7 +40,10 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 		return { ...base, status: "failed" };
 	}
 	function start(owner: string, scope: SyncScope) {
-		if (current?.status === "running") return current.owner === owner && current.scope.source === scope.source && !!current.scope.authorize === !!scope.authorize ? view(current) : undefined;
+		if (current?.status === "running")
+			return current.owner === owner && current.scope.source === scope.source && !!current.scope.authorize === !!scope.authorize && JSON.stringify(current.scope.range) === JSON.stringify(scope.range)
+				? view(current)
+				: undefined;
 		const job: Job = { owner, scope, id: crypto.randomUUID(), status: "running", controller: new AbortController(), pending: new Map(), trace: new Map() };
 		current = job;
 		const { signal } = job.controller;

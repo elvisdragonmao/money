@@ -4,6 +4,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, use
 import { type FundFlow, type Transaction, type Workspace, syncErrorCount, localTimestamp, DEMO_DAY } from "@/data/model";
 import { seed, simulateSync } from "@/data/seed";
 import { api, getSession, sessionSchema } from "@/data/server";
+import type { SyncRange } from "@/data/syncRange";
 import type { SyncJob } from "@/data/syncJob";
 import { walletAccount, walletSources } from "@/data/walletImports";
 import SyncVerification from "@/features/sync/SyncVerification";
@@ -142,7 +143,7 @@ export function App() {
 		setNotice(undefined);
 		location.hash = next ? "/review" : "/login";
 	}
-	async function sync(id?: string, authorize = false) {
+	async function sync(id?: string, authorize = false, range?: SyncRange) {
 		if (syncLock.current || !data) return;
 		if (!data.sources.some(source => syncMethods[source.id] && (authorize || source.status === "ready") && (!id || source.id === id))) {
 			notify(id ? "請先完成此來源的授權" : "目前沒有已授權的同步來源");
@@ -155,7 +156,7 @@ export function App() {
 			if (live) {
 				const request = new AbortController();
 				syncRequest.current = request;
-				const run = await workspace.sync(id, authorize, setSyncJob, request.signal);
+				const run = await workspace.sync(id, authorize, setSyncJob, request.signal, range);
 				notify(run.detail ?? `${authorize && run.result === "完成" ? "連線完成" : run.result} · 新增 ${run.count} 筆待核對記錄`);
 				return;
 			}

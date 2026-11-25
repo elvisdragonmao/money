@@ -1,3 +1,4 @@
+import { syncRangeSchema } from "../src/data/syncRange.ts";
 import cookie from "@fastify/cookie";
 import serveStatic from "@fastify/static";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -22,9 +23,9 @@ const equal = (a: string, b: string) => timingSafeEqual(Buffer.from(hash(a), "he
 const bankId = z.enum(bankIds);
 const authBody = z.object({ password: z.string().min(1).max(256) });
 const updateBody = z.object({ revision: z.number().int().nonnegative(), data: workspaceSchema });
-const syncBody = z.object({ source: bankId.optional() }).default({});
+const syncBody = z.object({ source: bankId.optional(), range: syncRangeSchema.optional() }).default({});
 const syncJobBody = z
-	.object({ source: bankId.optional(), authorize: z.boolean().optional() })
+	.object({ source: bankId.optional(), authorize: z.boolean().optional(), range: syncRangeSchema.optional() })
 	.refine(value => !value.authorize || value.source !== undefined)
 	.default({});
 const jobParams = z.object({ id: z.uuid() });
@@ -237,13 +238,15 @@ export async function createApp(config: {
 				selected.map(async bank => {
 					const trace: SyncTrace = [];
 					const step: SyncStepReporter = (step, evidence) => {
-						if (trace.length >= 39) return;
+						if (trace.length >= 255) return;
 						const event = { at: Date.now(), step, evidence: syncEvidenceSchema.safeParse(evidence).data };
 						trace.push(event);
 						tracking?.update(bank, event);
 					};
 					step("start");
-					const read = await config.readBank(bank, tracking?.verify(bank, step), step).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
+					const read = await config
+						.readBank(bank, tracking?.verify(bank, step), step, bank === "cathay" ? scope.range : undefined)
+						.catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
 					const outcome =
 						"statement" in read
 							? read

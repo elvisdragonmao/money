@@ -43,7 +43,7 @@ export type SyncStep = keyof typeof syncSteps;
 export const syncEvidenceSchema = z.object({ expected: z.string().max(200), observed: z.string().max(340).optional() });
 export type SyncEvidence = z.infer<typeof syncEvidenceSchema>;
 export type SyncStepReporter = (step: SyncStep, evidence?: SyncEvidence) => void;
-export const syncTraceSchema = z.array(z.object({ at: z.number().int().nonnegative(), step: z.enum(Object.keys(syncSteps) as SyncStep[]), evidence: syncEvidenceSchema.optional() })).max(40);
+export const syncTraceSchema = z.array(z.object({ at: z.number().int().nonnegative(), step: z.enum(Object.keys(syncSteps) as SyncStep[]), evidence: syncEvidenceSchema.optional() })).max(256);
 export type SyncTrace = z.infer<typeof syncTraceSchema>;
 const jobTrace = z.array(z.object({ source: z.string(), events: syncTraceSchema })).default([]);
 

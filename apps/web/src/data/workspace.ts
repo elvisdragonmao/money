@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { z } from "zod";
 import { type Workspace, workspaceSchema } from "@/data/model";
 import { ApiError, api, fetchWorkspace, stateSchema, type ServerState } from "@/data/server";
+import type { SyncRange } from "@/data/syncRange";
 import { syncJobSchema, type SyncJob } from "@/data/syncJob";
 import type { WalletSource } from "@/data/walletImports";
 import { allocateAdvanceExpenses } from "@/features/flows/fundFlows";
@@ -92,9 +93,9 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		});
 		return true;
 	}
-	async function sync(source: string | undefined, authorize: boolean, progress: (job: SyncJob) => void, signal: AbortSignal) {
+	async function sync(source: string | undefined, authorize: boolean, progress: (job: SyncJob) => void, signal: AbortSignal, range?: SyncRange) {
 		await pending.current;
-		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { source, authorize }, signal));
+		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { source, authorize, range }, signal));
 		while (job.status === "running") {
 			progress(job);
 			await new Promise(resolve => setTimeout(resolve, 750));

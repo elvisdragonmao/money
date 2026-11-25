@@ -1,3 +1,4 @@
+import { cathayQueryRanges, syncRangeSchema } from "../src/data/syncRange.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -324,6 +325,56 @@ test("imports a batch of wallet screenshots and MCP rows into the same review qu
 		assert.equal(final.transactions.length, 2);
 		assert.equal(final.runs[0].source, "街口支付 MCP 匯入");
 		assert.equal(modelRequests, 1);
+	} finally {
+		await app.close();
+	}
+});
+
+test("splits Cathay history without gaps and resolves periods in Taiwan time", () => {
+	const now = new Date("2026-11-01T16:30:00Z");
+	const all = cathayQueryRanges({ mode: "all" }, now);
+	assert.equal(all.length, 8);
+	assert.deepEqual(all[0], { start: "2019-01-01", end: "2019-12-31" });
+	assert.deepEqual(all.at(-1), { start: "2026-01-01", end: "2026-11-02" });
+	assert.deepEqual(cathayQueryRanges({ mode: "week" }, now), [{ start: "2026-11-02", end: "2026-11-02" }]);
+	assert.deepEqual(cathayQueryRanges({ mode: "custom", start: "2024-02-29", end: "2025-01-02" }, now), [
+		{ start: "2024-02-29", end: "2024-12-31" },
+		{ start: "2025-01-01", end: "2025-01-02" }
+	]);
+	assert.equal(syncRangeSchema.safeParse({ mode: "custom", start: "2026-01-02", end: "2026-01-01" }).success, false);
+	assert.equal(syncRangeSchema.safeParse({ mode: "custom", start: "2018-01-01", end: "2019-01-01" }).success, false);
+});
+
+test("forwards the selected Cathay import range through the sync job", async () => {
+	let received: unknown;
+	const app = await createApp({
+		password: "fixture-only-password",
+		path: ":memory:",
+		origin: "http://localhost:4317",
+		configuredBanks: new Set(["cathay"]),
+		readBank: async (_bank, _verification, _progress, range) => {
+			received = range;
+			return {
+				statement: bankStatement({
+					accounts: [
+						{ key: "main", name: "主帳戶", currency: "TWD" },
+						{ key: "sub", name: "子帳戶", currency: "TWD" }
+					],
+					transactions: []
+				})
+			};
+		}
+	});
+	try {
+		const login = await app.inject({ method: "POST", url: "/api/session", payload: { password: "fixture-only-password" } });
+		const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+		const range = { mode: "custom", start: "2025-01-01", end: "2025-03-31" };
+		const response = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "cathay", authorize: true, range } });
+		assert.equal(response.statusCode, 202);
+		assert.equal((await completedJob(app, headers, response.json().id)).result, "完成");
+		assert.deepEqual(received, range);
+		const invalid = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "cathay", range: { mode: "custom", start: "2018-01-01", end: "2019-01-01" } } });
+		assert.equal(invalid.statusCode, 400);
 	} finally {
 		await app.close();
 	}

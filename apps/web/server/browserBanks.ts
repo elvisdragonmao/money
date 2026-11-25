@@ -44,7 +44,7 @@ async function persistBrowserState(context: BrowserContext, path: string) {
 }
 
 export function browserBankReader(directory: string, executablePath: string, configured: ReadonlySet<string>, external?: BankReader, wallet?: string): BankReader {
-	return async (bank, verification, progress) => {
+	return async (bank, verification, progress, range) => {
 		if (!configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
 		const report = bank === "paypal" || bank === "wise" || bank === "etherfi";
 		const menuText = tableMenu[bank];
@@ -167,7 +167,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
 			if (bank !== "line" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
-			if (bank === "cathay") return await readCathayStatement(portal, progress);
+			if (bank === "cathay") return await readCathayStatement(portal, progress, range);
 			progress?.("statement_read");
 			const account = bank === "line" ? portal.locator("#account-dropdown") : portal.getByRole("combobox", { name: /帳戶|帳號/ }).first();
 			if (await account.isVisible().catch(() => false)) {
