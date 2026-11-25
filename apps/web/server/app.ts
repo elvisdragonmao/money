@@ -180,7 +180,7 @@ export async function createApp(config: {
 		setInterval(() => {
 			const { schedule, sources } = database.read().data;
 			const [date, time] = localTimestamp().split(" ");
-			if (syncing || !schedule.enabled || time < schedule.time || !sources.some(item => item.status !== "off" && config.configuredBanks.has(item.id)) || !database.claimSchedule(date)) return;
+			if (syncing || !schedule.enabled || time !== schedule.time || !sources.some(item => item.status !== "off" && config.configuredBanks.has(item.id)) || !database.claimSchedule(date)) return;
 			void sync("scheduled").catch(() => {});
 		}, 30_000);
 	app.addHook("onClose", async () => {
