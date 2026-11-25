@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { money, shortDate, type FundFlow, type Transaction, type Workspace } from "@/data/model";
+import { money, transactionCurrency, shortDate, type FundFlow, type Transaction, type Workspace } from "@/data/model";
 import FlowEditor from "@/features/flows/FlowEditor";
 import { flowBalances, flowLabels, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
 import { Badge, Button, Empty, PageHead, Search, onRowToggle } from "@/ui/components";
@@ -147,7 +147,19 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 																	{related.map(row => {
 																		const side = linkOf(row, flows)?.side;
 																		const label =
-																			side === "out" ? "轉出" : side === "in" ? "轉入" : side === "pair" ? "轉出及轉入" : side === "purchase" ? "付款" : flow.kind === "payable" ? "還款" : "收款";
+																			side === "out"
+																				? "轉出"
+																				: side === "in"
+																					? "轉入"
+																					: side === "pair"
+																						? "轉出及轉入"
+																						: side === "purchase"
+																							? row.externalCurrency
+																								? "他人代墊"
+																								: "付款"
+																							: flow.kind === "payable"
+																								? "還款"
+																								: "收款";
 																		return (
 																			<div key={row.id}>
 																				<dt>
@@ -157,7 +169,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 																					· {label} {row.status !== "done" && <Badge tone="amber">待核對</Badge>}
 																				</dt>
 																				<dd>
-																					{money(row.amount, data.accounts.find(account => account.id === row.account)?.currency)}{" "}
+																					{money(row.amount, transactionCurrency(row, data.accounts))}{" "}
 																					<Button variant="quiet" onClick={() => record(row)}>
 																						編輯交易
 																					</Button>

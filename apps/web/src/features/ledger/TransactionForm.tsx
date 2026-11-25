@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from "react";
 import { categories, type Category, DEMO_DAY, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@/features/flows/fundFlows";
+import MealEditor from "@/features/review/MealEditor";
 import { Button, Dialog, Field, Select } from "@/ui/components";
 
 type Mode = Transaction["kind"] | "payable" | "receivable" | "prefunded";
@@ -41,19 +42,25 @@ function infer(name: string) {
 	return { mode, person, item, meal, category: dining ? ("餐飲" as const) : undefined };
 }
 
-export default function TransactionForm({
-	data,
-	existing,
-	advance,
-	close,
-	onSave
-}: {
+type FormProps = {
 	data: Workspace;
 	existing?: Transaction;
 	advance?: Transaction;
 	close: () => void;
 	onSave: (row?: Transaction, flow?: FundFlow) => void;
-}) {
+};
+export default function TransactionForm(props: FormProps) {
+	const { existing, data, close, onSave } = props;
+	if (existing?.externalCurrency) {
+		return (
+			<Dialog title="編輯餐點" close={close}>
+				<MealEditor row={existing} data={data} className="dialog-form" cancel={close} save={onSave} />
+			</Dialog>
+		);
+	}
+	return <TransactionEditor {...props} />;
+}
+function TransactionEditor({ data, existing, advance, close, onSave }: FormProps) {
 	const flows = flowsFor(data);
 	const originalLink = existing ? linkOf(existing, flows) : advance ? linkOf(advance, flows) : undefined;
 	const cash = data.accounts.filter(account => account.type === "現金");

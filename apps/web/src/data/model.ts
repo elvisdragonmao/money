@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiProviderSchema } from "@/data/ai";
+import { aiProviderSchema } from "./ai.ts";
 
 export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
@@ -93,6 +93,7 @@ export const transactionSchema = z.object({
 	reserved: z.boolean().optional(),
 	deferred: z.boolean().optional(),
 	counterparty: z.string().optional(),
+	externalCurrency: z.enum(currencies).optional(),
 	externalKey: z.string().optional(),
 	flowLink: fundLinkSchema.optional(),
 	unlinkedFlow: z.boolean().optional(),
@@ -208,14 +209,20 @@ export const localTimestamp = () =>
 		hour: "2-digit",
 		minute: "2-digit"
 	}).format(new Date());
-export function standardAmount(row: Transaction, accounts: Account[]) {
-	return row.amount * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
+export function transactionCurrency(row: Transaction, accounts: Account[]) {
+	return row.externalCurrency ?? accounts.find(account => account.id === row.account)?.currency ?? "TWD";
 }
-export function totals(rows: Transaction[], accounts: Account[]) {
+export function standardAmount(row: Transaction, accounts: Account[]) {
+	return row.amount * rates[transactionCurrency(row, accounts)];
+}
+export function isMealReimbursement(row: Transaction, flows: FundFlow[] | undefined) {
+	return row.flowLink?.side === "receive" && !!flows?.some(flow => flow.id === row.flowLink?.id && flow.kind === "payable" && flow.origin);
+}
+export function totals(rows: Transaction[], accounts: Account[], flows: FundFlow[] | undefined) {
 	let income = 0;
 	let expense = 0;
 	for (const row of rows) {
-		if (row.status !== "done" || row.skip || isFlowTransfer(row)) continue;
+		if (row.status !== "done" || row.skip || isFlowTransfer(row) || isMealReimbursement(row, flows)) continue;
 		if (row.kind === "income") income += standardAmount(row, accounts);
 		if (row.kind === "expense") expense += standardAmount(row, accounts);
 		if (row.kind === "advance" || row.kind === "split") expense += (row.own ?? 0) * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
@@ -228,7 +235,7 @@ export function outstanding(rows: Transaction[], advance: Transaction) {
 }
 export function balanceFor(account: Account, rows: Transaction[]) {
 	return rows.reduce((balance, row) => {
-		if (!row.manual || row.status !== "done" || row.skip) return balance;
+		if (!row.manual || row.status !== "done" || row.skip || row.externalCurrency) return balance;
 		if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
 		if (row.account !== account.id) return balance;
 		return balance + (row.kind === "income" || row.kind === "repayment" ? row.amount : -row.amount);
@@ -249,6 +256,7 @@ export function matchKeyword(text: string, rules: Rule[], kind: "merchant" | "pa
 	return rules.find(rule => (rule.kind ?? "merchant") === kind && text.toLowerCase().includes(rule.keyword.toLowerCase()));
 }
 export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] = []) {
+	if (row.externalCurrency) return { channel: "他人代墊", source: row.counterparty ?? "—" };
 	const text = row.raw ?? row.name;
 	const rule = matchKeyword(text, rules, "payment") ?? paymentRules.find(item => text.toLowerCase().includes(item.keyword.toLowerCase()));
 	const account = accounts.find(item => item.id === row.account);
@@ -266,13 +274,14 @@ export function applyRule(row: Transaction, rules: Rule[]) {
 export function transactionStatus(row: Transaction) {
 	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";
 	if (row.status === "pending") return "待核對";
+	if (row.externalCurrency) return "已記錄";
 	if (row.kind === "transfer" || row.kind === "settlement" || row.review === "match" || row.review === "invoice") return "已配對";
 	return "已入帳";
 }
 export function cashFlow(rows: Transaction[], accounts: Account[]) {
 	const kinds = new Map(accounts.map(account => [account.id, account.type]));
 	return rows.reduce((sum, row) => {
-		if (row.status !== "done" || row.skip) return sum;
+		if (row.status !== "done" || row.skip || row.externalCurrency) return sum;
 		const amount = standardAmount(row, accounts);
 		if (row.kind === "settlement") return sum - amount;
 		if (row.kind === "transfer" || isFlowTransfer(row) || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資") return sum;

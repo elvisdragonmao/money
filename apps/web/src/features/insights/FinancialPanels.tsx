@@ -1,6 +1,22 @@
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { type ReactNode, useState } from "react";
-import { assetSummary, cashFlow, DEMO_DAY, getPayment, isFlowTransfer, money, meals, rates, shortDate, standardAmount, totals, type Transaction, type Workspace } from "@/data/model";
+import {
+	assetSummary,
+	cashFlow,
+	DEMO_DAY,
+	getPayment,
+	isFlowTransfer,
+	isMealReimbursement,
+	money,
+	meals,
+	rates,
+	shortDate,
+	standardAmount,
+	totals,
+	type FundFlow,
+	type Transaction,
+	type Workspace
+} from "@/data/model";
 import Chart, { axis, plotColors, plotGrid, tooltip } from "@/features/insights/Chart";
 import { Badge, Button, Empty, PanelTitle } from "@/ui/components";
 import { dateOffset, duration, inRange, type Period, periodText } from "@/ui/Period";
@@ -115,11 +131,11 @@ function buckets(rows: Transaction[], period: Period) {
 
 export function TrendPanel({ data, period, rows }: { data: Workspace; period: Period; rows: Transaction[] }) {
 	const [selected, choose] = useState<number>();
-	const total = totals(rows, data.accounts);
+	const total = totals(rows, data.accounts, data.flowCases);
 	const flow = cashFlow(rows, data.accounts);
 	const groups = buckets(rows, period).map(group => ({
 		...group,
-		...totals(group.rows, data.accounts),
+		...totals(group.rows, data.accounts, data.flowCases),
 		flow: cashFlow(group.rows, data.accounts)
 	}));
 	const current = selected === undefined ? undefined : groups[selected];
@@ -214,9 +230,9 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 	);
 }
 
-export const expenseRows = (rows: Transaction[]) =>
+export const expenseRows = (rows: Transaction[], flows: FundFlow[] | undefined) =>
 	rows
-		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row))
+		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row) && !isMealReimbursement(row, flows))
 		.flatMap(row => (row.kind === "expense" ? [row] : (row.kind === "advance" || row.kind === "split") && row.own ? [{ ...row, amount: row.own }] : []));
 export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
 export function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {
@@ -380,7 +396,7 @@ export function BreakdownPie({ title, data, rows, payment = false, alternate }: 
 
 export function MealPanel({ data, rows, period, edit }: { data: Workspace; rows: Transaction[]; period: Period; edit?: boolean }) {
 	const groups = new Map<string, number>();
-	for (const row of expenseRows(rows)) {
+	for (const row of expenseRows(rows, data.flowCases)) {
 		if (!row.meal) continue;
 		const key = `${row.date}/${row.meal}`;
 		groups.set(key, (groups.get(key) ?? 0) + standardAmount(row, data.accounts));
@@ -523,7 +539,7 @@ function HistoryChart({ data, title, balance, span, accountIds }: { data: Worksp
 					const incoming = row.peer && accountIds.includes(row.peer.account) ? row.peer.amount * rates[data.accounts.find(account => account.id === row.peer?.account)?.currency ?? "TWD"] : 0;
 					return sum + direct + incoming;
 				}, 0)
-			: totals(later, data.accounts).net;
+			: totals(later, data.accounts, data.flowCases).net;
 		return Math.round(balance - delta);
 	});
 	return (

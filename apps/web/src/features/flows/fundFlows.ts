@@ -1,4 +1,4 @@
-import { type FundFlow, type FundLink, type Transaction, type Workspace, rates } from "@/data/model";
+import { type FundFlow, type FundLink, type Transaction, type Workspace, rates } from "../../data/model.ts";
 
 export const flowLabels = {
 	advance: "我先代墊",
@@ -103,7 +103,7 @@ export function summarizeFlow(flow: FundFlow, balances: Map<string, { receive: n
 export function flowBalances(data: Workspace, flows: FundFlow[]) {
 	const balances = new Map<string, { receive: number; purchase: number; out: number; in: number }>();
 	for (const row of data.transactions) {
-		if (!completed(row)) continue;
+		if (!completed(row) || row.externalCurrency) continue;
 		const link = linkOf(row, flows);
 		if (!link) continue;
 		const paid = balances.get(link.id) ?? { receive: 0, purchase: 0, out: 0, in: 0 };

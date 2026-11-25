@@ -302,7 +302,7 @@ export function App() {
 												? current.transactions.map(item => (item.id === row.id ? row : item))
 												: [row, ...current.transactions]
 											: current.transactions,
-										flowCases: flow ? [...(current.flowCases ?? []), flow] : current.flowCases
+										flowCases: flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
 									}),
 									flow ? "已儲存資金流向" : "已儲存記錄"
 								);

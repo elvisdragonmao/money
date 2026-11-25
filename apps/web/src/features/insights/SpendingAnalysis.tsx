@@ -24,7 +24,10 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 	const [filter, setFilter] = useState("");
 	const [grain, setGrain] = useState<"day" | "month">();
 	const resolution = grain ?? (duration(period) > 45 ? "month" : "day");
-	const rows = expenseRows(data.transactions.filter(row => inRange(row.date, period) && row.amount > 0));
+	const rows = expenseRows(
+		data.transactions.filter(row => inRange(row.date, period) && row.amount > 0),
+		data.flowCases
+	);
 	const groups = groupRows(rows, data, categoryOf);
 	const total = groups.reduce((sum, group) => sum + group.value, 0);
 	const active = groups.find(item => item.name === filter);

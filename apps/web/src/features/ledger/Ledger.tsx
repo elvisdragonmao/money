@@ -1,7 +1,7 @@
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useState } from "react";
-import { getPayment, isFlowTransfer, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
+import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
 import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle } from "@/ui/components";
@@ -20,7 +20,7 @@ const columns = {
 };
 type Column = keyof typeof columns;
 const views = { all: "全部", spending: "收支", pending: "待處理", expense: "個人支出", movement: "資金移動", income: "收入" };
-const statuses = ["已入帳", "待入帳", "待核對", "等待明細", "已配對"];
+const statuses = ["已入帳", "已記錄", "待入帳", "待核對", "等待明細", "已配對"];
 export default function Ledger({
 	data,
 	edit,
@@ -59,20 +59,22 @@ export default function Ledger({
 			payment: getPayment(row, accounts, data.rules).channel,
 			status: transactionStatus(row),
 			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
-			account: findAccount(row.account)?.name ?? "—"
+			account: row.externalCurrency ? "他人代墊" : (findAccount(row.account)?.name ?? "—")
 		}));
 	const values = <T extends string>(rows: T[]) => [...new Set(rows)].sort((a, b) => a.localeCompare(b, "zh-TW"));
 	const rows = scoped
 		.filter(item => {
 			const { row } = item;
+			const reimbursement = isMealReimbursement(row, data.flowCases);
+			const movement = reimbursement || isFlowTransfer(row) || !["income", "expense"].includes(row.kind);
 			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
 			const matchesView =
 				view === "all" ||
-				(view === "spending" && (row.kind === "income" || row.kind === "expense" || row.kind === "split") && !isFlowTransfer(row)) ||
+				(view === "spending" && !movement) ||
 				(view === "pending" && row.status !== "done") ||
-				(view === "expense" && (row.kind === "expense" || row.kind === "split") && !isFlowTransfer(row)) ||
+				(view === "expense" && (row.kind === "expense" || row.kind === "split") && !isFlowTransfer(row) && !reimbursement) ||
 				(view === "income" && row.kind === "income" && !isFlowTransfer(row)) ||
-				(view === "movement" && (isFlowTransfer(row) || !["income", "expense"].includes(row.kind)));
+				(view === "movement" && movement);
 			return (
 				matchesView &&
 				(!accountId || row.account === accountId || row.peer?.account === accountId) &&
@@ -116,7 +118,7 @@ export default function Ledger({
 				名稱: row.name,
 				原始摘要: row.raw,
 				扣款帳戶: account,
-				幣別: findAccount(row.account)?.currency,
+				幣別: transactionCurrency(row, accounts),
 				金額: row.amount,
 				類型: isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
 				流向_ID: flowId,
@@ -259,7 +261,7 @@ export default function Ledger({
 												</td>
 												<td className={`numeric-col ${income ? "positive" : ""}`}>
 													{income ? "+" : row.kind === "transfer" ? "" : "−"}
-													{money(row.amount, findAccount(row.account)?.currency)}
+													{money(row.amount, transactionCurrency(row, accounts))}
 												</td>
 												<td>{account}</td>
 												<td>
@@ -338,7 +340,7 @@ export default function Ledger({
 											{row.name} · {account}
 										</a>
 									</dt>
-									<dd>{money(row.amount, findAccount(row.account)?.currency)}</dd>
+									<dd>{money(row.amount, transactionCurrency(row, accounts))}</dd>
 								</div>
 							))}
 					</dl>

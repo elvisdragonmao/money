@@ -8,7 +8,7 @@ import { inRange, PeriodPicker, usePeriod } from "@/ui/Period";
 export default function Overview({ data, add }: { data: Workspace; add: () => void }) {
 	const { period } = usePeriod();
 	const rows = data.transactions.filter(row => inRange(row.date, period));
-	const expense = expenseRows(rows);
+	const expense = expenseRows(rows, data.flowCases);
 	const income = incomeRows(rows);
 	const flows = flowsFor(data);
 	const queue = rows.filter(row => row.status !== "done" || row.review).map(row => reviewGroup(row, recognitionGaps(row, flows)));

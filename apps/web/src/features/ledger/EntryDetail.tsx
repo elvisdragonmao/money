@@ -1,5 +1,5 @@
 import { ArrowRightIcon } from "@phosphor-icons/react";
-import { getPayment, kindLabels, money, outstanding, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
+import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
 import { AccountName, Badge, Button } from "@/ui/components";
 
@@ -201,7 +201,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 				<dl className="entry-evidence">
 					<div>
 						<dt>金額</dt>
-						<dd>{money(positive ? row.amount : -row.amount, account?.currency)}</dd>
+						<dd>{money(positive ? row.amount : -row.amount, transactionCurrency(row, data.accounts))}</dd>
 					</div>
 					<div>
 						<dt>分類</dt>

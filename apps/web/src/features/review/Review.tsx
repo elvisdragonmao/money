@@ -19,6 +19,8 @@ import {
 import { type FormEvent, Fragment, useRef, useState } from "react";
 import {
 	type Account,
+	type FundFlow,
+	transactionCurrency,
 	DEMO_DAY,
 	getPayment,
 	matchKeyword,
@@ -38,6 +40,7 @@ import {
 } from "@/data/model";
 import { AccountName, AddButton, Badge, Button, Checkbox, Empty, Field, Glyph, kindIcon, type Notify, PageHead, Pagination, Search, Select, useDismissDetails, onRowToggle } from "@/ui/components";
 
+import MealEditor from "@/features/review/MealEditor";
 import RuleBook from "@/features/review/RuleBook";
 import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
 import EntryDetail, { InvoiceDetail } from "@/features/ledger/EntryDetail";
@@ -103,7 +106,8 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 	const counts = Object.fromEntries(Object.keys(reviewViews).map(key => [key, cases.filter(row => (key === "open" ? row.status === "pending" : group(row) === key)).length]));
 	const weekly = totals(
 		transactions.filter(row => inRange(row.date, preset("week", DEMO_DAY))),
-		accounts
+		accounts,
+		data.flowCases
 	);
 
 	const visible = cases
@@ -138,23 +142,38 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 		setOpen([]);
 		setPage(0);
 	}
-	function replaceRows(next: Transaction[], feedback: string, rule?: Rule) {
+	function replaceRows(next: Transaction[], feedback: string, rule?: Rule, flow?: FundFlow) {
 		const edits = new Map(next.map(row => [row.id, row]));
 		const previous = new Map(transactions.filter(row => edits.has(row.id)).map(row => [row.id, row]));
 		const previousRule = rule && data.rules.find(item => item.id === rule.id);
+		const previousFlow = flow && data.flowCases?.find(item => item.id === flow.id);
 		const saved = update(current => ({
 			...current,
 			rules: rule ? [rule, ...current.rules.filter(item => item.id !== rule.id)] : current.rules,
-			transactions: current.transactions.map(row => edits.get(row.id) ?? row)
+			transactions: current.transactions.map(row => edits.get(row.id) ?? row),
+			flowCases: flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
 		}));
 		setSelected(ids => ids.filter(id => !edits.has(id)));
 		setOpen(items => items.filter(id => !edits.has(id)));
 		notify(saved ? feedback : `${feedback}（僅保留在本次頁面）`, () => {
-			update(current => ({
-				...current,
-				rules: rule && current.rules.some(item => item === rule) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
-				transactions: current.transactions.map(row => (row === edits.get(row.id) || JSON.stringify(row) === JSON.stringify(edits.get(row.id)) ? (previous.get(row.id) ?? row) : row))
-			}));
+			update(current => {
+				const origin = flow && current.transactions.find(row => row.id === flow.origin);
+				const undoFlow =
+					flow &&
+					origin &&
+					JSON.stringify(origin) === JSON.stringify(edits.get(origin.id)) &&
+					current.flowCases?.some(item => item.id === flow.id && JSON.stringify(item) === JSON.stringify(flow)) &&
+					(previousFlow || !current.transactions.some(row => row.id !== origin.id && row.flowLink?.id === flow.id));
+				return {
+					...current,
+					rules: rule && current.rules.some(item => item === rule) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
+					transactions: current.transactions.map(row => {
+						if (flow && row.id === flow.origin && !undoFlow) return row;
+						return row === edits.get(row.id) || JSON.stringify(row) === JSON.stringify(edits.get(row.id)) ? (previous.get(row.id) ?? row) : row;
+					}),
+					flowCases: undoFlow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), ...(previousFlow ? [previousFlow] : [])] : current.flowCases
+				};
+			});
 		});
 	}
 	function removeDraft(draft: Transaction) {
@@ -359,7 +378,7 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 															</button>
 															<span className="row-sub">{row.raw ?? row.memo ?? (row.review === "meal" ? "餐費分析" : "手動記錄")}</span>
 															<span className="narrow-row-meta">
-																{shortDate(row.date)} · {account?.name ?? "—"}
+																{shortDate(row.date)} · {pendingMeal(row) ? "—" : row.externalCurrency ? "他人代墊" : (account?.name ?? "—")}
 															</span>
 														</div>
 													</div>
@@ -374,14 +393,12 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 														"—"
 													)}
 												</td>
-												<td className="col-account">
-													<AccountName account={account} />
-												</td>
+												<td className="col-account">{pendingMeal(row) ? "—" : row.externalCurrency ? "他人代墊" : <AccountName account={account} />}</td>
 												<td className="col-state">
 													<span>{reviewViews[group(row)]}</span>
 												</td>
 												<td className="col-amount">
-													<span className={row.kind === "income" || row.kind === "repayment" ? "positive" : ""}>{!row.amount ? "—" : money(row.amount, account?.currency)}</span>
+													<span className={row.kind === "income" || row.kind === "repayment" ? "positive" : ""}>{!row.amount ? "—" : money(row.amount, transactionCurrency(row, accounts))}</span>
 												</td>
 												<td className="col-suggestion">
 													<div className="suggestion">
@@ -415,15 +432,26 @@ export default function Review({ data, update, notify, add, repay, sync, syncing
 											{isOpen && (
 												<tr className="inline-row">
 													<td colSpan={status === "pending" ? 9 : 8}>
-														<ReviewEditor
-															row={row}
-															accounts={accounts}
-															data={data}
-															repay={repay}
-															onClose={() => toggleRow(row.id)}
-															onDelete={() => removeDraft(row)}
-															onSave={(next, text, rule) => replaceRows([next], text, rule)}
-														/>
+														{row.review === "meal" ? (
+															<MealEditor
+																row={row}
+																data={data}
+																className="inline-editor"
+																cancel={() => toggleRow(row.id)}
+																reopen={() => replaceRows([{ ...row, status: "pending", skip: false }], "已移回待核對")}
+																save={(next, flow) => replaceRows([next], next.skip ? "已標記未用餐" : flow ? `已記錄餐費 · ${flow.id}` : "已記錄餐費", undefined, flow)}
+															/>
+														) : (
+															<ReviewEditor
+																row={row}
+																accounts={accounts}
+																data={data}
+																repay={repay}
+																onClose={() => toggleRow(row.id)}
+																onDelete={() => removeDraft(row)}
+																onSave={(next, text, rule) => replaceRows([next], text, rule)}
+															/>
+														)}
 													</td>
 												</tr>
 											)}
@@ -504,7 +532,6 @@ function ReviewEditor({
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [remember, setRemember] = useState(false);
 	const pending = row.status === "pending";
-	const missing = row.review === "meal";
 	const transfer = row.kind === "transfer";
 	const advance = row.kind === "advance" || row.kind === "split";
 	const linked = row.flowLink && linkOf(row, flowsFor(data));
@@ -517,7 +544,7 @@ function ReviewEditor({
 		const fields = new FormData(event.currentTarget);
 		const category = fields.has("category") ? fields.get("category") || undefined : row.category;
 		const meal = fields.has("meal") ? (category === "餐飲" ? fields.get("meal") || undefined : undefined) : row.meal;
-		const name = missing && row.amount === 0 ? `${row.meal ?? "餐費"}（補記）` : String(fields.get("name") ?? row.name);
+		const name = String(fields.get("name") ?? row.name);
 		if (pending && fields.has("counterparty") && !String(fields.get("counterparty")).trim()) {
 			setError("請填寫代墊對象。");
 			return;
@@ -539,15 +566,13 @@ function ReviewEditor({
 			...row,
 			name,
 			category,
-			meal: missing ? row.meal : meal,
+			meal,
 			memo: String(fields.get("memo") ?? row.memo ?? ""),
 			peer,
 			own: fields.get("own") ? Number(fields.get("own")) : row.own,
 			counterparty: fields.has("counterparty") ? String(fields.get("counterparty")).trim() || undefined : row.counterparty,
 			flowLink: linked || undefined,
-			amount: missing ? Number(fields.get("amount")) : row.amount,
 			skip: false,
-			manual: missing ? true : row.manual,
 			payment: String(fields.get("payment") ?? row.payment ?? "") || undefined,
 			deferred: pending ? false : row.deferred,
 			status: pending ? "done" : row.status
@@ -633,15 +658,9 @@ function ReviewEditor({
 				</p>
 			)}
 			<div className="inline-fields">
-				{missing ? (
-					<Field label={`${row.meal ?? "餐費"}金額（${ownCurrency ?? "TWD"}）`}>
-						<input name="amount" className="input field-control" type="number" min="1" step="1" required defaultValue={row.amount || undefined} />
-					</Field>
-				) : (
-					<Field label={merchant ? "商店名稱" : "交易名稱"}>
-						<input name="name" className="input field-control" defaultValue={row.name} required />
-					</Field>
-				)}
+				<Field label={merchant ? "商店名稱" : "交易名稱"}>
+					<input name="name" className="input field-control" defaultValue={row.name} required />
+				</Field>
 				{transfer && (!linked || row.peer) ? (
 					<>
 						<Field label="轉入帳戶">
@@ -674,7 +693,6 @@ function ReviewEditor({
 						</Field>
 					</>
 				) : (
-					!missing &&
 					!transfer &&
 					row.kind !== "repayment" && (
 						<>
@@ -741,12 +759,11 @@ function ReviewEditor({
 						{confirmDelete ? "確認刪除暫存" : "刪除暫存"}
 					</Button>
 				)}
-				{pending && !missing && !row.deferred && <Button onClick={() => onSave({ ...row, deferred: true }, "已標記稍後核對")}>稍後核對</Button>}
-				{pending && missing && <Button onClick={() => onSave({ ...row, status: "done", skip: true }, "已標記未用餐")}>這餐未用餐</Button>}
+				{pending && !row.deferred && <Button onClick={() => onSave({ ...row, deferred: true }, "已標記稍後核對")}>稍後核對</Button>}
 				{pending && transfer && <Button onClick={() => onSave({ ...row, kind: "expense", review: "category", category: undefined, peer: undefined }, "已退回分類核對")}>取消配對建議</Button>}
 				{row.status === "done" && <Button onClick={() => onSave({ ...row, status: "pending", skip: false }, "已移回待核對")}>移回待核對</Button>}
 				<Button variant="primary" type="submit" disabled={confirmDelete}>
-					{missing && pending ? "補記並確認" : pending ? "儲存並確認" : "儲存修改"}
+					{pending ? "儲存並確認" : "儲存修改"}
 				</Button>
 			</div>
 		</form>
