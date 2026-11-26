@@ -10,7 +10,7 @@ import { walletAccount, walletPayment, walletSources } from "@em-money/core/wall
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { usePeriod } from "@/ui/Period";
 import MealEditor from "@/features/review/MealEditor";
-import { Button, Dialog, Field, Select } from "@/ui/components";
+import { Button, Dialog, Field, Select, TextInput, Fieldset } from "@/ui/components";
 
 type Mode = Transaction["kind"] | "payable" | "receivable" | "prefunded";
 const createModes = {
@@ -224,9 +224,8 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 				}}
 			>
 				<Field label="交易名稱">
-					<input
+					<TextInput
 						name="name"
-						className="input field-control"
 						value={name}
 						onChange={event => {
 							setName(event.target.value);
@@ -236,17 +235,16 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 						required
 					/>
 				</Field>
-				<fieldset className="fieldset transaction-modes">
-					<legend className="fieldset-legend">類型</legend>
+				<Fieldset legend="類型" className="transaction-modes">
 					<div className="transaction-type-group">
 						{(paired ? [existing.kind] : modes).map(value => (
-							<label key={value} className={`btn btn-sm ${mode === value ? "btn-primary" : ""}`}>
-								<input className="radio radio-xs sr-only" name={typeGroup} type="radio" checked={mode === value} onChange={() => choose(value)} />
+							<label key={value}>
+								<input className="sr-only" name={typeGroup} type="radio" checked={mode === value} onChange={() => choose(value)} />
 								{existing ? kindLabels[value as Transaction["kind"]] : modeLabel(value)}
 							</label>
 						))}
 					</div>
-				</fieldset>
+				</Fieldset>
 				{detected && (
 					<output className="form-recognition" aria-live="polite">
 						已辨識 {detected}
@@ -256,11 +254,11 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 					{!caseOnly && (
 						<>
 							<Field label="交易日期">
-								<input className="input field-control" name="date" type="date" defaultValue={existing?.date ?? today} readOnly={imported} required />
+								<TextInput name="date" type="date" defaultValue={existing?.date ?? today} readOnly={imported} required />
 							</Field>
 							<Field label="帳戶">
 								{existing ? (
-									<input className="input field-control" value={account?.name ?? "—"} readOnly />
+									<TextInput value={account?.name ?? "—"} readOnly />
 								) : (
 									<Select
 										value={accountId}
@@ -281,31 +279,31 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 						</>
 					)}
 					<Field label={mode === "payable" ? `對方已墊金額（${currency}）` : mode === "receivable" ? `預計收款（${currency}）` : `金額（${currency}）`}>
-						<input name="amount" className="input field-control" type="number" min="0.01" step="0.01" readOnly={imported} defaultValue={existing?.amount} required />
+						<TextInput name="amount" type="number" min="0.01" step="0.01" readOnly={imported} defaultValue={existing?.amount} required />
 					</Field>
 					{!caseOnly && (
 						<Field label="交易時間">
-							<input className="input field-control" type="time" name="time" readOnly={imported} defaultValue={existing?.time} />
+							<TextInput type="time" name="time" readOnly={imported} defaultValue={existing?.time} />
 						</Field>
 					)}
 					{createCase && (
 						<>
 							<Field label={mode === "receivable" ? "客戶" : "往來對象"}>
-								<input className="input field-control" value={person} onChange={event => setPerson(event.target.value)} required />
+								<TextInput value={person} onChange={event => setPerson(event.target.value)} required />
 							</Field>
 							{mode !== "receivable" && (
 								<Field label="店家或用途">
-									<input className="input field-control" value={merchant} onChange={event => setMerchant(event.target.value)} required />
+									<TextInput value={merchant} onChange={event => setMerchant(event.target.value)} required />
 								</Field>
 							)}
 							{mode === "advance" && (
 								<Field label="預計收回">
-									<input name="expectedIn" className="input field-control" type="number" min="0.01" step="0.01" required />
+									<TextInput name="expectedIn" type="number" min="0.01" step="0.01" required />
 								</Field>
 							)}
 							{mode === "prefunded" && (
 								<Field label="預計付款">
-									<input name="expectedOut" className="input field-control" type="number" min="0.01" step="0.01" required />
+									<TextInput name="expectedOut" type="number" min="0.01" step="0.01" required />
 								</Field>
 							)}
 						</>
@@ -361,7 +359,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 						</>
 					)}
 					<Field label="備註" wide>
-						<input name="memo" className="input field-control" defaultValue={existing?.memo} />
+						<TextInput name="memo" defaultValue={existing?.memo} />
 					</Field>
 				</div>
 				{!caseOnly && !paired && !createCase && <AdvanceLinkFields row={base} data={data} />}

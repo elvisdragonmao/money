@@ -4,10 +4,22 @@ import { investmentLabels } from "@em-money/core/investments";
 import { flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, standardAmount, transactionStatus, type Transaction, type Workspace } from "@em-money/core/model";
+import {
+	getPayment,
+	isFlowTransfer,
+	isMealReimbursement,
+	transactionCurrency,
+	kindLabels,
+	money,
+	shortDate,
+	standardAmount,
+	transactionStatus,
+	type Transaction,
+	type Workspace
+} from "@em-money/core/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
-import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle } from "@/ui/components";
+import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle, Table } from "@/ui/components";
 import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
 
 const columns = {
@@ -213,7 +225,7 @@ export default function Ledger({
 				</div>
 				{rows.length ? (
 					<div className="table-scroll">
-						<table className="table data-table ledger-table">
+						<Table className="ledger-table">
 							<colgroup>
 								{[7, 19, 12, 17, 13, 10, 8, 8, 6].map((width, index) => (
 									<col key={index} style={{ width: `${width}%` }} />
@@ -322,7 +334,7 @@ export default function Ledger({
 									);
 								})}
 							</tbody>
-						</table>
+						</Table>
 					</div>
 				) : (
 					<Empty

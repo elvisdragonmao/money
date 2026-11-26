@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import type { SyncChallenge, SyncTrace } from "@em-money/core/syncJob";
 import { formatSyncTime, SyncTimeline } from "@/features/sync/SyncTimeline";
-import { Button, Dialog, Field } from "@/ui/components";
+import { Button, Dialog, Field, TextInput } from "@/ui/components";
 
 export default function SyncVerification({ job, challenge, name, remaining, events }: { job: string; challenge: SyncChallenge; name: string; remaining: number; events: SyncTrace }) {
 	const [sending, setSending] = useState(false);
@@ -11,7 +11,9 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 	const path = `/api/sync/jobs/${job}/challenges/${challenge.id}`;
 	const oauth = challenge.kind === "oauth";
 	const approval = oauth || challenge.kind === "app" || challenge.kind === "email" || challenge.kind === "passkey";
-	const label = { oauth: "MCP 授權", totp: "驗證器代碼", sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼", passkey: "通行密鑰驗證" }[challenge.kind];
+	const label = { oauth: "MCP 授權", totp: "驗證器代碼", sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼", passkey: "通行密鑰驗證" }[
+		challenge.kind
+	];
 	const sent = events.some(event => event.step === "sms_reported");
 	async function respond(code?: string) {
 		if (sending) return;
@@ -51,7 +53,9 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 				)}
 				{oauth ? (
 					<div>
-						<a className="btn control control-primary" href={challenge.authorizationUrl} target="_blank" rel="noopener noreferrer">開啟 ether.fi 官方授權</a>
+						<a className="control control-primary" href={challenge.authorizationUrl} target="_blank" rel="noopener noreferrer">
+							開啟 ether.fi 官方授權
+						</a>
 						<p>在官方頁面完成授權後，同步會自動繼續。</p>
 					</div>
 				) : approval ? (
@@ -64,8 +68,7 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 					</p>
 				) : (
 					<Field label={label}>
-						<input
-							className="input field-control"
+						<TextInput
 							name="code"
 							type="text"
 							inputMode={challenge.kind === "sms" || challenge.kind === "email_code" || challenge.kind === "totp" ? "numeric" : "text"}
@@ -94,9 +97,11 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 					<Button variant="quiet" disabled={sending} onClick={() => void respond()}>
 						略過此來源
 					</Button>
-					{!oauth && <Button variant="primary" type="submit" disabled={sending || imageError}>
-						{sending ? "處理中…" : approval ? "已核准，繼續" : "送出驗證碼"}
-					</Button>}
+					{!oauth && (
+						<Button variant="primary" type="submit" disabled={sending || imageError}>
+							{sending ? "處理中…" : approval ? "已核准，繼續" : "送出驗證碼"}
+						</Button>
+					)}
 				</div>
 			</form>
 		</Dialog>

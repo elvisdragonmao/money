@@ -42,7 +42,7 @@ export function Empty({ text, action }: { text: string; action?: ReactNode }) {
 }
 
 export function Badge({ tone = "grey", children }: { tone?: string; children: ReactNode }) {
-	return <span className={`badge pill tone-${tone}`}>{children}</span>;
+	return <span className={`pill tone-${tone}`}>{children}</span>;
 }
 
 export function Glyph({ tone = "grey", children }: { tone?: string; children: ReactNode }) {

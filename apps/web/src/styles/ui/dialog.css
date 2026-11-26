@@ -1,0 +1,111 @@
+/*
+ * Modal dialog (ui/primitives/Dialog.tsx). The native <dialog> fills the viewport and is itself the dimmed
+ * overlay, so a click outside the panel lands on the dialog and closes it; ::backdrop stays hidden.
+ */
+.dialog {
+	position: fixed;
+	inset: 0;
+	z-index: 12;
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	overflow: clip;
+	overscroll-behavior: contain;
+	scrollbar-gutter: auto;
+	background-color: transparent;
+	color: var(--text);
+	visibility: hidden;
+	pointer-events: none;
+}
+.dialog::backdrop {
+	display: none;
+}
+.dialog[open] {
+	visibility: visible;
+	pointer-events: auto;
+	opacity: 1;
+	background-color: oklch(0% 0 0 / 0.4);
+}
+.dialog-panel {
+	grid-row-start: 1;
+	grid-column-start: 1;
+	width: 100%;
+	max-width: min(535px, calc(100vw - 24px));
+	max-height: min(86dvh, 830px);
+	padding: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 1px solid #bacbce;
+	border-radius: 12px;
+	background: #fafaf7;
+	box-shadow: 0 20px 75px #1f293326;
+	opacity: 0;
+	scale: 0.95;
+}
+.dialog[open] > .dialog-panel {
+	opacity: 1;
+	translate: 0;
+	scale: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.dialog {
+		transition:
+			overlay 0.3s allow-discrete,
+			visibility 0.3s allow-discrete,
+			background-color 0.3s ease-out,
+			opacity 0.1s ease-out;
+	}
+	.dialog[open] {
+		transition:
+			visibility 0s allow-discrete,
+			background-color 0.3s ease-out,
+			opacity 0.1s ease-out;
+	}
+	.dialog-panel {
+		transition:
+			translate 0.3s ease-out,
+			scale 0.3s ease-out,
+			opacity 0.2s ease-out 50ms,
+			box-shadow 0.3s ease-out;
+	}
+}
+@starting-style {
+	.dialog[open] {
+		opacity: 0;
+	}
+}
+@media (forced-colors: active) {
+	.dialog-panel {
+		outline: 1px solid;
+		outline-offset: -1px;
+	}
+}
+
+.dialog-head {
+	min-height: 59px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	border-bottom: 1px solid var(--line);
+	padding: 9px 15px 9px 18px;
+}
+.dialog-head h2 {
+	font-size: 18px;
+}
+.dialog-form {
+	display: grid;
+	gap: 12px;
+	padding: 15px 18px 18px;
+}
+.dialog-form > .control {
+	justify-self: start;
+}
+.dialog-form .form-actions {
+	margin-top: 4px;
+}

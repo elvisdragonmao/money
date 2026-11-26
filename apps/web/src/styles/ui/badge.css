@@ -1,0 +1,55 @@
+/* Badge pills and icon glyphs (ui/primitives/layout.tsx). `.tone-*` sets the tint for either. */
+.glyph,
+.pill {
+	--tone-bg: #e6edef;
+	--tone-fg: #4f5d69;
+}
+.tone-lime {
+	--tone-bg: #e4eef0;
+	--tone-fg: #3e6f7c;
+}
+.tone-green {
+	--tone-bg: #e6efe8;
+	--tone-fg: #3d694e;
+}
+.tone-blue {
+	--tone-bg: #e7eff3;
+	--tone-fg: #3c6380;
+}
+.tone-purple {
+	--tone-bg: #efedf3;
+	--tone-fg: #60517a;
+}
+.tone-amber {
+	--tone-bg: #f6eddf;
+	--tone-fg: #855520;
+}
+.glyph {
+	display: inline-grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	flex: 0 0 auto;
+	background: var(--tone-bg);
+	color: var(--tone-fg);
+	border-radius: 8px;
+}
+.pill {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	width: max-content;
+	min-height: 24px;
+	padding: 2px 7px;
+	border-radius: 5px;
+	background: var(--tone-bg);
+	color: var(--tone-fg);
+	font-size: 12px;
+	font-weight: 570;
+	line-height: 1.4;
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+	vertical-align: middle;
+}

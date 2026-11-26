@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { money, transactionCurrency, shortDate, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
 import FlowEditor from "@/features/flows/FlowEditor";
 import { flowBalances, flowLabels, flowsFor, linkOf, summarizeFlow } from "@em-money/core/fundFlows";
-import { Badge, Button, Empty, PageHead, Search, onRowToggle } from "@/ui/components";
+import { Badge, Button, Empty, PageHead, Search, onRowToggle, Table, Tabs, Tab } from "@/ui/components";
 
 const selections = { all: "全部", open: "未完成", done: "已完成" } as const;
 
@@ -56,18 +56,18 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 			</PageHead>
 			<section className="panel" aria-label="資金流向清單">
 				<div className="ledger-toolbar flow-toolbar">
-					<div className="tabs tabs-box" aria-label="完成狀態">
+					<Tabs aria-label="完成狀態">
 						{Object.entries(selections).map(([key, label]) => (
-							<button type="button" key={key} className={`tab ${selector === key ? "tab-active" : ""}`} aria-pressed={selector === key} onClick={() => setSelector(key as keyof typeof selections)}>
+							<Tab key={key} active={selector === key} onClick={() => setSelector(key as keyof typeof selections)}>
 								{label}
-							</button>
+							</Tab>
 						))}
-					</div>
+					</Tabs>
 					<Search aria-label="搜尋流向" placeholder="事項、對象或流向 ID" value={query} onChange={event => setQuery(event.target.value)} />
 				</div>
 				{rows.length ? (
 					<div className="table-scroll">
-						<table className="table data-table flow-table" role="table">
+						<Table className="flow-table" role="table">
 							<thead>
 								<tr>
 									<th scope="col">事項</th>
@@ -197,7 +197,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 									);
 								})}
 							</tbody>
-						</table>
+						</Table>
 					</div>
 				) : (
 					<Empty text="沒有符合條件的資金流向" />

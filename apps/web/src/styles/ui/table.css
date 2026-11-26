@@ -1,0 +1,159 @@
+/* Data tables (ui/primitives/Table.tsx) and cell content shared by several tables. */
+.table-scroll {
+	overflow-x: auto;
+	scrollbar-color: #b7c7cd transparent;
+}
+.data-table {
+	--table-font-size: 16px;
+	--table-secondary-font-size: 14px;
+	--table-row-height: 56px;
+	--table-header-height: 40px;
+	--table-control-height: 38px;
+	position: relative;
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: var(--table-font-size);
+	line-height: 1.48;
+	text-align: left;
+}
+.data-table thead {
+	color: #546473;
+	font-size: 0.875rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.data-table :is(th, td) {
+	padding: 8px 14px;
+	vertical-align: middle;
+}
+.data-table :is(th, td):first-child {
+	padding-left: 16px;
+}
+.data-table :is(th, td):last-child {
+	padding-right: 15px;
+}
+.data-table th {
+	height: var(--table-header-height);
+	border-block: 1px solid var(--line);
+	background: var(--inset);
+	font-weight: 550;
+}
+.data-table tbody th {
+	min-height: var(--table-row-height);
+	height: var(--table-row-height);
+}
+.data-table td {
+	height: var(--table-row-height);
+	border-bottom: 1px solid #e6eaea;
+}
+.data-table tr:last-child td {
+	border-bottom: 0;
+}
+.data-table tbody tr:hover > td {
+	background: #f5f8f6;
+}
+
+/* Every table uses the same reading size, secondary size and control height. */
+.data-table :is(th, td, code, .control, .field-control, .row-name, .review-name, .account-name, .flow-id-link, .fund-party, .flow-segment strong, .sync-log-summary, .sync-timeline-entry) {
+	font-size: var(--table-font-size);
+}
+.data-table
+	:is(.narrow-row-meta, .pill, .fund-meta, .flow-segment, .flow-segment small, .sync-log-detail, .sync-timeline-entry time, .sync-step-evidence, .sync-step-evidence dt, .sync-step-evidence dd) {
+	font-size: var(--table-secondary-font-size);
+}
+.data-table :is(.control, .field-control) {
+	height: var(--table-control-height);
+	min-height: var(--table-control-height);
+}
+.data-table :is(.control-icon, .control-confirm) {
+	width: var(--table-control-height);
+	min-width: var(--table-control-height);
+}
+
+/* Header and column helpers */
+.sort-control {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+.sort-control:hover {
+	color: var(--lime);
+}
+.sort-idle {
+	color: var(--subtle);
+}
+.numeric-col {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.end-col {
+	text-align: right;
+	white-space: nowrap;
+}
+.clickable-row {
+	cursor: pointer;
+}
+
+/* Rows that expand into an editor or detail panel */
+.inline-row > td {
+	height: auto;
+	padding: 0 !important;
+	background: #f1f2ed !important;
+}
+.expand-trigger {
+	display: inline-flex;
+	gap: 5px;
+	align-items: center;
+	text-align: left;
+}
+.expand-trigger svg {
+	flex-shrink: 0;
+	color: var(--muted);
+}
+.expand-trigger:hover {
+	color: var(--lime);
+}
+.row-actions,
+.inline-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+}
+.row-name {
+	display: block;
+	font-weight: 610;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	letter-spacing: 0.01em;
+}
+
+/* Fund-flow ID column (review and ledger tables) */
+.data-table .col-flow {
+	white-space: nowrap;
+}
+.data-table .col-flow .flow-id-link {
+	font-size: inherit;
+}
+.flow-id-link {
+	display: block;
+	width: fit-content;
+	font-size: 12px;
+	color: var(--lime);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	font-variant-numeric: tabular-nums;
+}
+.narrow-flow-label {
+	display: none;
+}
+
+@media (max-width: 1220px) {
+	.data-table :is(th, td) {
+		padding-inline: 9px;
+	}
+}

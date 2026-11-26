@@ -57,7 +57,7 @@ export default function Overview({ data, add }: { data: Workspace; add: () => vo
 					data={data}
 					rows={expense}
 					footer={
-						<a className="btn control" href="#/analysis">
+						<a className="control" href="#/analysis">
 							透視 <span aria-hidden="true">→</span>
 						</a>
 					}

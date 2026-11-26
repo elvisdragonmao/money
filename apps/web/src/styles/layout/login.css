@@ -1,0 +1,12 @@
+/* Sign-in card (app/Login.tsx). */
+.login-form {
+	width: min(100%, 360px);
+	display: grid;
+	gap: 18px;
+	padding: 30px;
+}
+.login-form h1 {
+	font-size: 27px;
+	font-weight: 700;
+	margin: 0;
+}

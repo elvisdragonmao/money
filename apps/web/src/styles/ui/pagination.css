@@ -1,0 +1,42 @@
+/* Table footer pager (ui/primitives/Pagination.tsx). */
+.pagination {
+	min-height: 46px;
+	padding: 6px 13px 6px 16px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.pagination > div {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	white-space: nowrap;
+}
+.pagination .control {
+	border-color: var(--line);
+	width: 30px;
+	min-height: 29px;
+	height: 29px;
+}
+.page-number {
+	min-width: 34px;
+	text-align: center;
+}
+
+@media (max-width: 575px) {
+	.pagination {
+		flex-wrap: wrap;
+	}
+	.pagination > span {
+		flex-basis: 100%;
+	}
+	.pagination > div {
+		width: 100%;
+		justify-content: flex-end;
+	}
+}

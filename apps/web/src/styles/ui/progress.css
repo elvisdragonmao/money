@@ -1,0 +1,42 @@
+/* Native <progress> bar; the fill takes `color`, the track a 20% tint of it. */
+.progress-bar {
+	position: relative;
+	overflow: hidden;
+	width: 100%;
+	height: 0.5rem;
+	border-radius: var(--radius-card);
+	appearance: none;
+	color: var(--lime);
+	background-color: color-mix(in oklab, currentcolor 20%, transparent);
+}
+.progress-bar::-webkit-progress-bar {
+	border-radius: var(--radius-card);
+	background-color: transparent;
+}
+.progress-bar::-webkit-progress-value {
+	border-radius: var(--radius-card);
+	background-color: currentColor;
+}
+.progress-bar::-moz-progress-bar {
+	border-radius: var(--radius-card);
+	background-color: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.progress-bar::-webkit-progress-value {
+		transition: inline-size 0.3s;
+	}
+	.progress-bar::-moz-progress-bar {
+		transition: inline-size 0.3s;
+	}
+}
+@media (forced-colors: active) {
+	.progress-bar {
+		border: 1px solid;
+	}
+	.progress-bar::-webkit-progress-value {
+		background-color: canvastext;
+	}
+	.progress-bar::-moz-progress-bar {
+		background-color: canvastext;
+	}
+}

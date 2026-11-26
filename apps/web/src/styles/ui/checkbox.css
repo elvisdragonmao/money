@@ -1,0 +1,100 @@
+/* Checkbox (ui/primitives/form.tsx). The tick and the indeterminate dash are one ::before box clipped to shape. */
+.check-input {
+	position: relative;
+	display: inline-grid;
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	min-width: 16px;
+	padding: 2px;
+	border: 1px solid #81929c;
+	border-radius: 4px;
+	background: transparent;
+	color: #ffffff;
+	vertical-align: middle;
+	appearance: none;
+	cursor: pointer;
+}
+.check-input::before {
+	content: "";
+	display: block;
+	width: 100%;
+	height: 100%;
+	background-color: currentColor;
+	opacity: 0;
+	rotate: 45deg;
+	clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 80%, 70% 80%, 70% 100%);
+	font-size: 1rem;
+	line-height: 0.75;
+}
+.check-input:checked::before {
+	opacity: 1;
+	translate: 3.5% -7%;
+	clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 0%, 70% 0%, 70% 100%);
+}
+.check-input:indeterminate::before {
+	opacity: 1;
+	translate: 0 -40%;
+	rotate: 0deg;
+	clip-path: polygon(20% 100%, 20% 80%, 50% 80%, 50% 80%, 80% 80%, 80% 100%);
+}
+.check-input:is(:checked, :indeterminate) {
+	border-color: var(--lime);
+	background: var(--lime);
+}
+.check-input:disabled {
+	cursor: not-allowed;
+	opacity: 0.4;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.check-input {
+		transition:
+			background-color 0.2s,
+			box-shadow 0.2s;
+	}
+	.check-input::before {
+		transition:
+			clip-path 0.3s 0.1s,
+			opacity 0.1s 0.1s,
+			rotate 0.3s 0.1s,
+			translate 0.3s 0.1s;
+	}
+}
+@media (forced-colors: active) {
+	.check-input:checked::before {
+		content: "✔︎";
+		clip-path: none;
+		background-color: transparent;
+		rotate: 0deg;
+	}
+	.check-input:indeterminate::before {
+		content: "−";
+		clip-path: none;
+		background-color: transparent;
+		translate: 0;
+		rotate: 0deg;
+	}
+}
+
+/* Larger outlined box with a dark tick on a clear fill, for a checkbox standing alone in a form. */
+.check-input.check-input-plain {
+	display: inline-block;
+	width: 1.5rem;
+	height: 1.5rem;
+	min-width: auto;
+	padding: 0.25rem;
+	border-color: color-mix(in oklab, var(--text) 20%, transparent);
+	border-radius: var(--radius-control);
+	color: var(--text);
+}
+.check-input.check-input-plain:checked {
+	border-color: color-mix(in oklab, var(--text) 20%, transparent);
+	background: transparent;
+}
+.check-input.check-input-plain:indeterminate {
+	border-color: color-mix(in oklab, var(--text) 20%, transparent);
+	background: color-mix(in oklab, var(--text) 20%, transparent);
+}
+.check-input.check-input-plain:disabled {
+	opacity: 0.2;
+}

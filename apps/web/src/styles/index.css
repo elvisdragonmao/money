@@ -1,47 +1,44 @@
+/*
+ * Stylesheet entry (imported once from main.tsx).
+ *
+ * Tailwind supplies the preflight reset (layer base) and the utility classes used in JSX (layer utilities).
+ * Every file below is unlayered, so it overrides preflight and utilities, and among these files a later
+ * import wins when two selectors have the same specificity. Keep the order:
+ *
+ *   1. tokens    – colours, radii and layout sizes (:root custom properties only)
+ *   2. base      – element defaults, focus ring, text helpers
+ *   3. ui/       – shared primitives from src/ui; table.css comes after button.css and field.css because it
+ *                  resizes the controls placed inside table cells
+ *   4. layout/   – app shell (sidebar, page frame, page header) and the sign-in card
+ *   5. features/ – one file per feature folder; these may adjust primitives inside their own pages
+ *
+ * Each file keeps its responsive rules in @media blocks at its end.
+ */
 @import "tailwindcss";
-@plugin "daisyui" {
-	themes: false;
-	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset, tooltip, timeline;
-	logs: false;
-}
-@plugin "daisyui/theme" {
-	name: "ledger";
-	default: true;
-	color-scheme: light;
-	--color-base-100: #ffffff;
-	--color-base-200: #f1f2ed;
-	--color-base-300: #dbe1e2;
-	--color-base-content: #1f2933;
-	--color-primary: #3e6f7c;
-	--color-primary-content: #ffffff;
-	--color-secondary: #546850;
-	--color-secondary-content: #fff;
-	--color-accent: #b75b45;
-	--color-accent-content: #fff;
-	--color-neutral: #1f2933;
-	--color-neutral-content: #f3f6f6;
-	--color-info: #3e6f7c;
-	--color-info-content: #fff;
-	--color-success: #38634e;
-	--color-success-content: #fff;
-	--color-warning: #f2d6a7;
-	--color-warning-content: #693f12;
-	--color-error: #a34c40;
-	--color-error-content: #fff;
-	--radius-selector: 0.5rem;
-	--radius-field: 0.5rem;
-	--radius-box: 0.75rem;
-	--size-selector: 0.25rem;
-	--size-field: 0.25rem;
-	--border: 1px;
-	--depth: 0;
-	--noise: 0;
-}
 
-/* Order matters: later files override earlier ones. Keep this order when moving rules. */
+@import "./tokens.css";
 @import "./base.css";
-@import "./controls.css";
-@import "./panels.css";
-@import "./login-responsive.css";
-@import "./refresh.css";
-@import "./features.css";
+
+@import "./ui/button.css";
+@import "./ui/field.css";
+@import "./ui/checkbox.css";
+@import "./ui/badge.css";
+@import "./ui/tabs.css";
+@import "./ui/progress.css";
+@import "./ui/panel.css";
+@import "./ui/table.css";
+@import "./ui/account-name.css";
+@import "./ui/pagination.css";
+@import "./ui/popover.css";
+@import "./ui/dialog.css";
+@import "./ui/notice.css";
+
+@import "./layout/shell.css";
+@import "./layout/login.css";
+
+@import "./features/review.css";
+@import "./features/ledger.css";
+@import "./features/flows.css";
+@import "./features/insights.css";
+@import "./features/sync.css";
+@import "./features/settings.css";

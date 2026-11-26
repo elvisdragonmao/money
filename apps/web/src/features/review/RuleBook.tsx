@@ -1,7 +1,7 @@
 import { subcategories } from "@em-money/core/categories";
 import { type FormEvent, useState } from "react";
 import { categories, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
-import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
+import { Badge, Button, Field, PanelTitle, Select, TextInput, Table, Tabs, Tab } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
 type Group = keyof typeof groups;
@@ -81,13 +81,11 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 						>
 							重新辨識未核對交易
 						</Button>
-						<div className="tabs tabs-box" aria-label="規則類型">
+						<Tabs aria-label="規則類型">
 							{(Object.entries(groups) as [Group, string][]).map(([key, label]) => (
-								<button
-									className={`tab ${key === kind ? "tab-active" : ""}`}
-									type="button"
+								<Tab
 									key={key}
-									aria-pressed={kind === key}
+									active={kind === key}
 									onClick={() => {
 										setKind(key);
 										setEditing(undefined);
@@ -96,16 +94,16 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 									}}
 								>
 									{label}
-								</button>
+								</Tab>
 							))}
-						</div>
+						</Tabs>
 					</div>
 				}
 			>
 				關鍵字辨識規則
 			</PanelTitle>
 			<div className="overflow-x-auto">
-				<table className="table data-table recognition-table">
+				<Table className="recognition-table">
 					<thead>
 						<tr>
 							<th scope="col">備註包含</th>
@@ -124,20 +122,13 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 							const form = `recognition-${id}`;
 							return (
 								<tr key={id} className={!rule ? "rule-new" : undefined}>
+									<td>{active ? <TextInput form={form} name="keyword" aria-label="備註包含" required maxLength={75} defaultValue={rule?.keyword} /> : <code>{rule.keyword}</code>}</td>
 									<td>
 										{active ? (
-											<input form={form} name="keyword" aria-label="備註包含" className="input field-control" required maxLength={75} defaultValue={rule?.keyword} />
-										) : (
-											<code>{rule.keyword}</code>
-										)}
-									</td>
-									<td>
-										{active ? (
-											<input
+											<TextInput
 												form={form}
 												name="name"
 												aria-label="辨識結果"
-												className="input field-control"
 												required={kind === "payment"}
 												placeholder={kind === "merchant" ? "留空保留原名稱" : ""}
 												maxLength={60}
@@ -255,11 +246,11 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 								</tr>
 							))}
 					</tbody>
-				</table>
+				</Table>
 			</div>
 			<form className="inline-fields panel-inner rule-test" onSubmit={test}>
 				<Field label="測試原始備註">
-					<input name="memo" className="input field-control" required maxLength={120} />
+					<TextInput name="memo" required maxLength={120} />
 				</Field>
 				<Field label="扣款帳戶">
 					<Select name="account" defaultValue="cube">

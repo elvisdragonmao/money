@@ -3,7 +3,7 @@ import InvestmentDetail from "@/features/insights/InvestmentDetail";
 import { outstandingAdvances } from "@em-money/core/fundFlows";
 import { Fragment, type FormEvent, useState } from "react";
 import { type Account, accountSchema, assetSummary, currencies, money, rates, valuationRateDate, type Workspace } from "@em-money/core/model";
-import { accountIcon, AddButton, Badge, Button, Checkbox, Dialog, Field, PageHead, PanelTitle, Select } from "@/ui/components";
+import { accountIcon, AddButton, Badge, Button, Checkbox, Dialog, Field, PageHead, PanelTitle, Select, TextInput, Table } from "@/ui/components";
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
@@ -13,7 +13,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 	return (
 		<div className="accounts-page">
 			<PageHead title="帳戶與資產">
-				<a className="btn control" href="#/sync">
+				<a className="control" href="#/sync">
 					資料來源
 				</a>
 				<AddButton onClick={() => setEditor("new")} label="新增帳戶" />
@@ -54,7 +54,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 			<section className="panel">
 				<PanelTitle>帳戶清冊</PanelTitle>
 				<div className="table-scroll @container" role="region" aria-label="帳戶清冊" tabIndex={0}>
-					<table className="table data-table general-table accounts-table">
+					<Table className="general-table accounts-table">
 						<thead>
 							<tr>
 								<th scope="col">帳戶</th>
@@ -88,14 +88,12 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 										</td>
 										<td className="numeric-col">
 											{account.balanceKnown === false ? "—" : money(balance, account.currency)}
-											{account.cashSnapshot && (
-												<span className="block text-base text-base-content/70">可用 {money(Math.min(account.cashSnapshot.available, Math.max(0, balance)), account.currency)}</span>
-											)}
+											{account.cashSnapshot && <span className="block text-base text-(--text)/70">可用 {money(Math.min(account.cashSnapshot.available, Math.max(0, balance)), account.currency)}</span>}
 										</td>
 										<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance * rates[account.currency])}</td>
 										<td>
 											<div className="inline-actions">
-												<a className="btn control control-quiet" href={`#/ledger?account=${account.id}${account.investment ? "&range=all" : ""}`}>
+												<a className="control control-quiet" href={`#/ledger?account=${account.id}${account.investment ? "&range=all" : ""}`}>
 													明細
 												</a>
 												{account.investment && (
@@ -125,7 +123,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 								</Fragment>
 							))}
 						</tbody>
-					</table>
+					</Table>
 				</div>
 				<p className="panel-caption">
 					估值匯率（臺銀即期中價 {valuationRateDate}）：USD / USDC {rates.USD} · EUR {rates.EUR} · JPY {rates.JPY}
@@ -177,7 +175,7 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 				</label>
 				<div className="form-grid">
 					<Field label="帳戶名稱" wide>
-						<input className="input field-control" name="name" defaultValue={account?.name} required />
+						<TextInput name="name" defaultValue={account?.name} required />
 					</Field>
 					<Field label="類型">
 						<Select value={type} onChange={event => setType(event.target.value as Account["type"])}>
@@ -195,12 +193,12 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 					</Field>
 					{type === "投資" && (
 						<Field label="持有成本">
-							<input className="input field-control" name="cost" type="number" min="0" step="any" defaultValue={account?.cost} />
+							<TextInput name="cost" type="number" min="0" step="any" defaultValue={account?.cost} />
 						</Field>
 					)}
 					{type === "信用卡" && (
 						<Field label="繳款日">
-							<input className="input field-control" name="due" type="date" defaultValue={account?.due} />
+							<TextInput name="due" type="date" defaultValue={account?.due} />
 						</Field>
 					)}
 					{type === "信用卡" && (

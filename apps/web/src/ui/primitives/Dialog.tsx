@@ -12,7 +12,7 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 	return (
 		<dialog
 			ref={ref}
-			className="modal"
+			className="dialog"
 			aria-label={title}
 			onCancel={event => {
 				event.preventDefault();
@@ -22,7 +22,7 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 				if (event.target === event.currentTarget) close();
 			}}
 		>
-			<section className="modal-box">
+			<section className="dialog-panel">
 				<div className="dialog-head">
 					<h2>{title}</h2>
 					<Button variant="icon" aria-label="關閉" onClick={close}>

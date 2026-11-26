@@ -1,0 +1,583 @@
+/* 財務總覽, 消費分析 and 帳戶與資產 (features/insights): asset hero, charts, breakdowns and account lists. */
+.overview-hero-grid,
+.overview-pair {
+	display: grid;
+	gap: 15px;
+	min-width: 0;
+}
+.overview-hero-grid {
+	grid-template-columns: minmax(270px, 0.87fr) minmax(0, 1.4fr);
+	margin-bottom: 15px;
+}
+.overview-pair {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	margin-bottom: 15px;
+	align-items: stretch;
+}
+
+/* Dark asset summary card */
+.asset-hero {
+	background: #263d49;
+	color: #f5f8f6;
+	border: 1px solid #263d49;
+	border-radius: 11px;
+	padding: 17px;
+}
+.asset-hero-compact {
+	display: flex;
+	flex-direction: column;
+}
+.asset-hero .hero-total > strong {
+	display: block;
+	font-size: clamp(32px, 4.8vw, 56px);
+	font-weight: 630;
+	letter-spacing: -0.068em;
+	line-height: 1.12;
+	white-space: nowrap;
+	margin: 10px 0 13px;
+}
+.asset-hero h2 {
+	font-size: 14px;
+	color: #f2f5f4;
+}
+.asset-hero p,
+.asset-hero dt,
+.asset-hero .hero-bottom > span {
+	color: #cfdbde;
+}
+.asset-hero p {
+	margin-top: 4px;
+}
+.asset-composition {
+	background: #44616b;
+	display: flex;
+	gap: 2px;
+	height: 6px;
+	border-radius: 4px;
+	overflow: hidden;
+	margin: 12px 0 10px;
+}
+.asset-composition i:nth-child(1) {
+	background: #bed5cd;
+}
+.asset-composition i:nth-child(2) {
+	background: #c3a37a;
+}
+.asset-composition i:nth-child(3) {
+	background: #79a8af;
+}
+.hero-amount-list {
+	gap: 5px;
+}
+.hero-bottom {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 7px;
+	margin-top: 17px;
+	padding-top: 15px;
+	border-top: 1px solid #47606a;
+}
+.hero-bottom > .control {
+	border-color: #c6dddb;
+	background: #d9e9e7;
+	color: #243942;
+}
+.hero-bottom > .control:hover {
+	background: #f0f8f6;
+	border-color: #d6e8e7;
+	color: #243942;
+}
+.asset-hero .calculation-details {
+	margin: 12px 0 0;
+	color: #d7e2e3;
+}
+
+/* Savings goal */
+.goal-panel > strong {
+	display: block;
+	font-size: clamp(23px, 2.2vw, 33px);
+	font-weight: 640;
+	letter-spacing: -0.05em;
+	margin-top: 2px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	color: var(--lime);
+}
+.goal-panel > .progress-bar {
+	height: 6px;
+	margin: 14px 0 7px;
+	background: #d9e4e3;
+}
+.goal-footer {
+	color: var(--muted);
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 5px;
+	font-size: 13px;
+}
+
+/* Charts */
+.chart-panel {
+	min-height: 290px;
+	padding-bottom: 12px;
+}
+.trend-panel {
+	min-height: 0;
+}
+.chart-panel .panel-title,
+.trend-panel .panel-title {
+	min-height: 48px;
+}
+.chart {
+	height: 238px;
+	min-width: 0;
+}
+.short-chart {
+	height: 185px;
+}
+.chart-legend {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 16px;
+	font-size: 13px;
+	color: var(--muted);
+}
+.panel-title > .chart-legend {
+	padding: 0;
+}
+.chart-legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.chart-legend i,
+.donut-legend i {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+.chart-footer {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: auto;
+	padding: 2px 14px 12px;
+}
+.trend-totals {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
+	margin: 0 16px 8px;
+}
+.trend-totals dt {
+	color: var(--muted);
+	font-size: 13px;
+}
+.trend-totals dd {
+	font-size: clamp(16px, 2.1vw, 23px);
+	font-weight: 640;
+	letter-spacing: -0.04em;
+	white-space: nowrap;
+}
+.bucket-detail {
+	margin: 7px 16px;
+	color: var(--muted);
+}
+
+/* Category donut */
+.donut-layout {
+	min-height: 226px;
+	display: grid;
+	grid-template-columns: minmax(105px, 145px) minmax(0, 300px);
+	justify-content: center;
+	align-items: center;
+	gap: 16px;
+	padding: 0 14px 0 4px;
+}
+.donut {
+	height: 168px;
+}
+.donut-legend {
+	display: grid;
+	gap: 7px;
+	list-style: none;
+	margin: 0;
+	padding: 0 4px 0 0;
+	max-height: 168px;
+	min-width: 0;
+	overflow: auto;
+	font-size: 13px;
+	color: var(--muted);
+}
+.donut-legend li {
+	display: grid;
+	grid-template-columns: 8px minmax(36px, 1fr) auto;
+	align-items: center;
+	gap: 7px;
+}
+.donut-legend li > span {
+	overflow-wrap: anywhere;
+}
+.donut-legend strong {
+	color: var(--text);
+	font-weight: 570;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.full-legend li {
+	grid-template-columns: 8px minmax(30px, 1fr) auto auto;
+}
+
+/* Category treemap with its drill-down buttons */
+.treemap-heading {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.treemap-heading > .control {
+	min-width: 35px;
+	padding-inline: 6px;
+}
+.treemap-chart {
+	height: 175px;
+}
+.breakdown-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	padding: 10px 14px 0;
+}
+.breakdown-buttons button {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+	height: 2rem;
+	padding: 3px 8px;
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	color: var(--muted);
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-align: center;
+	vertical-align: middle;
+	user-select: none;
+	touch-action: manipulation;
+	transition-property: color, background-color, border-color, box-shadow, transform;
+	transition-duration: 0.2s;
+	transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+.breakdown-buttons button:focus-visible {
+	background-color: var(--inset);
+}
+.breakdown-buttons button[aria-pressed="true"],
+.breakdown-buttons button:hover {
+	color: #284d5a;
+	background: #e7f1ef;
+	border-color: #bfd3d4;
+}
+.breakdown-buttons button:active {
+	translate: 0 0.5px;
+}
+
+/* Meals */
+.chart-legend.meal-legend {
+	flex-wrap: wrap;
+	row-gap: 4px;
+	margin-block: 8px;
+}
+.meal-grid {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	border-top: 1px solid var(--line);
+}
+.meal-stat {
+	display: grid;
+	gap: 5px;
+	border-left: 1px solid var(--line);
+	padding: 13px 15px;
+}
+.meal-stat:first-child {
+	border-left: 0;
+}
+.meal-stat > div {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: #334652;
+}
+.meal-stat > span {
+	font-size: 13px;
+	color: var(--muted);
+}
+.meal-stat strong {
+	font-size: 18px;
+	letter-spacing: -0.025em;
+	font-weight: 620;
+	font-variant-numeric: tabular-nums;
+}
+.meal-missing {
+	border-top: 1px solid var(--line);
+	padding: 10px 15px 2px;
+}
+.meal-missing h3 {
+	margin: 0 0 6px;
+	font-size: 14px;
+	font-weight: 620;
+}
+.meal-missing > div {
+	display: flex;
+	gap: 8px;
+	justify-content: space-between;
+	align-items: center;
+	padding: 4px 0;
+}
+.meal-missing .control {
+	height: 32px;
+	min-height: 32px;
+}
+
+/* Review queue shortcuts on the overview */
+.queue-overview {
+	margin-bottom: 15px;
+}
+.queue-cards {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 8px;
+	padding: 0 14px 14px;
+}
+.queue-cards a {
+	border: 1px solid #e1e8e7;
+	background: #f3f5f1;
+	border-radius: 8px;
+	padding: 8px 11px;
+	min-width: 0;
+	color: #385360;
+}
+.queue-cards a:hover {
+	background: #e7f0ed;
+	border-color: #c5d8d7;
+}
+.queue-cards a > :first-child {
+	display: block;
+	font-weight: 550;
+}
+.queue-cards strong {
+	color: var(--text);
+	font-weight: 640;
+	font-size: 25px;
+	margin-right: 4px;
+	line-height: 1.35;
+}
+.queue-cards a > :last-child {
+	color: var(--muted);
+}
+
+/* Assets by institution */
+.asset-section {
+	margin-top: 19px;
+	scroll-margin-top: 14px;
+}
+.asset-section > .goal-panel {
+	margin-bottom: 15px;
+}
+.asset-details {
+	padding: 0 14px;
+	border-top: 1px solid var(--line);
+}
+.asset-details > summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 42px;
+}
+.asset-details > summary > :last-child {
+	margin-left: auto;
+	white-space: nowrap;
+}
+.asset-details > summary > svg {
+	color: var(--muted);
+}
+.asset-details[open] > summary > svg,
+.asset-details[open] .details-caret {
+	transform: rotate(90deg);
+}
+.asset-details[open] {
+	padding-bottom: 10px;
+}
+.asset-details .amount-list {
+	margin: 0 0 7px;
+}
+.asset-details > a {
+	margin-bottom: 4px;
+}
+.institution-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+	gap: 16px;
+	align-items: start;
+}
+.institution-grid .chart {
+	height: 160px;
+}
+.institution-grid > .amount-list {
+	margin-top: 9px;
+}
+.institution-detail > summary {
+	cursor: pointer;
+	min-height: 49px;
+	margin-inline: -14px;
+	padding-inline: 14px;
+}
+.institution-detail > summary:hover {
+	background: var(--inset);
+}
+.institution-name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 7px;
+}
+.institution-mark {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	object-fit: contain;
+}
+
+/* 帳戶與資產 page */
+.accounts-page {
+	font-size: 17px;
+}
+.accounts-page :is(.head-actions .control, .panel-caption, .account-positions .text-link) {
+	font-size: 16px;
+}
+.account-available {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	padding: 18px;
+	margin-bottom: 15px;
+	border-radius: var(--radius-card);
+	background: var(--sidebar);
+	color: var(--on-ink);
+}
+.account-available > div {
+	display: grid;
+	align-content: start;
+	gap: 5px;
+}
+.account-available strong {
+	font-variant-numeric: tabular-nums;
+	font-size: clamp(24px, 3.5vw, 40px);
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+.account-positions .text-link {
+	width: fit-content;
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.general-table {
+	min-width: 590px;
+}
+.accounts-table {
+	min-width: 730px;
+}
+
+/* 消費分析 */
+.spending-analysis {
+	display: grid;
+	gap: 14px;
+}
+.spending-analysis .panel-title > h2 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.analysis-treemap {
+	height: clamp(245px, 33vw, 390px);
+	margin: 0 14px 12px;
+}
+.spending-analysis .chart-legend {
+	flex-wrap: wrap;
+	row-gap: 4px;
+}
+.analysis-trend {
+	height: 245px;
+}
+.data-table.analysis-table tbody th {
+	height: auto;
+	background: transparent;
+	border-block: 0;
+	border-bottom: 1px solid #e6eaea;
+}
+.data-table.analysis-table tr:last-child th {
+	border-bottom: 0;
+}
+.analysis-table .numeric-col {
+	white-space: nowrap;
+}
+.analysis-category {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	min-height: 24px;
+}
+.analysis-category:hover {
+	color: var(--lime);
+}
+.analysis-category > i {
+	width: 10px;
+	height: 10px;
+	border-radius: 2px;
+}
+
+@media (max-width: 830px) {
+	.overview-hero-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 590px) {
+	.overview-pair,
+	.institution-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.queue-cards {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.trend-totals {
+		gap: 5px;
+	}
+	.trend-totals dd {
+		font-size: 16px;
+	}
+}
+@media (max-width: 575px) {
+	.meal-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.meal-stat:nth-child(3) {
+		border-left: 0;
+	}
+	.meal-stat:nth-child(n + 3) {
+		border-top: 1px solid var(--line);
+	}
+	.donut-layout {
+		gap: 8px;
+	}
+	.analysis-table :is(th, td) {
+		padding-inline: 8px;
+	}
+	.analysis-treemap {
+		margin-inline: 9px;
+	}
+}

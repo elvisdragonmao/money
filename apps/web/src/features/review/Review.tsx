@@ -45,7 +45,26 @@ import {
 	transactionSchema,
 	type Workspace
 } from "@em-money/core/model";
-import { AccountName, AddButton, Badge, Button, Checkbox, Empty, Field, Glyph, kindIcon, type Notify, PageHead, Pagination, Search, Select, useDismissDetails, onRowToggle } from "@/ui/components";
+import {
+	AccountName,
+	AddButton,
+	Badge,
+	Button,
+	Checkbox,
+	Empty,
+	Field,
+	Glyph,
+	kindIcon,
+	type Notify,
+	PageHead,
+	Pagination,
+	Search,
+	Select,
+	useDismissDetails,
+	onRowToggle,
+	TextInput,
+	Table
+} from "@/ui/components";
 
 import MealEditor from "@/features/review/MealEditor";
 import RuleBook from "@/features/review/RuleBook";
@@ -190,7 +209,10 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 				});
 				return {
 					...current,
-					rules: rule && current.rules.some(item => item.id === rule.id && JSON.stringify(item) === JSON.stringify(rule)) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
+					rules:
+						rule && current.rules.some(item => item.id === rule.id && JSON.stringify(item) === JSON.stringify(rule))
+							? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])]
+							: current.rules,
 					transactions: restoredRows,
 					flowCases: (undoFlow ? [...(current.flowCases ?? []).filter(item => item.id !== flow!.id), ...(previousFlow ? [previousFlow] : [])] : current.flowCases)?.filter(
 						item => !addedFlows.some(added => added.id === item.id) || restoredRows.some(row => row.flowLink?.id === item.id)
@@ -250,7 +272,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 							}}
 						/>
 						<details className="filter-menu" ref={filter}>
-							<summary className={`btn control control-default ${type || accountId ? "filter-active" : ""}`}>
+							<summary className={`control control-default ${type || accountId ? "filter-active" : ""}`}>
 								<FunnelSimpleIcon size={17} />
 								篩選{(type || accountId) && <span className="filter-dot" />}
 							</summary>
@@ -316,7 +338,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 				)}
 				{rows.length ? (
 					<div className="table-scroll review-scroll">
-						<table className="table data-table review-table">
+						<Table className="review-table">
 							<thead>
 								<tr>
 									{status === "pending" && (
@@ -497,7 +519,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 									);
 								})}
 							</tbody>
-						</table>
+						</Table>
 					</div>
 				) : (
 					<Empty
@@ -744,7 +766,7 @@ function ReviewEditor({
 			)}
 			<div className="inline-fields">
 				<Field label={merchant && !row.investmentAction ? "商店名稱" : "交易名稱"}>
-					<input name="name" className="input field-control" defaultValue={row.name} required />
+					<TextInput name="name" defaultValue={row.name} required />
 				</Field>
 				{transfer && (!linked || row.peer) ? (
 					<>
@@ -763,18 +785,18 @@ function ReviewEditor({
 							</Select>
 						</Field>
 						<Field label="轉入金額">
-							<input name="peerAmount" className="input field-control" type="number" min="0.01" step="any" defaultValue={row.peer?.amount ?? row.amount} required />
+							<TextInput name="peerAmount" type="number" min="0.01" step="any" defaultValue={row.peer?.amount ?? row.amount} required />
 						</Field>
 					</>
 				) : advance ? (
 					<>
 						{!linked && (
 							<Field label="代墊對象">
-								<input name="counterparty" className="input field-control" defaultValue={row.counterparty} required={pending} />
+								<TextInput name="counterparty" defaultValue={row.counterparty} required={pending} />
 							</Field>
 						)}
 						<Field label={`個人自付（${ownCurrency ?? "TWD"}）`}>
-							<input name="own" className="input field-control" type="number" min="0" max={row.amount} step="any" defaultValue={row.own} required={pending && !linked} />
+							<TextInput name="own" type="number" min="0" max={row.amount} step="any" defaultValue={row.own} required={pending && !linked} />
 						</Field>
 					</>
 				) : null}
@@ -800,7 +822,7 @@ function ReviewEditor({
 					</Field>
 				)}
 				<Field label="備註">
-					<input name="memo" className="input field-control" defaultValue={row.memo} />
+					<TextInput name="memo" defaultValue={row.memo} />
 				</Field>
 			</div>
 			{!transfer && !row.investmentAction && <AdvanceLinkFields row={row} data={data} />}
@@ -813,7 +835,7 @@ function ReviewEditor({
 					{remember && (
 						<>
 							<Field label="符合備註的關鍵字">
-								<input className="input field-control" name="keyword" defaultValue={existingRule?.keyword ?? ""} placeholder="例如 FAMI" required maxLength={75} />
+								<TextInput name="keyword" defaultValue={existingRule?.keyword ?? ""} placeholder="例如 FAMI" required maxLength={75} />
 							</Field>
 							{categoryValue === "餐飲" && (
 								<label className="check-label">

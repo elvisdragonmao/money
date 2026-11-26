@@ -69,7 +69,7 @@ export default function WalletScreenshotDialog({
 				) : upload ? (
 					<p>
 						請先在{" "}
-						<a className="text-primary underline" href="#/settings" onClick={close}>
+						<a className="text-(--lime) underline" href="#/settings" onClick={close}>
 							AI 設定
 						</a>{" "}
 						選擇模型並儲存。
@@ -81,7 +81,7 @@ export default function WalletScreenshotDialog({
 					role="group"
 					aria-label="截圖上傳區"
 					aria-disabled={!upload || sending}
-					className={`rounded-box border-2 border-dashed px-5 py-8 text-center transition-colors motion-reduce:transition-none ${dragging ? "border-primary bg-primary/10" : "border-base-300 bg-base-200/30"}`}
+					className={`rounded-(--radius-card) border-2 border-dashed px-5 py-8 text-center transition-colors motion-reduce:transition-none ${dragging ? "border-(--lime) bg-(--lime)/10" : "border-(--line-soft) bg-(--inset)/30"}`}
 					onDragEnter={event => {
 						event.preventDefault();
 						if (!upload || sending || !event.dataTransfer.types.includes("Files")) return;
@@ -129,7 +129,7 @@ export default function WalletScreenshotDialog({
 				{files.length > 0 && (
 					<ul className="max-h-44 overflow-y-auto" aria-label="已選截圖">
 						{files.map((file, index) => (
-							<li key={`${index}-${file.name}`} className="flex items-center justify-between gap-3 border-b border-base-300 py-1.5">
+							<li key={`${index}-${file.name}`} className="flex items-center justify-between gap-3 border-b border-(--line-soft) py-1.5">
 								<span className="min-w-0 truncate">{file.name}</span>
 								<Button variant="quiet" disabled={sending} aria-label={`移除 ${file.name}`} onClick={() => setFiles(current => current.filter((_, i) => i !== index))}>
 									移除

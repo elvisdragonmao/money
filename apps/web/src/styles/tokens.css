@@ -1,0 +1,40 @@
+/*
+ * Design tokens: every colour, radius and shared size the stylesheets read.
+ * Components use these names directly; there is no second theme layer.
+ */
+:root {
+	color-scheme: light;
+
+	/* Surfaces */
+	--bg: #f7f7f2;
+	--panel: #ffffff;
+	--inset: #f1f2ed;
+	--ink: #1f2933;
+	--sidebar: var(--ink);
+
+	/* Lines */
+	--line: #dce2e3;
+	--line-soft: #dbe1e2;
+	--line-strong: #c7d3d5;
+
+	/* Text */
+	--text: #1f2933;
+	--muted: #526375;
+	--subtle: #627283;
+	--on-accent: #ffffff;
+	--on-ink: #f3f6f6;
+
+	/* Accent and status. --lime is the steel-teal accent used for primary actions, focus and links. */
+	--lime: #3e6f7c;
+	--green: #38634e;
+	--red: #a34c40;
+	--amber-soft: #f2d6a7;
+	--amber-ink: #693f12;
+
+	/* Shape (rem, so they follow the 14px root size) */
+	--radius-control: 0.5rem;
+	--radius-card: 0.75rem;
+
+	/* Layout */
+	--sidebar-width: 218px;
+}

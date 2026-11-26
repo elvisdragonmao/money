@@ -1,0 +1,42 @@
+/* Toast notices (app/Notices.tsx). */
+.notice-area {
+	position: fixed;
+	z-index: 9;
+	right: 23px;
+	bottom: 21px;
+	max-width: calc(100vw - 28px);
+	display: grid;
+	gap: 8px;
+}
+.notice {
+	grid-area: 1 / 1;
+	align-self: end;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 7px 8px 7px 12px;
+	min-height: 47px;
+	color: var(--text);
+	border: 1px solid #c2d1d3;
+	border-radius: 9px;
+	background: #ffffff;
+	box-shadow: 0 10px 30px #1f293329;
+}
+.notice > svg {
+	flex: 0 0 auto;
+}
+.notice .control {
+	padding: 0 8px;
+	height: 32px;
+	min-height: 32px;
+}
+.notice .control-quiet {
+	color: var(--lime);
+}
+
+@media (max-width: 575px) {
+	.notice-area {
+		right: 10px;
+		bottom: 9px;
+	}
+}

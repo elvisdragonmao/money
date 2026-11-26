@@ -1,0 +1,155 @@
+/* Panels and the content blocks that live inside them (ui/primitives/layout.tsx and feature pages). */
+.panel {
+	min-width: 0;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 11px;
+}
+.panel-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 57px;
+	padding: 11px 16px;
+	gap: 10px;
+}
+.later-panel {
+	margin-top: 16px;
+}
+.panel-caption {
+	padding: 12px 15px;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+}
+.panel-inner {
+	padding: 11px 15px;
+}
+.panel-inner h3 {
+	margin: 0 0 7px;
+	font-size: 14px;
+	font-weight: 620;
+}
+.inset-panel {
+	padding: 16px;
+}
+.inset-panel .panel-title {
+	padding: 0 0 11px;
+	min-height: 0;
+}
+.stack {
+	display: grid;
+	align-content: start;
+	gap: 15px;
+	min-width: 0;
+}
+
+.stat-card {
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 11px;
+	padding: 15px;
+	min-width: 0;
+}
+.stat-card strong {
+	display: block;
+	font-size: clamp(23px, 2.2vw, 33px);
+	font-weight: 640;
+	letter-spacing: -0.05em;
+	margin-top: 8px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.stat-card p,
+.inset-panel p {
+	color: var(--muted);
+	font-size: 13px;
+	line-height: 1.6;
+}
+.stat-card p {
+	margin-top: 3px;
+}
+
+/* Label/value rows */
+.amount-list {
+	display: grid;
+	gap: 7px;
+	min-width: 0;
+}
+.amount-list > div {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+.amount-list dt {
+	color: var(--muted);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.amount-list dd {
+	font-weight: 620;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+/* Collapsible "how this was calculated" notes */
+.calculation-details {
+	margin: 7px 15px 0;
+	color: var(--muted);
+}
+.calculation-details > summary {
+	font-weight: 560;
+}
+.calculation-details > summary::before {
+	content: "▸";
+	margin-right: 6px;
+}
+.calculation-details[open] > summary::before {
+	content: "▾";
+}
+.calculation-details[open] > :not(summary) {
+	margin-top: 8px;
+}
+
+.section-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 1px 9px;
+	gap: 8px;
+}
+.section-heading > h2 {
+	font-size: 22px;
+}
+
+.empty {
+	min-height: 180px;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 12px;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	text-align: center;
+	padding: 18px;
+}
+.empty > svg {
+	color: #638273;
+}
+.loading-state {
+	padding: 60px 10px;
+	color: var(--muted);
+	display: flex;
+	justify-content: center;
+	gap: 8px;
+}
+
+@media (max-width: 575px) {
+	.stat-card {
+		padding: 10px;
+	}
+	.stat-card strong {
+		font-size: clamp(19px, 5vw, 28px);
+	}
+}

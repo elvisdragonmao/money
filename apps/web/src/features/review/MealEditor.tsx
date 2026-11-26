@@ -1,7 +1,7 @@
 import { useAutoSave } from "@/ui/hooks/useAutoSave";
 import { useState } from "react";
 import { currencies, fundFlowSchema, transactionSchema, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
-import { Button, Field, Select } from "@/ui/components";
+import { Button, Field, Select, TextInput } from "@/ui/components";
 
 export default function MealEditor({
 	row,
@@ -108,12 +108,12 @@ export default function MealEditor({
 					</Select>
 				</Field>
 				<Field label="餐點名稱">
-					<input className="input field-control" name="name" defaultValue={name} required />
+					<TextInput name="name" defaultValue={name} required />
 				</Field>
 				{payable ? (
 					<>
 						<Field label="代墊者">
-							<input className="input field-control" name="counterparty" defaultValue={row.counterparty} required />
+							<TextInput name="counterparty" defaultValue={row.counterparty} required />
 						</Field>
 						<Field label="幣別">
 							<Select value={currency} onChange={event => setCurrency(event.target.value as typeof currency)} disabled={!!existing}>
@@ -135,10 +135,10 @@ export default function MealEditor({
 					</Field>
 				)}
 				<Field label={`${row.meal ?? "餐費"}金額（${payable ? currency : (account?.currency ?? "TWD")}）`}>
-					<input className="input field-control" name="amount" type="number" min="0.01" step="0.01" defaultValue={row.amount || undefined} required />
+					<TextInput name="amount" type="number" min="0.01" step="0.01" defaultValue={row.amount || undefined} required />
 				</Field>
 				<Field label="備註">
-					<input className="input field-control" name="memo" defaultValue={row.memo} />
+					<TextInput name="memo" defaultValue={row.memo} />
 				</Field>
 			</div>
 			{error && (

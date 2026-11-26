@@ -6,12 +6,12 @@ const clock = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: 
 
 export function SyncTimeline({ events }: { events: SyncTrace }) {
 	return (
-		<ol className="timeline timeline-vertical timeline-compact timeline-snap-icon sync-timeline" aria-label="同步步驟（台北時間）">
+		<ol className="sync-timeline" aria-label="同步步驟（台北時間）">
 			{events.map(({ at, step, evidence }, index) => {
 				const [label, tone] = syncSteps[step];
 				return (
 					<li key={`${step}-${index}`}>
-						<div className="timeline-middle">
+						<div className="sync-timeline-marker">
 							<span className="sync-timeline-node" data-tone={tone} aria-hidden="true">
 								{tone === "success" ? (
 									<CheckIcon size={11} weight="bold" />
@@ -24,7 +24,7 @@ export function SyncTimeline({ events }: { events: SyncTrace }) {
 								)}
 							</span>
 						</div>
-						<div className="timeline-end sync-timeline-entry">
+						<div className="sync-timeline-entry">
 							<span>{label}</span>
 							<time dateTime={new Date(at).toISOString()}>{clock.format(at)}</time>
 							{evidence && (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { InvestmentSnapshot } from "@em-money/core/investments";
 import { money, type Account } from "@em-money/core/model";
-import { Button, Pagination } from "@/ui/components";
+import { Button, Pagination, Table } from "@/ui/components";
 
 const shares = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 6 });
 const stamp = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", dateStyle: "short", timeStyle: "medium" });
@@ -18,7 +18,7 @@ export default function InvestmentDetail({ snapshot, account }: { snapshot: Inve
 		<section className="w-[calc(100cqw-2rem)] max-w-full space-y-5 whitespace-normal px-2 py-4" aria-label={`${account.name}投資明細`}>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<strong>{account.name}</strong>
-				<a className="btn control control-quiet" href={`#/ledger?account=${encodeURIComponent(account.id)}&range=all`}>
+				<a className="control control-quiet" href={`#/ledger?account=${encodeURIComponent(account.id)}&range=all`}>
 					完整交易紀錄
 				</a>
 			</div>
@@ -31,7 +31,7 @@ export default function InvestmentDetail({ snapshot, account }: { snapshot: Inve
 					["累計持倉收益", snapshot.yieldIncome]
 				].map(([label, amount]) => (
 					<div key={String(label)}>
-						<dt className="text-base-content/70">{label}</dt>
+						<dt className="text-(--text)/70">{label}</dt>
 						<dd className="mt-1 font-semibold tabular-nums">{typeof amount === "number" ? money(amount, account.currency) : "—"}</dd>
 					</div>
 				))}
@@ -62,7 +62,7 @@ export default function InvestmentDetail({ snapshot, account }: { snapshot: Inve
 			{rows.length ? (
 				<>
 					<div className="overflow-x-auto" role="region" aria-label="投資持倉" tabIndex={0}>
-						<table className="table data-table general-table">
+						<Table className="general-table">
 							<caption className="pb-2 text-left">持倉金額（{account.currency}）</caption>
 							<thead>
 								<tr>
@@ -103,14 +103,14 @@ export default function InvestmentDetail({ snapshot, account }: { snapshot: Inve
 									</tr>
 								))}
 							</tbody>
-						</table>
+						</Table>
 					</div>
 					<Pagination count={rows.length} page={current} size={20} onChange={setPage} />
 				</>
 			) : (
-				<p className="py-4 text-base-content/70">{closed ? "沒有已平倉紀錄" : "目前沒有持倉"}</p>
+				<p className="py-4 text-(--text)/70">{closed ? "沒有已平倉紀錄" : "目前沒有持倉"}</p>
 			)}
-			{snapshot.pnlAt && <p className="text-base-content/70">累計已實現損益與收益截至 {stamp.format(new Date(snapshot.pnlAt))}</p>}
+			{snapshot.pnlAt && <p className="text-(--text)/70">累計已實現損益與收益截至 {stamp.format(new Date(snapshot.pnlAt))}</p>}
 		</section>
 	);
 }

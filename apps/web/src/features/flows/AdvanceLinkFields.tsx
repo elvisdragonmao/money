@@ -2,7 +2,7 @@ import { flowCode } from "@em-money/core/flowNumbers";
 import { useState } from "react";
 import { type Transaction, type Workspace } from "@em-money/core/model";
 import { allowedFlowSides, flowLabels, flowsFor, linkOf } from "@em-money/core/fundFlows";
-import { Checkbox, Field, Select } from "@/ui/components";
+import { Checkbox, Field, Select, TextInput } from "@/ui/components";
 
 export default function AdvanceLinkFields({ row, data }: { row: Transaction; data: Workspace }) {
 	const flows = flowsFor(data).filter(flow => flow.kind !== "transfer");
@@ -19,7 +19,7 @@ export default function AdvanceLinkFields({ row, data }: { row: Transaction; dat
 	const selected = flows.find(flow => flow.id === flowId);
 	const sides = selected ? allowedFlowSides({ ...row, kind: originalKind }, selected, data) : [];
 	return (
-		<fieldset className="space-y-3 border-t border-base-300 pt-4">
+		<fieldset className="space-y-3 border-t border-(--line-soft) pt-4">
 			<input type="hidden" name="fundingId" value={id} />
 			<label className="check-label">
 				<Checkbox name="fundingEnabled" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
@@ -42,13 +42,13 @@ export default function AdvanceLinkFields({ row, data }: { row: Transaction; dat
 								</Select>
 							</Field>
 							<Field label={fundingKind === "resale" ? "買家或銷售平台" : "往來對象"}>
-								<input name="fundingPerson" className="input field-control" defaultValue={draft?.person ?? row.counterparty} required />
+								<TextInput name="fundingPerson" defaultValue={draft?.person ?? row.counterparty} required />
 							</Field>
 							<Field label={fundingKind === "resale" ? "進貨來源或商品" : "店家或用途"}>
-								<input name="fundingMerchant" className="input field-control" defaultValue={draft?.merchant ?? row.name} required />
+								<TextInput name="fundingMerchant" defaultValue={draft?.merchant ?? row.name} required />
 							</Field>
 							<Field label={fundingKind === "resale" ? (incoming ? "預計總成本" : "預計銷售收入") : incoming ? "預計代購金額" : "預計收回金額"}>
-								<input name="fundingExpected" className="input field-control" type="number" min="0" step="any" defaultValue={draft?.expected ?? row.amount} required />
+								<TextInput name="fundingExpected" type="number" min="0" step="any" defaultValue={draft?.expected ?? row.amount} required />
 							</Field>
 						</>
 					) : (

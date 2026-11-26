@@ -1,0 +1,78 @@
+/* <details> dropdowns: filter menus and the period picker (ui/Period.tsx). */
+.filter-menu {
+	position: relative;
+	flex: 0 0 auto;
+}
+.filter-popover {
+	width: 235px;
+	display: grid;
+	gap: 12px;
+	position: absolute;
+	z-index: 4;
+	right: 0;
+	top: calc(100% + 7px);
+	padding: 13px;
+	border-radius: 9px;
+	border: 1px solid #c6d3d3;
+	background: #ffffff;
+	box-shadow: 0 12px 33px #1f293326;
+}
+.filter-popover .control {
+	justify-self: end;
+}
+.control.filter-active {
+	color: var(--lime);
+}
+.filter-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--lime);
+}
+
+/* Period picker: previous / current range menu / next */
+.period-picker {
+	display: inline-flex;
+	align-items: center;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: var(--panel);
+	white-space: nowrap;
+}
+.period-picker > .control {
+	height: 38px;
+	min-height: 38px;
+	border-radius: 7px;
+}
+.period-menu > summary {
+	border: 0;
+	border-inline: 1px solid var(--line);
+	border-radius: 0;
+	background: transparent;
+}
+.period-popover {
+	width: min(330px, calc(100vw - 46px));
+}
+.period-fields {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 9px;
+}
+.period-fields .control {
+	justify-self: end;
+}
+.range-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.period-popover .segmented {
+	justify-self: start;
+}
+
+@media (max-width: 575px) {
+	.period-menu .period-popover {
+		left: -32px;
+		right: auto;
+	}
+}

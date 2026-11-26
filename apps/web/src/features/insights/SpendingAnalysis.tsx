@@ -3,7 +3,7 @@ import { useState } from "react";
 import { categories, money, shortDate, standardAmount, type Workspace } from "@em-money/core/model";
 import Chart, { axis, plotGrid, tooltip } from "@/features/insights/Chart";
 import { expenseRows, groupRows } from "@/features/insights/FinancialPanels";
-import { Empty, PageHead, PanelTitle } from "@/ui/components";
+import { Empty, PageHead, PanelTitle, Table } from "@/ui/components";
 import { dateOffset, duration, inRange, PeriodPicker, usePeriod } from "@/ui/Period";
 
 const colors = ["#386355", "#3f6382", "#826247", "#675775", "#7b574b", "#536a40", "#577177", "#695775", "#627078", "#7c8795"];
@@ -47,7 +47,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 	return (
 		<div className="spending-analysis">
 			<PageHead title="深入分析">
-				<a className="btn control" href="#/overview">
+				<a className="control" href="#/overview">
 					<ArrowLeftIcon size={16} />
 					財務總覽
 				</a>
@@ -118,7 +118,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 							}}
 						/>
 						<div className="table-scroll">
-							<table className="table data-table analysis-table">
+							<Table className="analysis-table">
 								<thead>
 									<tr>
 										<th scope="col">{active ? "商家" : "分類"}</th>
@@ -153,7 +153,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 										</tr>
 									))}
 								</tbody>
-							</table>
+							</Table>
 						</div>
 					</>
 				) : (

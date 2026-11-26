@@ -39,7 +39,7 @@ export function Sidebar({ activeId, pending, syncErrors, open, setOpen, logout }
 							<span>{label}</span>
 							{id === "review" && pending > 0 && <span className="nav-count">{pending}</span>}
 							{id === "sync" && syncErrors > 0 && (
-								<span className="badge badge-warning sync-error-count" aria-label={`${syncErrors} 個排程同步失敗`}>
+								<span className="sync-error-count" aria-label={`${syncErrors} 個排程同步失敗`}>
 									{syncErrors}
 								</span>
 							)}

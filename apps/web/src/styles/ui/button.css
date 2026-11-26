@@ -1,0 +1,90 @@
+/* Buttons (ui/primitives/Button.tsx). `.control` is every button or button-styled link; `.control-*` picks the variant. */
+.control {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 38px;
+	min-height: 38px;
+	min-width: 0;
+	padding: 0 13px;
+	border: 1px solid var(--line-strong);
+	border-radius: 7px;
+	background: #fafaf7;
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 570;
+	letter-spacing: 0.02em;
+	line-height: 1;
+	text-align: center;
+	white-space: nowrap;
+	vertical-align: middle;
+	cursor: pointer;
+	user-select: none;
+	touch-action: manipulation;
+	transition:
+		background 140ms,
+		color 140ms,
+		border-color 140ms;
+}
+.control:hover {
+	background: #edf2f1;
+	border-color: #a6babc;
+}
+.control.control-primary {
+	background: var(--lime);
+	color: var(--on-accent);
+	border-color: var(--lime);
+	font-weight: 670;
+}
+.control.control-primary:hover {
+	background: #345e6a;
+	border-color: #345e6a;
+}
+.control.control-quiet,
+.control.control-icon {
+	border-color: transparent;
+	background: transparent;
+	color: var(--muted);
+}
+.control.control-quiet:hover,
+.control.control-icon:hover {
+	color: var(--text);
+	background: #e6edef;
+	border-color: transparent;
+}
+.control.control-icon,
+.control.control-confirm {
+	width: 34px;
+	min-height: 33px;
+	height: 33px;
+	padding: 0;
+}
+.control.control-confirm {
+	background: #e8f0ed;
+	border-color: #c2d6ca;
+	color: #325a46;
+}
+.control.control-confirm:hover {
+	background: var(--lime);
+	border-color: var(--lime);
+	color: var(--on-accent);
+}
+.control.control-danger {
+	color: var(--red);
+	background: #f9e9e3;
+	border-color: #e5beb3;
+}
+.control.control-danger:hover {
+	background: #f2d8cf;
+	border-color: #cf9788;
+}
+/* After the variants so a disabled primary or quiet button still greys out. */
+.control:is(:disabled, [disabled]) {
+	pointer-events: none;
+	background: transparent;
+	color: #73808d;
+	border-color: #dce2e3;
+	opacity: 0.72;
+}

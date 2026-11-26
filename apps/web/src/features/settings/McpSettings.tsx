@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { mcpPermissionSchema, type Workspace } from "@em-money/core/model";
-import { Badge, Button, Checkbox, Field, type Notify, PanelTitle } from "@/ui/components";
+import { Badge, Button, Checkbox, Field, type Notify, PanelTitle, TextInput, Fieldset } from "@/ui/components";
 
 type Config = NonNullable<Workspace["mcp"]>;
 const permissions = {
@@ -35,7 +35,7 @@ export default function McpSettings({ config, save, notify }: { config?: Config;
 				}}
 			>
 				<Field label="本機網址">
-					<input className="input field-control" value={url} readOnly />
+					<TextInput value={url} readOnly />
 				</Field>
 				<Button
 					onClick={async () => {
@@ -49,8 +49,7 @@ export default function McpSettings({ config, save, notify }: { config?: Config;
 				>
 					複製網址
 				</Button>
-				<fieldset className="fieldset mcp-permissions">
-					<legend className="fieldset-legend">授權項目</legend>
+				<Fieldset legend="授權項目" className="mcp-permissions">
 					{mcpPermissionSchema.options.map(key => (
 						<label className="check-label" key={key}>
 							<Checkbox
@@ -63,7 +62,7 @@ export default function McpSettings({ config, save, notify }: { config?: Config;
 							<span>{permissions[key]}</span>
 						</label>
 					))}
-				</fieldset>
+				</Fieldset>
 				<div className="form-actions">
 					<Button variant="primary" type="submit" disabled={!!config?.permissions && !changed}>
 						儲存權限

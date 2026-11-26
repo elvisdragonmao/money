@@ -9,7 +9,7 @@ import { walletSourceSchema, type WalletSource } from "@em-money/core/walletImpo
 import { ipassMoneySource, sourceDetails } from "@/features/sync/sourceCatalog";
 import { SyncSourceLog } from "@/features/sync/SyncTimeline";
 import WalletScreenshotDialog, { type UploadWalletScreenshots } from "@/features/sync/WalletScreenshotDialog";
-import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, Select, onRowToggle } from "@/ui/components";
+import { Badge, Button, Checkbox, Field, type Notify, PageHead, PanelTitle, Select, onRowToggle, TextInput, Table } from "@/ui/components";
 
 type Props = {
 	data: Workspace;
@@ -63,7 +63,7 @@ function SourceHelp({ source, method }: { source: Source; method?: keyof typeof 
 		<>
 			<button
 				type="button"
-				className="btn btn-ghost btn-circle btn-xs source-help"
+				className="source-help"
 				aria-label={`${source.name}同步說明`}
 				aria-describedby={id}
 				onPointerEnter={event => {
@@ -79,26 +79,8 @@ function SourceHelp({ source, method }: { source: Source; method?: keyof typeof 
 				<QuestionIcon size={16} aria-hidden="true" />
 			</button>
 			{createPortal(
-				<div
-					className={position ? `source-help-popover tooltip tooltip-open tooltip-start ${position.above ? "tooltip-top" : "tooltip-bottom"}` : "sr-only"}
-					style={position && { left: position.left, top: position.top }}
-				>
-					<div
-						id={id}
-						role="tooltip"
-						className={position ? "tooltip-content" : undefined}
-						style={
-							position && {
-								width: "min(280px, calc(100vw - 24px))",
-								padding: "9px 12px",
-								background: "var(--color-neutral)",
-								color: "var(--color-neutral-content)",
-								textAlign: "start",
-								lineHeight: 1.45,
-								borderRadius: "var(--radius-field)"
-							}
-						}
-					>
+				<div className={position ? `source-help-popover ${position.above ? "source-help-above" : "source-help-below"}` : "sr-only"} style={position && { left: position.left, top: position.top }}>
+					<div id={id} role="tooltip">
 						<strong>{method ? methodNames[method] : "未接入"}</strong>
 						<p>{method === "external" || method === "screenshot" ? methodNotes[method] : [details?.input, method && methodNotes[method]].filter(Boolean).join(" ") || "此來源目前沒有同步程式。"}</p>
 						{details?.range && <p>{details.range}</p>}
@@ -205,40 +187,22 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 							{rangeMode === "custom" && (
 								<>
 									<Field label="匯入開始日期">
-										<input
-											className="input field-control"
-											type="date"
-											aria-label="匯入開始日期"
-											min="2019-01-01"
-											max={end || today}
-											value={start}
-											disabled={syncing}
-											onChange={event => setStart(event.target.value)}
-										/>
+										<TextInput type="date" aria-label="匯入開始日期" min="2019-01-01" max={end || today} value={start} disabled={syncing} onChange={event => setStart(event.target.value)} />
 									</Field>
 									<Field label="匯入結束日期">
-										<input
-											className="input field-control"
-											type="date"
-											aria-label="匯入結束日期"
-											min={start || "2019-01-01"}
-											max={today}
-											value={end}
-											disabled={syncing}
-											onChange={event => setEnd(event.target.value)}
-										/>
+										<TextInput type="date" aria-label="匯入結束日期" min={start || "2019-01-01"} max={today} value={end} disabled={syncing} onChange={event => setEnd(event.target.value)} />
 									</Field>
 								</>
 							)}
 							{rangeError && (
-								<p role="alert" className="text-error">
+								<p role="alert" className="text-(--red)">
 									{rangeError}
 								</p>
 							)}
 						</div>
 					)}
 					<div className="overflow-x-auto">
-						<table className="table data-table source-table">
+						<Table className="source-table">
 							<thead>
 								<tr>
 									<th scope="col">機構</th>
@@ -301,7 +265,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 									);
 								})}
 							</tbody>
-						</table>
+						</Table>
 					</div>
 				</section>
 				<section className="panel inset-panel schedule-panel">
@@ -318,7 +282,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 							啟用每日同步
 						</label>
 						<Field label="同步時間（台北）">
-							<input className="input field-control" type="time" required value={time} disabled={!enabled} onChange={event => setTime(event.target.value)} />
+							<TextInput type="time" required value={time} disabled={!enabled} onChange={event => setTime(event.target.value)} />
 						</Field>
 						<Button type="submit" disabled={enabled === data.schedule.enabled && time === data.schedule.time}>
 							儲存排程
@@ -330,7 +294,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 			<section className="panel later-panel">
 				<PanelTitle>同步紀錄</PanelTitle>
 				<div className="overflow-x-auto">
-					<table className="table data-table sync-history-table">
+					<Table className="sync-history-table">
 						<thead>
 							<tr>
 								<th scope="col" className="sync-caret" />
@@ -389,7 +353,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 								);
 							})}
 						</tbody>
-					</table>
+					</Table>
 				</div>
 			</section>
 		</>

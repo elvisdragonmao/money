@@ -63,7 +63,7 @@ export function AssetHero({ data }: { data: Workspace }) {
 			<div className="hero-bottom">
 				<span>帳上現金 {money(value.cash)}</span>
 				<a
-					className="btn control"
+					className="control"
 					href="#/overview?section=assets"
 					onClick={event => {
 						const target = document.getElementById("asset-section");
@@ -309,7 +309,7 @@ export function BreakdownTree({ title, data, rows, footer }: { title: string; da
 					) : (
 						<div className="breakdown-buttons">
 							{nodes.map(item => (
-								<button type="button" className="btn btn-ghost btn-sm" key={item.name} onClick={() => select(item.name)}>
+								<button type="button" key={item.name} onClick={() => select(item.name)}>
 									{item.name}
 								</button>
 							))}
@@ -498,7 +498,7 @@ export function MealPanel({ data, rows, period, edit }: { data: Workspace; rows:
 								<span>
 									{shortDate(row.date)} · {row.meal}
 								</span>
-								<a className="btn control" href={`#/review?view=missing&item=${row.id}`}>
+								<a className="control" href={`#/review?view=missing&item=${row.id}`}>
 									處理
 								</a>
 							</div>
@@ -519,7 +519,7 @@ export function GoalPanel({ net }: { net: number }) {
 			<PanelTitle>大四畢業存款目標</PanelTitle>
 			<strong>{money(net)}</strong>
 			<p>目標 {money(goal)}</p>
-			<progress className="progress progress-primary" value={percent} max="100" aria-label="儲蓄目標進度" />
+			<progress className="progress-bar" value={percent} max="100" aria-label="儲蓄目標進度" />
 			<div className="goal-footer">
 				<span>{percent.toFixed(1)}%</span>
 				<span>{net >= goal ? "已達標" : `尚差 ${money(goal - net)}`}</span>

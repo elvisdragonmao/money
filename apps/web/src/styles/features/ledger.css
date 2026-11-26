@@ -1,0 +1,172 @@
+/* 交易明細 (features/ledger): toolbar and filters, ledger table, entry detail and the transaction form. */
+.ledger-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 13px 15px;
+}
+.ledger-toolbar .finder {
+	margin-right: auto;
+	flex: 1 0 164px;
+	max-width: 320px;
+}
+.ledger-views {
+	margin: 12px 15px 0;
+	flex-wrap: wrap;
+}
+.ledger-filters {
+	align-items: end;
+}
+.ledger-filters > .field {
+	flex: 1 1 105px;
+}
+.ledger-filters > .field:first-child {
+	flex: 2 1 175px;
+}
+.ledger-filters .finder {
+	flex: none;
+	width: 100%;
+	max-width: none;
+}
+
+.ledger-table {
+	table-layout: fixed;
+	min-width: 1120px;
+}
+.ledger-table .expand-trigger {
+	display: flex;
+	min-width: 0;
+	width: 100%;
+}
+.ledger-table .expand-trigger .row-name {
+	min-width: 0;
+	flex: 1;
+}
+.ledger-table :is(.ledger-cell-text, .flow-id-link) {
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.ledger-table .inline-row .entry-evidence {
+	min-width: 0;
+}
+
+/* Entry detail under an expanded ledger row */
+.entry-detail {
+	padding: 11px 15px;
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+}
+.entry-detail > .calculation-details {
+	margin: 0;
+}
+.entry-evidence {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 9px;
+}
+.entry-evidence > div {
+	min-width: 0;
+}
+.entry-evidence dt {
+	color: var(--muted);
+	font-size: 13px;
+}
+.entry-evidence dd {
+	overflow-wrap: anywhere;
+	font-weight: 550;
+}
+.entry-legs {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	gap: 8px;
+	align-items: center;
+}
+.entry-legs > div {
+	background: #f0f4f2;
+	border-radius: 7px;
+	padding: 8px;
+	display: grid;
+	gap: 4px;
+}
+.entry-actions {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+/* Transaction form (features/ledger/TransactionForm.tsx): the 類型 choice is a row of radio labels styled as buttons. */
+.transaction-type-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+.transaction-type-group > label {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+	height: 2rem;
+	padding-inline: 0.75rem;
+	border: 1px solid var(--inset);
+	border-radius: var(--radius-control);
+	background-color: var(--inset);
+	color: var(--text);
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-align: center;
+	vertical-align: middle;
+	cursor: pointer;
+	user-select: none;
+	touch-action: manipulation;
+	transition-property: color, background-color, border-color, box-shadow, transform;
+	transition-duration: 0.2s;
+	transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+.transaction-type-group > label:has(:checked) {
+	border-color: var(--lime);
+	background-color: var(--lime);
+	color: var(--on-accent);
+}
+@media (hover: hover) {
+	.transaction-type-group > label:hover {
+		border-color: color-mix(in oklab, var(--inset), #000 7%);
+		background-color: color-mix(in oklab, var(--inset), #000 7%);
+	}
+	.transaction-type-group > label:has(:checked):hover {
+		border-color: color-mix(in oklab, var(--lime), #000 7%);
+		background-color: color-mix(in oklab, var(--lime), #000 7%);
+	}
+}
+.transaction-type-group > label:active {
+	border-color: color-mix(in oklab, var(--inset), #000 7%);
+	background-color: color-mix(in oklab, var(--inset), #000 5%);
+	translate: 0 0.5px;
+}
+.transaction-type-group > label:has(:checked):active {
+	border-color: color-mix(in oklab, var(--lime), #000 7%);
+	background-color: color-mix(in oklab, var(--lime), #000 5%);
+}
+.transaction-type-group > label:focus-within {
+	outline: 2px solid var(--lime);
+	outline-offset: 2px;
+}
+.form-recognition {
+	display: block;
+	color: var(--lime);
+	font-size: 13px;
+}
+
+@media (max-width: 575px) {
+	.ledger-toolbar > .select-wrap {
+		max-width: 46%;
+	}
+	.ledger-toolbar .finder {
+		max-width: none;
+	}
+}

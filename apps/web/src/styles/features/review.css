@@ -1,0 +1,532 @@
+/* 每日核對 (features/review): toolbar, review table, inline editors and the keyword rule book. */
+.review-weekly {
+	display: flex;
+	justify-content: flex-start;
+	margin-bottom: 14px;
+}
+.review-weekly p,
+.review-weekly .stat-card {
+	margin: 0;
+}
+.review-weekly .stat-card {
+	padding: 9px 13px;
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+.review-weekly strong {
+	font-size: 18px;
+	margin: 0;
+}
+
+/* Toolbar: status tabs, search, filter */
+.review-toolbar {
+	min-height: 58px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 13px;
+	padding: 5px 13px 5px 16px;
+	border-top: 1px solid var(--line);
+}
+.underline-tabs {
+	align-self: stretch;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 11px;
+	min-width: 0;
+}
+.underline-tabs > button {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 36px;
+	height: auto;
+	padding: 0 2px;
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
+	font-weight: 550;
+	color: var(--muted);
+	white-space: nowrap;
+}
+.underline-tabs > button:hover {
+	color: var(--text);
+}
+.underline-tabs > button.active {
+	font-weight: 650;
+	border-color: var(--lime);
+	color: var(--lime);
+}
+.tab-count {
+	display: inline-block;
+	padding: 0 4px;
+	min-width: 20px;
+	text-align: center;
+	border-radius: 4px;
+	font-size: 12px;
+	color: #315768;
+	background: #e7eeef;
+}
+.underline-tabs button.active .tab-count {
+	background: #dbe9e8;
+}
+.toolbar-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.bulk-bar {
+	min-height: 46px;
+	border-top: 1px solid var(--line);
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 6px 14px;
+	background: #eaf1ea;
+	color: var(--lime);
+}
+.bulk-bar > span {
+	margin-right: auto;
+}
+.bulk-bar .control {
+	height: 34px;
+	min-height: 34px;
+}
+
+/* Review table */
+.review-table {
+	table-layout: fixed;
+}
+.review-table .col-check {
+	width: 47px;
+	padding-right: 5px;
+}
+.review-table .col-date {
+	width: 69px;
+	padding-left: 6px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.review-table .col-detail {
+	width: 24%;
+}
+.review-table .col-account {
+	width: 16%;
+}
+.review-table .col-amount {
+	width: 114px;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	font-weight: 550;
+	white-space: nowrap;
+}
+.review-table .col-suggestion {
+	width: 23%;
+}
+.review-table .col-action {
+	width: 97px;
+	text-align: right;
+}
+.review-table .col-state {
+	width: 69px;
+	white-space: nowrap;
+	color: var(--muted);
+}
+.review-table .col-flow {
+	width: 118px;
+}
+.review-table .review-row.selected-row td {
+	background: #edf4f0;
+}
+.review-table .review-row.expanded-row td {
+	background: #fafaf7;
+}
+.row-identity {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	min-width: 0;
+}
+.row-identity > div {
+	min-width: 0;
+}
+.review-table .row-identity > div {
+	max-width: 240px;
+}
+.review-table .review-name {
+	text-align: left;
+	max-width: 100%;
+}
+.review-table .review-name:hover {
+	color: var(--lime);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.review-table .col-account .account-name {
+	max-width: 160px;
+	white-space: normal;
+}
+.review-table .col-flow .flow-id-link {
+	max-width: 130px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.narrow-row-meta {
+	display: none;
+}
+.suggestion {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	min-width: 0;
+}
+.suggestion-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	color: #445764;
+}
+.row-actions .row-resolve {
+	padding-inline: 9px;
+}
+.review-foot {
+	margin-top: 14px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	color: var(--subtle);
+	font-size: 13px;
+}
+.review-foot :is(span, a) {
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+}
+.review-foot a:hover {
+	color: var(--lime);
+}
+
+/* Inline editor shown under an expanded row (review, meal editor, rule book) */
+.inline-editor {
+	padding: 14px 16px;
+	border-left: 2px solid #68a1a9;
+	display: grid;
+	gap: 12px;
+}
+.inline-fields {
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.inline-fields .field {
+	flex: 1 1 145px;
+}
+.inline-context {
+	display: flex;
+	gap: 7px;
+	align-items: center;
+	color: var(--muted);
+}
+.inline-context svg {
+	flex: 0 0 auto;
+}
+.inline-pair {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	color: var(--muted);
+}
+.inline-pair > div {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 7px 10px;
+	align-items: center;
+	background: #ffffff;
+	border: 1px solid var(--line);
+	padding: 10px;
+	border-radius: 7px;
+}
+.inline-pair strong {
+	color: var(--text);
+	font-variant-numeric: tabular-nums;
+}
+.remember-rule {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 10px;
+}
+.remember-rule .field {
+	flex: 0 1 250px;
+}
+.remember-rule .check-label {
+	min-height: 39px;
+}
+
+/* Rule book (features/review/RuleBook.tsx) */
+#recognition-rules > .panel-title {
+	flex-wrap: wrap;
+}
+#recognition-rules h2 {
+	white-space: nowrap;
+}
+.rule-test {
+	align-items: end;
+}
+.rule-test > .control {
+	flex-shrink: 0;
+}
+.recognition-table {
+	table-layout: fixed;
+	min-width: 900px;
+}
+.recognition-table th:nth-child(1),
+.recognition-table th:nth-child(2) {
+	width: 22%;
+}
+.recognition-table th:nth-child(3) {
+	width: 14%;
+}
+.recognition-table th:nth-child(4) {
+	width: 22%;
+}
+.recognition-table td {
+	overflow-wrap: anywhere;
+}
+.recognition-table .rule-new {
+	background: var(--inset);
+}
+.recognition-table .form-error {
+	white-space: normal;
+	padding-top: 3px;
+}
+
+@media (max-width: 1220px) {
+	.review-table .col-check {
+		width: 40px;
+	}
+	.review-table .col-date {
+		width: 59px;
+	}
+	.review-table .col-amount {
+		width: 99px;
+	}
+	.review-table .col-action {
+		width: 91px;
+	}
+	.review-table .col-detail {
+		width: auto;
+	}
+	.review-table .col-account {
+		width: 17%;
+	}
+	.review-table .col-suggestion .suggestion {
+		flex-wrap: wrap;
+		gap: 3px 6px;
+	}
+}
+@media (max-width: 1100px) {
+	.review-toolbar > .toolbar-controls {
+		margin-left: auto;
+	}
+}
+@media (max-width: 830px) {
+	.review-toolbar .underline-tabs {
+		width: 100%;
+	}
+	.underline-tabs > button {
+		min-height: 35px;
+	}
+}
+@media (max-width: 785px) {
+	.review-table .col-state {
+		display: none;
+	}
+}
+@media (max-width: 775px) {
+	.review-table .col-account {
+		display: none;
+	}
+	.review-table .col-suggestion {
+		width: 26%;
+	}
+	.review-table .col-amount {
+		width: 91px;
+	}
+	.review-toolbar .finder {
+		width: min(29vw, 206px);
+	}
+}
+@media (max-width: 590px) {
+	.review-panel .period-menu .period-popover {
+		right: -34px;
+		left: auto;
+	}
+	.review-toolbar > .underline-tabs {
+		align-self: auto;
+		padding-bottom: 2px;
+		row-gap: 2px;
+	}
+	.review-toolbar .underline-tabs button {
+		min-height: 32px;
+	}
+}
+/* Phones: each review row becomes a two-line card. */
+@media (max-width: 575px) {
+	.review-toolbar {
+		padding-inline: 10px;
+		gap: 6px;
+	}
+	.toolbar-controls {
+		width: 100%;
+	}
+	.review-toolbar .finder {
+		width: auto;
+		flex: 1;
+	}
+	.underline-tabs {
+		width: 100%;
+		border-bottom: 1px solid var(--line);
+	}
+	.review-toolbar .expand-all-review {
+		padding-inline: 5px;
+		min-width: 67px;
+	}
+	.review-table,
+	.review-table thead,
+	.review-table tbody {
+		display: block;
+	}
+	.review-table thead tr {
+		display: grid;
+		grid-template-columns: 32px 1fr auto;
+		align-items: center;
+		background: #f1f2ed;
+		border-block: 1px solid var(--line);
+	}
+	.review-table thead th {
+		display: none;
+		border: 0;
+		background: none;
+	}
+	.review-table thead .col-check {
+		display: block;
+		grid-column: 1;
+		padding: 7px 0 7px 10px;
+		height: 35px;
+	}
+	.review-table thead .col-detail {
+		display: block;
+		grid-column: 2;
+		width: auto;
+		padding: 7px 0;
+		height: 35px;
+	}
+	.review-table thead .col-action {
+		display: block;
+		grid-column: 3;
+		width: auto;
+		padding: 7px 12px 7px 0;
+		height: 35px;
+	}
+	.review-table tbody .review-row {
+		display: grid;
+		grid-template-columns: 22px minmax(0, 1fr) max-content;
+		grid-template-rows: auto auto;
+		gap: 7px 4px;
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--line);
+	}
+	.review-table tbody .review-row:last-child {
+		border-bottom: 0;
+	}
+	.review-table tbody .review-row.selected-row {
+		background: #edf4f0;
+	}
+	.review-table tbody .review-row.expanded-row {
+		background: #fafaf7;
+	}
+	.review-table tbody .review-row :is(td, td:first-child, td:last-child) {
+		padding: 0;
+		height: auto;
+		border: 0;
+		background: transparent !important;
+		width: auto;
+		min-width: 0;
+	}
+	.review-table tbody .col-check {
+		grid-area: 1 / 1;
+		align-self: center;
+	}
+	.review-table tbody :is(.col-account, .col-date) {
+		display: none;
+	}
+	.review-table tbody .col-detail {
+		grid-area: 1 / 2;
+	}
+	.review-table tbody .col-amount {
+		grid-area: 1 / 3;
+		align-self: center;
+	}
+	.review-table tbody .col-suggestion {
+		grid-area: 2 / 2;
+		align-self: center;
+	}
+	.review-table tbody .col-suggestion .suggestion {
+		flex-wrap: wrap;
+		gap: 2px 5px;
+	}
+	.review-table tbody .col-action {
+		grid-area: 2 / 3;
+	}
+	.review-table tbody .col-flow {
+		grid-area: 3 / 3;
+		justify-self: end;
+	}
+	.review-table tbody .col-flow:not(:has(a)) {
+		display: none;
+	}
+	.review-table .narrow-flow-label {
+		display: inline;
+	}
+	.review-table .review-row:not(:has(.col-check)) :is(.col-detail, .col-suggestion) {
+		grid-column: 1 / 3;
+	}
+	.review-table .inline-row,
+	.review-table .inline-row > td {
+		height: auto;
+		display: block;
+		width: 100%;
+	}
+	.review-table .inline-pair {
+		gap: 6px;
+	}
+	.review-table .row-identity {
+		gap: 6px;
+	}
+	.review-table .row-identity .glyph {
+		width: 29px;
+		height: 29px;
+	}
+	.narrow-row-meta {
+		display: block;
+		color: var(--subtle);
+		font-size: 12px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.review-foot {
+		font-size: 12px;
+		align-items: flex-start;
+	}
+	.review-foot svg {
+		flex: 0 0 auto;
+	}
+}

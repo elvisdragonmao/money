@@ -251,12 +251,12 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 					</Button>
 				)}
 				{review && !confirm && (
-					<a className="btn control" href={reviewHref}>
+					<a className="control" href={reviewHref}>
 						前往待核對 <ArrowRightIcon size={15} />
 					</a>
 				)}
 				{row.status === "waiting" && row.reserved && (
-					<a className="btn control" href="#/sync">
+					<a className="control" href="#/sync">
 						查看同步狀態
 					</a>
 				)}

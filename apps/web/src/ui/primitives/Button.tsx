@@ -9,7 +9,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
 	variant?: "default" | "primary" | "quiet" | "icon" | "confirm" | "danger";
 }) {
-	return <button type={type} className={`btn control control-${variant} ${className}`} {...props} />;
+	return <button type={type} className={`control control-${variant} ${className}`} {...props} />;
 }
 
 export function AddButton({ onClick, label = "新增記錄" }: { onClick: () => void; label?: string }) {

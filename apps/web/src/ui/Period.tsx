@@ -1,7 +1,7 @@
 import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { createContext, type FormEvent, type ReactNode, useContext, useRef, useState } from "react";
 import { DEMO_DAY, shortDate } from "@em-money/core/model";
-import { Button, Field, Select, useDismissDetails } from "@/ui/components";
+import { Button, Field, Select, useDismissDetails, TextInput } from "@/ui/components";
 
 export type Mode = "day" | "week" | "month" | "custom";
 export type Period = { start: string; end: string; mode: Mode };
@@ -112,7 +112,7 @@ export function PeriodPicker() {
 				<CaretLeftIcon size={15} weight="bold" />
 			</Button>
 			<details ref={popover} className="filter-menu period-menu">
-				<summary className="btn control">
+				<summary className="control">
 					{periodText(period)} <CaretDownIcon size={13} />
 				</summary>
 				<div className="filter-popover period-popover" aria-label="時間範圍">
@@ -162,7 +162,7 @@ export function PeriodPicker() {
 						{editor === "month" ? (
 							<>
 								<Field label="年份">
-									<input className="input field-control" type="number" name="year" min="2000" max="2099" required defaultValue={period.start.slice(0, 4)} />
+									<TextInput type="number" name="year" min="2000" max="2099" required defaultValue={period.start.slice(0, 4)} />
 								</Field>
 								<Field label="月份">
 									<Select name="month" defaultValue={period.start.slice(5, 7)}>
@@ -177,10 +177,10 @@ export function PeriodPicker() {
 						) : (
 							<>
 								<Field label="開始日期">
-									<input className="input field-control" type="date" name="start" defaultValue={period.start} required min="2000-01-01" max="2099-12-31" />
+									<TextInput type="date" name="start" defaultValue={period.start} required min="2000-01-01" max="2099-12-31" />
 								</Field>
 								<Field label="結束日期">
-									<input className="input field-control" type="date" name="end" defaultValue={period.end} required min="2000-01-01" max="2099-12-31" />
+									<TextInput type="date" name="end" defaultValue={period.end} required min="2000-01-01" max="2099-12-31" />
 								</Field>
 							</>
 						)}

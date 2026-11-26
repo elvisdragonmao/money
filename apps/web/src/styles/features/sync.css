@@ -1,0 +1,289 @@
+/* 資料同步 (features/sync): source table, help tooltip, schedule, run logs and the step timeline. */
+.sync-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 2.4fr) minmax(245px, 1fr);
+	align-items: start;
+	gap: 15px;
+	margin-bottom: 17px;
+}
+.source-table {
+	min-width: 610px;
+}
+.source-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	white-space: nowrap;
+}
+.source-last,
+.source-period {
+	white-space: nowrap;
+}
+
+/* Round "?" button next to each source name */
+.source-help {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 0.375rem;
+	width: 1.5rem;
+	height: 1.5rem;
+	padding-inline: 0;
+	border: 1px solid transparent;
+	border-radius: 9999px;
+	color: var(--muted);
+	font-size: 0.6875rem;
+	font-weight: 600;
+	text-align: center;
+	white-space: nowrap;
+	vertical-align: middle;
+	user-select: none;
+	touch-action: manipulation;
+	transition-property: color, background-color, border-color, box-shadow, transform;
+	transition-duration: 0.2s;
+	transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+@media (hover: hover) {
+	.source-help:hover {
+		border-color: color-mix(in oklab, var(--inset), #000 7%);
+		background-color: color-mix(in oklab, var(--inset), #000 7%);
+	}
+}
+.source-help:active {
+	border-color: color-mix(in oklab, var(--inset), #000 7%);
+	background-color: color-mix(in oklab, var(--inset), #000 5%);
+	translate: 0 0.5px;
+}
+.source-help:focus-visible {
+	border-color: var(--inset);
+	background-color: var(--inset);
+}
+
+/* Its tooltip is portalled to <body> and positioned by Sources.tsx; the tail points at the button. */
+.source-help-popover {
+	position: fixed;
+	z-index: 50;
+	display: inline-block;
+}
+.source-help-popover > [role="tooltip"] {
+	position: absolute;
+	left: 0;
+	z-index: 2;
+	width: min(280px, calc(100vw - 24px));
+	max-width: 20rem;
+	padding: 9px 12px;
+	border-radius: var(--radius-control);
+	background: var(--ink);
+	color: var(--on-ink);
+	font-size: 0.875rem;
+	font-weight: 400;
+	line-height: 1.45;
+	text-align: start;
+	white-space: normal;
+	pointer-events: none;
+}
+.source-help-popover p {
+	margin-top: 4px;
+}
+.source-help-popover::after {
+	content: "";
+	position: absolute;
+	left: 0.5rem;
+	display: block;
+	width: 0.625rem;
+	height: 0.25rem;
+	background-color: var(--ink);
+	pointer-events: none;
+	mask-image: url("data:image/svg+xml,%3Csvg width='10' height='4' viewBox='0 0 8 4' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0.500009 1C3.5 1 3.00001 4 5.00001 4C7 4 6.5 1 9.5 1C10 1 10 0.499897 10 0H0C-1.99338e-08 0.5 0 1 0.500009 1Z' fill='black'/%3E%3C/svg%3E%0A");
+	mask-position: -1px 0;
+	mask-repeat: no-repeat;
+}
+.source-help-below > [role="tooltip"] {
+	top: calc(100% + 0.5rem);
+}
+.source-help-below::after {
+	top: calc(100% + 1px + 0.25rem);
+	transform: rotate(180deg);
+}
+.source-help-above > [role="tooltip"] {
+	bottom: calc(100% + 0.5rem);
+}
+.source-help-above::after {
+	bottom: calc(100% + 1px + 0.25rem);
+}
+@media (forced-colors: active) {
+	.source-help-popover > [role="tooltip"] {
+		outline: 1px solid;
+		outline-offset: -1px;
+	}
+	.source-help-popover::after {
+		background-color: canvastext;
+	}
+}
+
+.schedule-panel form {
+	display: grid;
+	gap: 13px;
+}
+.schedule-panel form button {
+	justify-self: start;
+}
+
+/* Live progress and run history */
+.sync-progress-panel {
+	margin-bottom: 16px;
+}
+.sync-checklist {
+	padding: 4px 12px;
+}
+.sync-checklist > li + li,
+.sync-live-logs > * + * {
+	border-top: 1px solid var(--line);
+}
+.sync-live-logs {
+	padding: 0 15px 8px;
+}
+.sync-log-summary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	padding: 10px 4px;
+	gap: 6px 10px;
+	font-size: 13px;
+}
+.sync-log-summary .pill {
+	margin-inline-start: auto;
+}
+.sync-log-summary::-webkit-details-marker {
+	display: none;
+}
+.sync-log-detail,
+.sync-log-caret,
+.sync-verification-note,
+.sync-timeline-entry time {
+	color: var(--muted);
+}
+.sync-source-log[open] .sync-log-caret {
+	transform: rotate(90deg);
+}
+.data-table .sync-caret {
+	width: 40px;
+	min-width: 30px;
+	padding-inline: 4px;
+}
+.sync-step-evidence {
+	flex: 0 0 100%;
+	margin-block: 3px 4px;
+	color: var(--muted);
+}
+.sync-step-evidence > div {
+	display: flex;
+	gap: 0 8px;
+	margin-top: 2px;
+}
+.sync-step-evidence dt {
+	flex: 0 0 auto;
+	font-weight: 600;
+}
+.sync-step-evidence dd {
+	min-width: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+/* Step timeline (features/sync/SyncTimeline.tsx): a marker column joined by a rail, then the step text. */
+.sync-timeline {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	margin: 4px 0 12px;
+	padding-inline: 5px;
+}
+.sync-timeline > li {
+	position: relative;
+	display: grid;
+	flex-shrink: 0;
+	grid-template-columns: 18px minmax(0, 1fr);
+	grid-template-rows: auto;
+	justify-items: stretch;
+	align-items: start;
+	gap: 11px;
+	min-height: 34px;
+}
+.sync-timeline > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	inset-block: 18px -3px;
+	inset-inline-start: 8px;
+	width: 2px;
+	background: var(--line-soft);
+}
+.sync-timeline-marker {
+	grid-area: 1 / 1;
+	place-self: start;
+}
+.sync-timeline-node {
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--line-soft);
+	border-radius: 50%;
+	width: 18px;
+	height: 18px;
+	background: var(--panel);
+	color: var(--lime);
+	position: relative;
+}
+.sync-timeline-node > span {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.sync-timeline-node[data-tone="success"] {
+	color: var(--green);
+	border-color: color-mix(in srgb, var(--green) 36%, var(--line-soft));
+}
+.sync-timeline-node[data-tone="waiting"] {
+	color: var(--amber-ink);
+	border-color: var(--amber-soft);
+}
+.sync-timeline-node[data-tone="error"] {
+	color: var(--red);
+	border-color: color-mix(in srgb, var(--red) 35%, var(--line-soft));
+}
+.sync-timeline-entry {
+	grid-area: 1 / 2;
+	place-self: stretch;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 2px 12px;
+	margin: 0.25rem;
+	padding-bottom: 8px;
+	font-size: 13px;
+}
+.sync-timeline-entry time {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.sync-verification-log {
+	border-top: 1px solid var(--line);
+	padding-top: 10px;
+}
+.sync-verification-log > summary {
+	font-weight: 650;
+	color: var(--muted);
+}
+.sync-verification-log .sync-timeline {
+	margin-block: 10px 0;
+	max-height: 244px;
+	overflow-y: auto;
+}
+
+@media (max-width: 775px) {
+	.sync-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
