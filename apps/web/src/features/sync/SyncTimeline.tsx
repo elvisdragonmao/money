@@ -57,8 +57,9 @@ export function SyncTimeline({ events }: { events: SyncTrace }) {
 }
 
 export function SyncSourceLog({ name, events, status, detail, expanded = false }: { name: string; events?: SyncTrace; status?: "done" | "error" | "skipped"; detail?: string; expanded?: boolean }) {
-	const waiting = events?.at(-1)?.step.endsWith("_waiting");
-	const label = status === "done" ? "完成" : status === "error" ? "失敗" : status === "skipped" ? "略過" : waiting ? "待驗證" : "進行中";
+	const lastStep = events?.at(-1)?.step;
+	const waiting = ["oauth_waiting", "totp_waiting", "sms_waiting", "image_waiting", "app_waiting", "email_waiting", "email_code_waiting", "passkey_waiting"].includes(lastStep ?? "");
+	const label = status === "done" ? "完成" : status === "error" ? "失敗" : status === "skipped" ? "略過" : lastStep === "report_waiting" ? "等待報表" : waiting ? "待驗證" : "進行中";
 	const tone = status === "done" ? "green" : status === "error" || waiting ? "amber" : "grey";
 	const header = (
 		<>

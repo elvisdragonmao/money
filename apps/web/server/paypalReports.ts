@@ -166,6 +166,7 @@ export async function readPaypalReports(page: Page, verification?: Verification,
 		transactions: BankStatement["transactions"] = [];
 	const balanceSpans = new Map<string, string>();
 	const remaining = [...spans];
+	let waitingCount = -1;
 	const deadline = Date.now() + 600000;
 	while (remaining.length) {
 		verification?.signal.throwIfAborted();
@@ -209,7 +210,10 @@ export async function readPaypalReports(page: Page, verification?: Verification,
 		}
 		if (!remaining.length) break;
 		if (Date.now() > deadline) return { status: "error", detail: `PayPal 尚有 ${remaining.length} 份報表未就緒；申請已保留，下次同步會接續下載` };
-		progress?.("report_waiting", { expected: "PayPal 報表佇列完成", observed: `尚有 ${remaining.length} 份報表處理中；已讀取 ${transactions.length} 筆，等待官網完成` });
+		if (waitingCount !== remaining.length) {
+			progress?.("report_waiting", { expected: "PayPal 報表佇列完成", observed: `尚有 ${remaining.length} 份報表處理中；已讀取 ${transactions.length} 筆，等待官網完成` });
+			waitingCount = remaining.length;
+		}
 		await setTimeout(10000, undefined, { signal: verification?.signal });
 		await page.getByRole("button", { name: "重新整理", exact: true }).click();
 		await setTimeout(1000, undefined, { signal: verification?.signal });
