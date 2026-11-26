@@ -29,7 +29,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 			EM_MONEY_WORKER_TOKEN: z.string().min(32).optional(),
 			EM_MONEY_WORKER_TOKEN_FILE: z.string().optional(),
 			EM_MONEY_MCP_TOKEN: z.string().min(32).optional(),
-			EM_MONEY_MCP_TOKEN_FILE: z.string().optional()
+			EM_MONEY_MCP_TOKEN_FILE: z.string().optional(),
+		EM_MONEY_TRUST_PROXY: z.string().optional()
 		})
 		.parse(env);
 	const configured = variables.EM_MONEY_CONNECTED_BANKS.split(",")
@@ -67,7 +68,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 		readBank,
 		configuredBanks,
 		syncMethods,
-		timer: true
+		timer: true,
+		trustProxy: trustProxy(variables.EM_MONEY_TRUST_PROXY)
 	};
 	return { app, host: variables.EM_MONEY_HOST, port: variables.EM_MONEY_PORT };
+}
+
+/** "true" trusts any proxy; otherwise comma-separated proxy addresses/CIDRs such as "127.0.0.1,172.16.0.0/12". */
+function trustProxy(value: string | undefined) {
+	if (!value || value === "false") return false;
+	return value === "true" ? true : value;
 }

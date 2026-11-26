@@ -171,8 +171,15 @@ export function importWallet(data: Workspace, source: WalletSource, entries: z.i
 	const account = walletAccount(data, source);
 	const known = new Set(data.transactions.map(row => row.id));
 	const added: Transaction[] = [];
+	// Identical rows without a reference (two NT$45 coffees at the same shop) are separate purchases. The first keeps the
+	// original id, so re-uploading the same screenshot still deduplicates; later repeats in the batch get an occurrence number.
+	const occurrences = new Map<string, number>();
 	for (const entry of entries) {
-		const signature = entry.ref ? ["ref", entry.ref] : [entry.date, entry.time ?? "", entry.kind, entry.amountMinor, entry.name.normalize("NFKC").replace(/\s+/g, " ")];
+		const base = entry.ref ? ["ref", entry.ref] : [entry.date, entry.time ?? "", entry.kind, entry.amountMinor, entry.name.normalize("NFKC").replace(/\s+/g, " ")];
+		const baseKey = JSON.stringify(base);
+		const occurrence = entry.ref ? 0 : (occurrences.get(baseKey) ?? 0);
+		occurrences.set(baseKey, occurrence + 1);
+		const signature = occurrence ? [...base, occurrence] : base;
 		const id = `tx-wallet-${createHash("sha256")
 			.update(JSON.stringify([source, signature]))
 			.digest("hex")

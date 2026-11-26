@@ -1860,3 +1860,35 @@ test("guards API routes by the matched route, so percent-encoded paths cannot sk
 		await app.close();
 	}
 });
+
+test("rounds ether.fi charges and refunds symmetrically, including half-cent amounts", async () => {
+	const { readEtherfiTransactions } = await import("../src/sources/etherfi/transactions.ts");
+	const base = { date: "2026-11-24T22:30:00Z", type: "rain_transaction", direction: "out", currency: "USD", status: "CLEARED", merchant: "Merchant" };
+	const page = {
+		accountLabel: "Personal account",
+		transactions: [
+			{ ...base, id: "charge", amount: "0.125" },
+			{ ...base, id: "refund", amount: "-0.125" },
+			{ ...base, id: "tiny", amount: "0.005" }
+		],
+		returned: 3,
+		nextPage: null,
+		incomplete: false
+	};
+	const result = await readEtherfiTransactions(async () => ({ structuredContent: page }));
+	assert.deepEqual(
+		result.transactions.map(item => item.amountMinor),
+		[-13, 13, -1]
+	);
+});
+
+test("keeps repeated identical wallet purchases in one batch and still deduplicates a re-uploaded batch", async () => {
+	const { importWallet } = await import("../src/wallet/screenshots.ts");
+	const coffee = { date: "2026-11-20", time: null, name: "7-ELEVEN", amountMinor: 4_500, kind: "expense" as const };
+	const first = importWallet(emptyWorkspace(), "jkpay", [coffee, coffee], "MCP 匯入");
+	assert.deepEqual(first.result, { imported: 2, duplicates: 0 });
+	const again = importWallet(first.data, "jkpay", [coffee, coffee], "MCP 匯入");
+	assert.deepEqual(again.result, { imported: 0, duplicates: 2 });
+	const single = importWallet(emptyWorkspace(), "jkpay", [coffee], "MCP 匯入");
+	assert.equal(single.data.transactions[0].id, first.data.transactions.find(row => row.id === single.data.transactions[0].id)?.id, "the first occurrence keeps its previous id");
+});

@@ -1,8 +1,20 @@
 import { spawn } from "node:child_process";
 
+const passedVariables = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|TZ|TMPDIR|TMP|TEMP|DISPLAY|XAUTHORITY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|LC_\w+|XDG_\w+|FONTCONFIG_\w+)$/;
+
+/**
+ * Environment for Chromium and Xvfb. Bank pages run in these processes, so they must not inherit the ledger
+ * password, MCP/worker tokens or API keys from the server environment.
+ */
+export function browserEnv(extra: Record<string, string> = {}) {
+	const env: Record<string, string> = {};
+	for (const [name, value] of Object.entries(process.env)) if (value !== undefined && passedVariables.test(name)) env[name] = value;
+	return { ...env, ...extra };
+}
+
 export async function bankDisplay() {
-	if (process.platform !== "linux" || process.env.DISPLAY) return { env: process.env, close: () => {} };
-	const display = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1440x1000x24", "-nolisten", "tcp", "-noreset"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+	if (process.platform !== "linux" || process.env.DISPLAY) return { env: browserEnv(), close: () => {} };
+	const display = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1440x1000x24", "-nolisten", "tcp", "-noreset"], { stdio: ["ignore", "ignore", "ignore", "pipe"], env: browserEnv() });
 	const close = () => {
 		display.kill("SIGTERM");
 	};
@@ -28,7 +40,7 @@ export async function bankDisplay() {
 				}
 			});
 		});
-		return { env: { ...process.env, DISPLAY: ":" + number }, close };
+		return { env: browserEnv({ DISPLAY: ":" + number }), close };
 	} catch (error) {
 		close();
 		throw error;

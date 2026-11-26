@@ -1,6 +1,6 @@
 import type { SyncMethods } from "@em-money/core/syncJob";
 import cookie from "@fastify/cookie";
-import Fastify from "fastify";
+import Fastify, { type FastifyServerOptions } from "fastify";
 import { z } from "zod";
 import { createSessions } from "./auth/sessions.ts";
 import { apiRoutes } from "./http/api.ts";
@@ -27,6 +27,8 @@ export type AppConfig = {
 	workerToken?: string;
 	mcpToken?: string;
 	timer?: boolean;
+	/** Fastify trustProxy: true or comma-separated trusted proxy addresses/CIDRs. Needed behind a reverse proxy for per-client login limits. */
+	trustProxy?: boolean | string;
 };
 
 /** Wires storage, sessions, sync and HTTP routes into one Fastify app. Route handlers live in ./http. */
@@ -39,7 +41,8 @@ export async function createApp(config: AppConfig) {
 		vault.close();
 		throw error;
 	}
-	const app = Fastify({ logger: false, bodyLimit: 25 * 1024 * 1024 });
+	const options: FastifyServerOptions = { logger: false, bodyLimit: 25 * 1024 * 1024, trustProxy: config.trustProxy ?? false };
+	const app = Fastify(options);
 	const database = openWorkspace(config.path, emptyWorkspace());
 	refreshStoredWorkspace(database);
 	const sessions = createSessions(database);
@@ -69,7 +72,7 @@ export async function createApp(config: AppConfig) {
 	const stopScheduler = config.timer ? sync.startScheduler() : undefined;
 	app.addHook("onClose", async () => {
 		stopScheduler?.();
-		await sync.jobs.close();
+		await sync.close();
 		sessions.close();
 		vault.close();
 		database.close();

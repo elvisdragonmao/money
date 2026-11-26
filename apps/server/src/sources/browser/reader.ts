@@ -1,3 +1,4 @@
+import { browserEnv } from "./display.ts";
 import { access, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
@@ -29,7 +30,7 @@ export async function openBank(browserDir: string, bank: BankId, executablePath:
 	await mkdir(directory, { mode: 0o700, recursive: true });
 	await chmod(directory, 0o700);
 	if (bank === "chinatrust" || bank === "wise" || bank === "etherfi" || bank === "paypal") return openChromeProfile(directory, executablePath, headless);
-	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000 });
+	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000, env: browserEnv() });
 }
 
 async function findTable(page: Page) {
@@ -83,7 +84,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 					() => false
 				));
 			if (hasState) {
-				browser = await chromium.launch({ executablePath, headless: true, timeout: 20_000 });
+				browser = await chromium.launch({ executablePath, headless: true, timeout: 20_000, env: browserEnv() });
 				context = await browser.newContext({ storageState, locale: "zh-TW", acceptDownloads: report });
 			} else {
 				progress?.("device_profile");

@@ -143,6 +143,7 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 			item.finish(code);
 			return "ok";
 		},
+		running: () => current?.status === "running",
 		cancel(owner: string) {
 			if (current?.owner === owner && current.status === "running") current.controller.abort();
 		},

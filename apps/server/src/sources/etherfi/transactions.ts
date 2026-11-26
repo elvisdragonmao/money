@@ -56,7 +56,8 @@ export async function readEtherfiTransactions(call: (args: Record<string, unknow
 		if (!knownTypes[row.type]) throw new Error("出現未核對的 ether.fi 交易類型");
 		// Negative card amounts are refunds even though the API direction remains out.
 		const exactSigned = Number(row.amount) * (row.direction === "out" ? -1 : 1);
-		const signed = Math.round(exactSigned * 100);
+		// Round half away from zero (as the statement schema does), so refunds and charges of the same size get the same cents.
+		const signed = Math.sign(exactSigned) * Math.round(Math.abs(exactSigned) * 100) || 0;
 		if (!Number.isSafeInteger(signed)) throw new Error("ether.fi 金額超出可處理範圍");
 		if (exactSigned === 0) continue;
 		const rawDate = z.iso.date().parse(row.date.slice(0, 10));

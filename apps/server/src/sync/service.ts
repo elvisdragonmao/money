@@ -28,6 +28,8 @@ export type SyncServiceConfig = {
 /** Runs syncs: picks eligible sources, reads them in parallel, and commits all results in one workspace change. */
 export function createSyncService(config: SyncServiceConfig, database: WorkspaceStore, vault: Vault, sessions: Sessions) {
 	let syncing = false;
+	let running: Promise<unknown> | undefined;
+	const shutdown = new AbortController();
 	const oauthRedirectUrl = `${config.origin}/api/oauth/etherfi/callback`;
 	const available = (id: string) => !walletSourceSchema.safeParse(id).success && config.configuredBanks.has(id);
 	const syncMethods = config.syncMethods ?? Object.fromEntries(bankIds.filter(available).map(id => [id, bankSyncMethod(id)]));
@@ -48,13 +50,21 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 		return available(scope.source) ? "請先完成此來源的授權" : "此來源尚未接入";
 	}
 
-	async function sync(trigger: "manual" | "scheduled", scope: SyncScope = {}, tracking?: Tracking) {
-		if (syncing) return undefined;
+	function sync(trigger: "manual" | "scheduled", scope: SyncScope = {}, tracking?: Tracking) {
+		if (syncing || shutdown.signal.aborted) return Promise.resolve(undefined);
 		const selected = eligibleSources(scope);
-		if (!selected.length) return undefined;
+		if (!selected.length) return Promise.resolve(undefined);
 		syncing = true;
+		const result = runSync(trigger, scope, selected, tracking);
+		running = result.catch(() => {});
+		return result;
+	}
+
+	async function runSync(trigger: "manual" | "scheduled", scope: SyncScope, selected: BankId[], tracking?: Tracking) {
 		let unattendedKey: Buffer | undefined;
 		const unattendedController = new AbortController();
+		const stop = () => unattendedController.abort();
+		shutdown.signal.addEventListener("abort", stop);
 		try {
 			if (!tracking && selected.some(bank => credentialSources.includes(bank))) {
 				const password = config.password();
@@ -113,6 +123,7 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 				}
 			return current;
 		} finally {
+			shutdown.signal.removeEventListener("abort", stop);
 			unattendedController.abort();
 			unattendedKey?.fill(0);
 			syncing = false;
@@ -162,7 +173,13 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 		eligibleSources,
 		unavailable,
 		startScheduler,
-		isSyncing: () => syncing
+		isSyncing: () => syncing,
+		/** Stops new syncs, aborts running ones and waits for them, so results are committed before the database closes. */
+		async close() {
+			shutdown.abort();
+			await jobs.close();
+			await running;
+		}
 	};
 }
 

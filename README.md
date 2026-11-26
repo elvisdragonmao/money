@@ -2,7 +2,31 @@
 
 `pnpm dev` 和 `pnpm preview` 可開啟前端預覽。要執行會寫入 SQLite 的帳本，先執行 `pnpm build`，再以 `pnpm start` 啟動 Fastify。預設在 [http://127.0.0.1:4317](http://127.0.0.1:4317)。
 
-初次啟動正式帳本前，將至少 12 個字元的帳本密碼放在本機權限為 `0600` 的檔案，並在 `apps/web/.env` 裡設定 `EM_MONEY_PASSWORD_FILE`。第一次啟動完成後可移除該設定，後續由登入時輸入的密碼解鎖。設定欄位見 [apps/web/.env.example](apps/web/.env.example)。預覽的瀏覽器資料與正式 SQLite 帳本分開。
+初次啟動正式帳本前，將至少 12 個字元的帳本密碼放在本機權限為 `0600` 的檔案，並在 `apps/server/.env` 裡設定 `EM_MONEY_PASSWORD_FILE`。第一次啟動完成後可移除該設定，後續由登入時輸入的密碼解鎖。設定欄位見 [apps/server/.env.example](apps/server/.env.example)。預覽的瀏覽器資料與正式 SQLite 帳本分開。
+
+經反向代理對外開放時，設定 `EM_MONEY_TRUST_PROXY`（`true` 或代理伺服器位址／CIDR，以逗號分隔），登入嘗試次數才會依實際來源 IP 分開計算。
+
+## 專案結構
+
+```
+packages/core/   @em-money/core   前後端共用的帳本模型、規則與計算（純 TypeScript，無 React、無 Node API）
+apps/server/     @em-money/server Fastify 服務
+  src/main.ts, config.ts            啟動與環境變數
+  src/app.ts                        組裝儲存、登入、同步與路由
+  src/http/                         路由；/api 下的路由預設需要登入，公開或工作者路由需在 route config 標示 access
+  src/auth/ storage/                登入工作階段、SQLite 帳本與加密憑證庫
+  src/sync/                         同步編排、排程、互動驗證工作、明細格式與匯入
+  src/sources/                      各來源讀取器：browser/ 共用瀏覽器、banks/、reports/、etherfi/、polymarket.ts
+  src/wallet/ mcp/ ai/ cli/         錢包截圖、MCP、模型清單、命令列工具
+  test/                             node --test
+apps/web/        @em-money/web    React 前端
+  src/app/                          外殼：路由、側欄、通知、登入、同步控制
+  src/api/                          伺服器 API 與帳本查詢、寫入
+  src/features/                     各頁面
+  src/ui/                           共用元件（從 @/ui/components 匯入）與 hooks
+  src/styles/                       樣式；index.css 的匯入順序即覆寫順序
+  src/demo/                         無後端時的示範資料
+```
 
 ## 銀行同步
 
@@ -10,8 +34,8 @@
 
 - 在「資料同步」按「立即同步」會並行查詢已連線來源，按個別銀行的「同步」則只查該來源。尚未連線時，用「重新授權」啟動該來源的登入驗證，成功讀取後才能同步。需驗證時，帳本會顯示銀行的原始圖形驗證圖片或驗證碼欄位。驗證內容與圖片限該次登入工作階段使用，略過某一來源不會中止其餘來源。
 - 每個機構旁的問號列出配置中的讀取方式。歷史查詢上限是機構網站、App 或報表的範圍。帳本的網銀讀取器使用目前頁面結果，報表讀取器使用下載到的報表。
-- 瀏覽器模式在 `apps/web/.env` 設定 Chromium 執行檔、私有瀏覽器資料目錄和 `EM_MONEY_CONNECTED_BANKS`。執行 `pnpm bank:authorize line` 或其他來源 ID，在第一方網銀完成驗證後關閉視窗。同步只讀取明細頁；授權到期、欄位結構不合或資料來源只允許其他登入方式時會回報狀態。
-- 外部連線程式由 `EM_MONEY_CONNECTOR` 設定絕對路徑，接收一個來源 ID 參數，從標準輸出回傳 `accounts` 和 `transactions`。金額用整數分，正值為收入，負值為支出。交易應提供跨次查詢固定的 `id`；缺少識別碼時用帳戶、日期、金額、原始摘要和同組序號比對。完整欄位見 [bankSync.ts](apps/web/server/bankSync.ts)。
+- 瀏覽器模式在 `apps/server/.env` 設定 Chromium 執行檔、私有瀏覽器資料目錄和 `EM_MONEY_CONNECTED_BANKS`。執行 `pnpm bank:authorize line` 或其他來源 ID，在第一方網銀完成驗證後關閉視窗。同步只讀取明細頁；授權到期、欄位結構不合或資料來源只允許其他登入方式時會回報狀態。
+- 外部連線程式由 `EM_MONEY_CONNECTOR` 設定絕對路徑，接收一個來源 ID 參數，從標準輸出回傳 `accounts` 和 `transactions`。金額用整數分，正值為收入，負值為支出。交易應提供跨次查詢固定的 `id`；缺少識別碼時用帳戶、日期、金額、原始摘要和同組序號比對。完整欄位見 [statement.ts](apps/server/src/sync/statement.ts)。
 - 若連線工作者已取得明細，也可帶 `EM_MONEY_WORKER_TOKEN` 呼叫 `POST /api/connector-result/:id`。帳本的資料同步頁只會在服務端成功收錄資料後顯示完成。排程依台北時間，預設 05:00。
 
 國泰、中信、LINE Bank、台新與中華郵政共用「匯入期間」選擇，可選全部、本週、本月或自訂日期。LINE Bank 友善網銀提供最近 30 天，查詢時核對帳號、餘額、完整筆數與畫面金額。Richart 目前可經「看更多」載入當月及前 11 個月份，逐筆保存交易日期、帳務日期、摘要、備註與轉帳說明；使用銀行交易識別碼避免同日同額明細互相覆蓋。中華郵政可查近一年，依六個月單次上限分段查詢全部存簿帳戶，核對查詢條件與完整筆數，並保留備註、附言及續行內容。較早紀錄可手動匯入。

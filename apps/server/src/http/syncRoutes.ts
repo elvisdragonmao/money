@@ -40,6 +40,8 @@ export function syncRoutes(app: FastifyInstance, { database, sessions, sync }: A
 	app.post("/sync/jobs", (request, reply) => {
 		const scope = syncJobBody.parse(request.body);
 		if (!sync.eligibleSources(scope).length) return reply.code(409).send({ error: sync.unavailable(scope) });
+		// A scheduled, MCP or /api/sync run holds the sync lock without a job; starting a job now would only fail.
+		if (sync.isSyncing() && !jobs.running()) return reply.code(409).send({ error: "正在同步" });
 		const job = jobs.start(owner(request), scope);
 		return job ? reply.code(202).send(job) : reply.code(409).send({ error: "正在同步" });
 	});
