@@ -93,9 +93,9 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		});
 		return true;
 	}
-	async function sync(source: string | undefined, authorize: boolean, progress: (job: SyncJob) => void, signal: AbortSignal, range?: SyncRange) {
+	async function sync(source: string | string[] | undefined, authorize: boolean, progress: (job: SyncJob) => void, signal: AbortSignal, range?: SyncRange) {
 		await pending.current;
-		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { source, authorize, range }, signal));
+		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { ...(Array.isArray(source) ? { sources: source } : { source }), authorize, range }, signal));
 		while (job.status === "running") {
 			progress(job);
 			await new Promise(resolve => setTimeout(resolve, 750));

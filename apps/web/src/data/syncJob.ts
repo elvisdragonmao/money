@@ -5,6 +5,8 @@ export type SyncMethods = z.infer<typeof syncMethodsSchema>;
 
 export const syncSteps = {
 	start: ["開始同步", "working"],
+	range_requested: ["已記錄本次要求的期間", "success"],
+	statement_period: ["已核對實際交易日期範圍", "success"],
 	browser_open: ["啟動同步瀏覽器", "working"],
 	device_profile: ["使用此銀行專用的 Chrome 設定檔", "working"],
 	portal_ready: ["已開啟官方網頁", "success"],
@@ -22,6 +24,8 @@ export const syncSteps = {
 	sms_waiting: ["等待輸入簡訊驗證碼", "waiting"],
 	image_waiting: ["等待輸入圖形驗證碼", "waiting"],
 	image_ready: ["已核對圖形驗證欄位與圖片", "success"],
+	passkey_requested: ["已按下通行密鑰登入", "working"],
+	passkey_waiting: ["等待完成通行密鑰驗證", "waiting"],
 	email_code_reported: ["平台已寄送電子郵件驗證碼", "success"],
 	email_code_waiting: ["等待輸入電子郵件驗證碼", "waiting"],
 	email_reported: ["銀行已寄送新裝置核准郵件", "success"],
@@ -61,7 +65,7 @@ const jobTrace = z.array(z.object({ source: z.string(), events: syncTraceSchema 
 export const syncChallengeSchema = z.object({
 	id: z.string(),
 	source: z.string(),
-	kind: z.enum(["sms", "image", "app", "email", "email_code"]),
+	kind: z.enum(["sms", "image", "app", "email", "email_code", "passkey"]),
 	expiresAt: z.number()
 });
 export type SyncChallenge = z.infer<typeof syncChallengeSchema>;

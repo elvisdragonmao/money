@@ -143,9 +143,9 @@ export function App() {
 		setNotice(undefined);
 		location.hash = next ? "/review" : "/login";
 	}
-	async function sync(id?: string, authorize = false, range?: SyncRange) {
+	async function sync(id?: string | string[], authorize = false, range?: SyncRange) {
 		if (syncLock.current || !data) return;
-		if (!data.sources.some(source => syncMethods[source.id] && (authorize || source.status === "ready") && (!id || source.id === id))) {
+		if (!data.sources.some(source => syncMethods[source.id] && (authorize || source.status === "ready") && (!id || (Array.isArray(id) ? id.includes(source.id) : source.id === id)))) {
 			notify(id ? "請先完成此來源的授權" : "目前沒有已授權的同步來源");
 			return;
 		}
@@ -164,7 +164,15 @@ export function App() {
 			let imported = 0;
 			let partial = false;
 			const saved = update(current => {
-				const result = simulateSync(current, id);
+				const result = Array.isArray(id)
+					? id.reduce(
+							(state, source) => {
+								const next = simulateSync(state.data, source);
+								return { data: next.data, imported: state.imported + next.imported };
+							},
+							{ data: current, imported: 0 }
+						)
+					: simulateSync(current, id);
 				imported = result.imported;
 				partial = result.data.runs[0]?.result === "部分完成";
 				return result.data;

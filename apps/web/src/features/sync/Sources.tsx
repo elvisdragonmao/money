@@ -14,7 +14,7 @@ type Props = {
 	data: Workspace;
 	update: (fn: (data: Workspace) => Workspace) => boolean;
 	notify: Notify;
-	sync: (id?: string, authorize?: boolean, range?: SyncRange) => void;
+	sync: (id?: string | string[], authorize?: boolean, range?: SyncRange) => void;
 	syncing: boolean;
 	job?: SyncJob;
 	methods: SyncMethods;
@@ -130,6 +130,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 	const [enabled, setEnabled] = useState(data.schedule.enabled);
 	const sources = data.sources.filter(source => source.status !== "manual");
 	if (!sources.some(source => source.id === ipassMoneySource.id)) sources.push(ipassMoneySource);
+	const retrySources = sources.filter(source => methods[source.id] && source.status === "auth").map(source => source.id);
 	const canSync = sources.some(source => methods[source.id] && source.status === "ready");
 	const runs = data.runs.filter(run => !["等待匯入"].includes(run.result) && !run.source.includes("CSV"));
 	const finished = job?.status === "done" ? runs.find(run => run.id === job.runId) : undefined;
@@ -160,6 +161,11 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 	return (
 		<>
 			<PageHead title="資料同步">
+				{retrySources.length > 0 && (
+					<Button onClick={() => sync(retrySources, true, { mode: "all" })} disabled={syncing || changing}>
+						重試待授權來源
+					</Button>
+				)}
 				<Button variant="primary" onClick={() => sync(undefined, false, range)} disabled={syncing || changing || !canSync || !!rangeError}>
 					{syncing ? "同步中…" : "立即同步"}
 				</Button>

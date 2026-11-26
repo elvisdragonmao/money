@@ -1,4 +1,4 @@
-import { access, chmod, mkdir, rename, rm } from "node:fs/promises";
+import { access, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
@@ -57,10 +57,13 @@ export function browserBankReader(directory: string, executablePath: string, con
 		if (bank === "polymarket") {
 			const address = verification?.credentials?.()?.address ?? wallet;
 			if (address) progress?.("api_read");
-			return readPolymarket(address, verification?.signal);
+			return readPolymarket(address, verification?.signal, progress, range);
 		}
 		if (bank === "jkpay") return external ? external(bank, verification, progress) : { status: "error", detail: "街口個人交易需 App 的已授權讀取程式" };
 		if (!menuText && !report) return { status: "skipped", detail: "此來源需設定專用讀取方式" };
+		let unexpected = false;
+		const reportStep = progress;
+		progress = (step, evidence) => { if (step === "screen_unexpected") unexpected = true; reportStep?.(step, evidence); };
 		let context: BrowserContext | undefined;
 		let browser;
 		const cancel = () => void context?.close().catch(() => {});
@@ -273,6 +276,19 @@ export function browserBankReader(directory: string, executablePath: string, con
 			if (page) await unexpectedBankScreen(page, progress, "網銀登入與明細查詢").catch(() => {});
 			return { status: "error", detail: "網銀明細讀取失敗，請查看銀行畫面回應" };
 		} finally {
+			if (unexpected && context) {
+				const page = context.pages().find(tab => trustedBankUrl(bank, tab.url()));
+				if (page) {
+					await page.screenshot({ path: join(directory, bank, "last-error.png"), timeout: 5000 }).catch(() => {});
+					const frames = await Promise.all(page.frames().map(frame => frame.locator("body").evaluate(el => ({
+						headings: [...el.querySelectorAll("h1,h2,h3")].filter(e => e.getClientRects().length).map(e => e.textContent?.trim()),
+						inputs: [...el.querySelectorAll("input")].filter(e => e.getClientRects().length).map(e => ({ id: e.id, name: e.name, type: e.type, placeholder: e.placeholder })),
+						actions: [...el.querySelectorAll("button,a")].filter(e => e.getClientRects().length).map(e => e.textContent?.trim()).filter(Boolean).slice(0, 80)
+					})).catch(() => undefined)));
+					await writeFile(join(directory, bank, "last-error-controls.json"), JSON.stringify({ at: Date.now(), frames }), { mode: 0o600 }).catch(() => {});
+					await chmod(join(directory, bank, "last-error.png"), 0o600).catch(() => {});
+				}
+			}
 			verification?.signal.removeEventListener("abort", cancel);
 			if (bank === "chinatrust" && context) {
 				const tab = context.pages().find(tab => trustedBankUrl(bank, tab.url()) && new URL(tab.url()).pathname.startsWith("/twrbc/"));

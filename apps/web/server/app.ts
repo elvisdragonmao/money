@@ -25,8 +25,18 @@ const authBody = z.object({ password: z.string().min(1).max(256) });
 const updateBody = z.object({ revision: z.number().int().nonnegative(), data: workspaceSchema });
 const syncBody = z.object({ source: bankId.optional(), range: syncRangeSchema.optional() }).default({});
 const syncJobBody = z
-	.object({ source: bankId.optional(), authorize: z.boolean().optional(), range: syncRangeSchema.optional() })
-	.refine(value => !value.authorize || value.source !== undefined)
+	.object({
+		source: bankId.optional(),
+		sources: z
+			.array(bankId)
+			.min(1)
+			.max(bankIds.length)
+			.refine(ids => new Set(ids).size === ids.length)
+			.optional(),
+		authorize: z.boolean().optional(),
+		range: syncRangeSchema.optional()
+	})
+	.refine(value => !(value.source && value.sources) && (!value.authorize || value.source !== undefined || value.sources !== undefined))
 	.default({});
 const jobParams = z.object({ id: z.uuid() });
 const challengeParams = jobParams.extend({ challenge: z.uuid() });
@@ -212,9 +222,9 @@ export async function createApp(config: {
 		return { ...state, authorizationUrl: status === "auth" ? bankUrls[id] : undefined };
 	});
 
-	function eligibleSources({ source, authorize }: SyncScope) {
+	function eligibleSources({ source, sources, authorize }: SyncScope) {
 		const { data } = database.read();
-		return (source ? [source] : bankIds).filter(bank => available(bank) && (authorize || data.sources.some(item => item.id === bank && item.status === "ready")));
+		return (source ? [source] : (sources ?? bankIds)).filter(bank => available(bank) && (authorize || data.sources.some(item => item.id === bank && item.status === "ready")));
 	}
 	function unavailable(scope: SyncScope) {
 		if (!scope.source) return "目前沒有已授權的同步來源";
@@ -233,7 +243,7 @@ export async function createApp(config: {
 		if (!selected.length) return undefined;
 		syncing = true;
 		try {
-			if (scope.authorize && selected.length === 1) database.change(data => ({ ...data, sources: data.sources.map(item => (item.id === selected[0] ? { ...item, status: "auth" } : item)) }));
+			if (scope.authorize) database.change(data => ({ ...data, sources: data.sources.map(item => (selected.includes(item.id as BankId) ? { ...item, status: "auth" } : item)) }));
 			const outcomes = await Promise.all(
 				selected.map(async bank => {
 					const trace: SyncTrace = [];
@@ -244,9 +254,9 @@ export async function createApp(config: {
 						tracking?.update(bank, event);
 					};
 					step("start");
-					const read = await config
-						.readBank(bank, tracking?.verify(bank, step), step, ["cathay", "chinatrust", "line", "taishin", "post"].includes(bank) ? scope.range : undefined)
-						.catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
+					const requested = scope.range?.mode === "custom" ? `${scope.range.start} ～ ${scope.range.end}` : { all: "全部可查紀錄", week: "本週", month: "本月" }[scope.range?.mode ?? "all"];
+					step("range_requested", { expected: "本次要求的匯入範圍", observed: requested + "（臺北時間）" });
+					const read = await config.readBank(bank, tracking?.verify(bank, step), step, scope.range).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
 					const outcome =
 						"statement" in read
 							? read

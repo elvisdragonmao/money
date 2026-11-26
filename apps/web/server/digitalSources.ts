@@ -3,6 +3,7 @@ import Papa from "papaparse";
 import type { Page } from "playwright-core";
 import { z } from "zod";
 import { currencies } from "../src/data/model.ts";
+import { cathayQueryRanges, type SyncRange } from "../src/data/syncRange.ts";
 import type { SyncStepReporter } from "../src/data/syncJob.ts";
 import { continueBankVerification, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankNames, bankStatement, type BankOutcome, type BankStatement } from "./bankSync.ts";
@@ -14,10 +15,14 @@ const activity = z.object({
 	data: z.array(z.object({ type: z.string(), usdc_size: z.coerce.number(), timestamp: z.number(), transaction_hash: z.string() })),
 	pagination: z.object({ has_more: z.boolean(), next_cursor: z.string().nullish() })
 });
-export async function readPolymarket(address: string | undefined, signal?: AbortSignal): Promise<BankOutcome> {
+export async function readPolymarket(address: string | undefined, signal?: AbortSignal, progress?: SyncStepReporter, range: SyncRange = { mode: "all" }): Promise<BankOutcome> {
 	if (!address) return { status: "error", detail: "尚未設定 Polymarket 公開錢包地址", requiresAuthorization: true };
 	const url = new URL("https://data-api.polymarket.com/v2/activity");
-	url.search = new URLSearchParams({ user: address, type: "DEPOSIT,WITHDRAWAL", exclude_deposits_withdrawals: "false", limit: "200" }).toString();
+	const selected = range.mode === "all" ? undefined : cathayQueryRanges(range);
+	const start = selected ? Math.floor(Date.parse(selected[0].start + "T00:00:00+08:00") / 1000) : 1;
+	const end = Math.min(Math.floor(Date.now() / 1000) + 1, selected ? Math.floor(Date.parse(selected.at(-1)!.end + "T23:59:59+08:00") / 1000) : Infinity);
+	url.search = new URLSearchParams({ user: address, type: "DEPOSIT,WITHDRAWAL", exclude_deposits_withdrawals: "false", limit: "200", start: String(start), end: String(end) }).toString();
+	progress?.("statement_query", { expected: "全部入金與出金、完整分頁", observed: `${selected ? selected[0].start : "全部歷史"} ～ ${dateFormatter.format(new Date(end * 1000))}` });
 	const timeout = AbortSignal.timeout(20_000);
 	const transactions: BankStatement["transactions"] = [];
 	for (let page = 0; page < 25; page++) {
@@ -37,7 +42,15 @@ export async function readPolymarket(address: string | undefined, signal?: Abort
 				kind: "transfer"
 			});
 		}
-		if (!result.pagination.has_more) return { statement: bankStatement({ accounts: [{ key: address.toLowerCase(), name: "Polymarket 資金", currency: "USDC", type: "投資" }], transactions }) };
+		progress?.("statement_loaded", { expected: "依游標讀取完整分頁", observed: `第 ${page + 1} 頁 ${result.data.length} 筆，累計 ${transactions.length} 筆入出金` });
+		if (!result.pagination.has_more) {
+			const dates = transactions.map(row => row.date).sort();
+			progress?.("statement_verified", {
+				expected: "分頁完成、交易日期範圍",
+				observed: transactions.length ? `${transactions.length} 筆 · ${dates[0]} ～ ${dates.at(-1)}` : "查詢期間沒有入出金，分頁已完成"
+			});
+			return { statement: bankStatement({ accounts: [{ key: address.toLowerCase(), name: "Polymarket 資金", currency: "USDC", type: "投資" }], transactions }) };
+		}
 		const cursor = result.pagination.next_cursor;
 		if (!cursor || cursor === url.searchParams.get("cursor")) break;
 		url.searchParams.set("cursor", cursor);
@@ -112,7 +125,7 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		.first()
 		.waitFor({ timeout: 10_000 })
 		.catch(() => {});
-	if ((await login.count()) || (provider === "etherfi" && (await page.getByRole("button", { name: /^(Get Started|立即開始)$/ }).isVisible()))) {
+	if ((await login.count()) || (provider === "etherfi" && (await page.getByRole("button", { name: /^(Get Started|立即開始|Log in with Passkey)$/ }).isVisible()))) {
 		const credentials = verification?.credentials?.();
 		if (!credentials || !verification) return { status: "error", detail: "需先提供此來源的登入資料", requiresAuthorization: true };
 		if (!(await loginAtBank(page, provider, credentials, verification))) {
@@ -169,5 +182,8 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		file = await Promise.race([download, new Promise<undefined>(resolve => setTimeout(resolve, 14_000))]);
 	}
 	if (!file || !/\.csv$/i.test(file.suggestedFilename())) return { status: "error", detail: "沒有收到官方 CSV 明細" };
-	return { statement: parseReport(provider, await readFile(await file.path(), "utf8")) };
+	const statement = parseReport(provider, await readFile(await file.path(), "utf8"));
+	const dates = statement.transactions.map(row => row.date).sort();
+	progress?.("statement_period", { expected: "官方報表的實際交易日期與筆數", observed: `${dates[0]} ～ ${dates.at(-1)} · ${statement.transactions.length} 筆` });
+	return { statement };
 }

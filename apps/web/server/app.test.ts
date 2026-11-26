@@ -159,8 +159,8 @@ test("validates challenges of parallel providers and scopes images to the initia
 		assert.deepEqual(
 			state.trace.map((source: { events: { step: string }[] }) => source.events.map(event => event.step)),
 			[
-				["start", "sms_reported", "sms_waiting"],
-				["start", "image_waiting"]
+				["start", "range_requested", "sms_reported", "sms_waiting"],
+				["start", "range_requested", "image_waiting"]
 			]
 		);
 		const [sms, image] = state.challenges;
@@ -185,11 +185,11 @@ test("validates challenges of parallel providers and scopes images to the initia
 		assert.deepEqual(
 			saved.checks.map((check: { trace: { step: string }[] }) => check.trace.map(event => event.step)),
 			[
-				["start", "sms_reported", "sms_waiting", "answer_received", "skipped"],
-				["start", "image_waiting", "answer_skipped", "skipped"]
+				["start", "range_requested", "sms_reported", "sms_waiting", "answer_received", "skipped"],
+				["start", "range_requested", "image_waiting", "answer_skipped", "skipped"]
 			]
 		);
-		assert.deepEqual(saved.checks[0].trace[1].evidence, { expected: "已傳送簡訊動態密碼", observed: "已傳送簡訊動態密碼" });
+		assert.deepEqual(saved.checks[0].trace[2].evidence, { expected: "已傳送簡訊動態密碼", observed: "已傳送簡訊動態密碼" });
 
 		reads.length = 0;
 		assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { source: "wise", authorize: true } })).statusCode, 202);
@@ -497,4 +497,68 @@ test("parses source credentials without swallowing labels, links or adjacent sec
 	assert.deepEqual(parsed.polymarket, { address });
 	assert.throws(() => parseCredentials("Wise\n密碼：\nPayPal Username: other@example.test"), /沒有內容/);
 	assert.throws(() => parseCredentials("Wise\n密碼：first\n密碼：second"), /重複且內容不同/);
+});
+
+test("reauthorizes only selected sources together and persists their requested periods", async () => {
+	const reads: string[] = [];
+	const app = await createApp({
+		password: "fixture-batch-password",
+		path: ":memory:",
+		origin: "http://localhost:4317",
+		configuredBanks: new Set(["paypal", "wise", "etherfi", "polymarket"]),
+		readBank: async (bank, _verify, _step, range) => {
+			reads.push(bank);
+			assert.deepEqual(range, { mode: "all" });
+			return { statement: bankStatement({ accounts: [{ key: "one", name: bank, currency: "USD" }], transactions: [] }) };
+		}
+	});
+	try {
+		const login = await app.inject({ method: "POST", url: "/api/session", payload: { password: "fixture-batch-password" } });
+		const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+		for (const id of ["wise", "polymarket"]) await app.inject({ method: "POST", url: "/api/sources/" + id, headers, payload: { status: "off" } });
+		for (const payload of [
+			{ source: "wise", sources: ["paypal"], authorize: true },
+			{ sources: ["wise", "wise"], authorize: true }
+		])
+			assert.equal((await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload })).statusCode, 400);
+		const start = await app.inject({ method: "POST", url: "/api/sync/jobs", headers, payload: { sources: ["wise", "polymarket"], authorize: true, range: { mode: "all" } } });
+		assert.equal(start.statusCode, 202, start.body);
+		const done = await completedJob(app, headers, start.json().id);
+		assert.equal(done.result, "完成");
+		assert.deepEqual(reads, ["wise", "polymarket"]);
+		const { data } = (await app.inject({ url: "/api/workspace", headers })).json();
+		assert.deepEqual(
+			data.runs[0].checks.map((c: { sourceId: string }) => c.sourceId),
+			["wise", "polymarket"]
+		);
+		for (const check of data.runs[0].checks) {
+			assert.ok(check.trace.every((e: { at: number }) => Number.isInteger(e.at)));
+			assert.equal(check.trace[1].step, "range_requested");
+			assert.equal(check.trace[1].evidence.observed, "全部可查紀錄（臺北時間）");
+		}
+		assert.ok(data.sources.filter((s: { id: string }) => ["wise", "polymarket"].includes(s.id)).every((s: { status: string }) => s.status === "ready"));
+	} finally {
+		await app.close();
+	}
+});
+
+test("requests all Polymarket history and rejects incomplete cursor pagination", async () => {
+	const { readPolymarket } = await import("./digitalSources.ts");
+	const original = globalThis.fetch;
+	const requests: URL[] = [];
+	const events: string[] = [];
+	globalThis.fetch = (async input => {
+		requests.push(new URL(String(input)));
+		return new Response(JSON.stringify({ data: [{ type: "DEPOSIT", usdc_size: "12.34", timestamp: 1714521600, transaction_hash: "transaction-test" }], pagination: requests.length === 1 ? { has_more: true, next_cursor: "page-2" } : { has_more: false } }));
+	}) as typeof fetch;
+	try {
+		const result = await readPolymarket("0x" + "1".repeat(40), undefined, step => events.push(step));
+		assert.equal(requests[0].searchParams.get("start"), "1");
+		assert.equal(requests[1].searchParams.get("cursor"), "page-2");
+		assert.ok("statement" in result);
+		assert.ok(events.includes("statement_verified"));
+		globalThis.fetch = (async () => new Response(JSON.stringify({ data: [], pagination: { has_more: true } }))) as typeof fetch;
+		const incomplete = await readPolymarket("0x" + "1".repeat(40));
+		assert.ok("status" in incomplete && incomplete.status === "error");
+	} finally { globalThis.fetch = original; }
 });

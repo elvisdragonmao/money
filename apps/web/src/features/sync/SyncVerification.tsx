@@ -9,8 +9,8 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 	const [error, setError] = useState("");
 	const [imageError, setImageError] = useState(false);
 	const path = `/api/sync/jobs/${job}/challenges/${challenge.id}`;
-	const approval = challenge.kind === "app" || challenge.kind === "email";
-	const label = { sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼" }[challenge.kind];
+	const approval = challenge.kind === "app" || challenge.kind === "email" || challenge.kind === "passkey";
+	const label = { sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼", passkey: "通行密鑰驗證" }[challenge.kind];
 	const sent = events.some(event => event.step === "sms_reported");
 	async function respond(code?: string) {
 		if (sending) return;
@@ -47,7 +47,13 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 					</p>
 				)}
 				{approval ? (
-					<p>{challenge.kind === "email" ? "請在這台裝置開啟銀行寄來的郵件，核准新裝置後再回來繼續。" : "請在官方 App 完成核准，再回來繼續。"}</p>
+					<p>
+						{challenge.kind === "passkey"
+							? "請在平台開啟的驗證視窗完成通行密鑰認證，再回來繼續。"
+							: challenge.kind === "email"
+								? "請在這台裝置開啟銀行寄來的郵件，核准新裝置後再回來繼續。"
+								: "請在官方 App 完成核准，再回來繼續。"}
+					</p>
 				) : (
 					<Field label={label}>
 						<input

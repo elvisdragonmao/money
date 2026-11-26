@@ -3,7 +3,7 @@ import type { SyncChallenge, SyncJob, SyncStep, SyncStepReporter, SyncTrace } fr
 import type { BankId } from "./bankSync.ts";
 import type { BankCredentials } from "./vault.ts";
 
-export type VerificationPrompt = { kind: "sms"; expiresInMs?: number } | { kind: "app" | "email" | "email_code" } | { kind: "image"; image: Buffer };
+export type VerificationPrompt = { kind: "sms"; expiresInMs?: number } | { kind: "app" | "email" | "email_code" | "passkey" } | { kind: "image"; image: Buffer };
 export type Verification = {
 	signal: AbortSignal;
 	credentials?: () => BankCredentials | undefined;
@@ -15,11 +15,18 @@ type Pending = {
 	image?: Buffer;
 	finish: (code?: string) => void;
 };
-export type SyncScope = { source?: BankId; authorize?: boolean; range?: SyncRange };
+export type SyncScope = { source?: BankId; sources?: BankId[]; authorize?: boolean; range?: SyncRange };
 type JobResult = { result: string; count: number; detail?: string; runId?: string };
 type TraceUpdate = (bank: BankId, event: SyncTrace[number]) => void;
-const waitingSteps: Record<VerificationPrompt["kind"], SyncStep> = { sms: "sms_waiting", image: "image_waiting", app: "app_waiting", email: "email_waiting", email_code: "email_code_waiting" };
-const lifetime = { sms: 120_000, image: 90_000, app: 120_000, email: 300_000, email_code: 180_000 };
+const waitingSteps: Record<VerificationPrompt["kind"], SyncStep> = {
+	sms: "sms_waiting",
+	image: "image_waiting",
+	app: "app_waiting",
+	email: "email_waiting",
+	email_code: "email_code_waiting",
+	passkey: "passkey_waiting"
+};
+const lifetime = { sms: 120_000, image: 90_000, app: 120_000, email: 300_000, email_code: 180_000, passkey: 300_000 };
 
 export function createSyncJobs(run: (owner: string, scope: SyncScope, verification: (bank: BankId, step: SyncStepReporter) => Verification, update: TraceUpdate) => Promise<JobResult | undefined>) {
 	type Job = {
@@ -42,7 +49,11 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 	}
 	function start(owner: string, scope: SyncScope) {
 		if (current?.status === "running")
-			return current.owner === owner && current.scope.source === scope.source && !!current.scope.authorize === !!scope.authorize && JSON.stringify(current.scope.range) === JSON.stringify(scope.range)
+			return current.owner === owner &&
+				current.scope.source === scope.source &&
+				JSON.stringify(current.scope.sources) === JSON.stringify(scope.sources) &&
+				!!current.scope.authorize === !!scope.authorize &&
+				JSON.stringify(current.scope.range) === JSON.stringify(scope.range)
 				? view(current)
 				: undefined;
 		const job: Job = { owner, scope, id: crypto.randomUUID(), status: "running", controller: new AbortController(), pending: new Map(), trace: new Map() };
@@ -110,7 +121,7 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 			if (!item) return "missing";
 			if (
 				code !== undefined &&
-				!(item.view.kind === "app" || item.view.kind === "email"
+				!(item.view.kind === "app" || item.view.kind === "email" || item.view.kind === "passkey"
 					? code === "approved"
 					: item.view.kind === "email_code"
 						? /^\d{6}$/.test(code)
