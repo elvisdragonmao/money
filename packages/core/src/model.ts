@@ -1,4 +1,4 @@
-import { categoryListSchema, categoryNameSchema, defaultCategories } from "./categories.ts";
+import { categoryListSchema, categoryNameSchema } from "./categories.ts";
 import { cashSnapshotSchema } from "./cash.ts";
 import { z } from "zod";
 import { investmentActionSchema, investmentSnapshotSchema } from "./investments.ts";
@@ -7,8 +7,6 @@ import { syncTraceSchema } from "./syncJob.ts";
 
 export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
-/** Names of the default categories. The ledger's own list is `categoryNames(data)` in categories.ts. */
-export const categories = defaultCategories.map(item => item.name);
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
 export const currencies = ["TWD", "USD", "USDC", "EUR", "JPY"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Workspace } from "@em-money/core/model";
 import AiSettings from "@/features/settings/AiSettings";
+import CategorySettings from "@/features/settings/CategorySettings";
 import McpSettings from "@/features/settings/McpSettings";
 import { Button, Dialog, type Notify, PageHead, PanelTitle } from "@/ui/components";
 
@@ -26,6 +27,7 @@ export default function Settings({
 				<McpSettings key={resetVersion} config={data.mcp} notify={notify} save={mcp => update(current => ({ ...current, mcp }))} />
 				<AiSettings key={resetVersion} config={data.ai} notify={notify} save={ai => update(current => ({ ...current, ai }))} />
 			</div>
+			<CategorySettings data={data} update={update} notify={notify} />
 			{reset && (
 				<section className="panel inset-panel later-panel settings-panel">
 					<PanelTitle>帳本管理</PanelTitle>

@@ -137,7 +137,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const amount = imported && existing ? existing.amount : Number(form.get("amount"));
 		const date = imported && existing ? existing.date : String(form.get("date") ?? existing?.date ?? today);
 		const time = imported ? existing?.time : String(form.get("time") ?? "") || undefined;
-		const child = resolveSubcategory(category, meal, time);
+		const child = resolveSubcategory(category, meal, time, data);
 		const row = transactionSchema.safeParse({
 			...base,
 			id: existing?.id ?? crypto.randomUUID(),
@@ -311,6 +311,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 					{!caseOnly && !paired && (
 						<>
 							<CategoryFields
+								data={data}
 								category={category}
 								subcategory={meal}
 								onChange={(category, child) => {

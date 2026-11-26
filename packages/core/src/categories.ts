@@ -61,6 +61,3 @@ export function resolveSubcategory(category: string | undefined, selection: stri
 	if (category === "餐飲" && selection === "auto") return automaticMeal(time);
 	return subcategoriesOf(data, category).includes(selection ?? "") ? selection : undefined;
 }
-
-/** Subcategories of the default categories by name. Prefer `subcategoriesOf(data, category)`, which follows the ledger's own list. */
-export const subcategories: Record<string, readonly string[]> = Object.fromEntries(defaultCategories.map(item => [item.name, item.subcategories]));

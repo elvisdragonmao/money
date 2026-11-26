@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState } from "react";
-import { categories, money, shortDate, standardAmount, type Workspace } from "@em-money/core/model";
+import { categoryNames } from "@em-money/core/categories";
+import { money, shortDate, standardAmount, type Workspace } from "@em-money/core/model";
 import Chart, { axis, plotGrid, tooltip } from "@/features/insights/Chart";
 import { expenseRows, groupRows } from "@/features/insights/FinancialPanels";
 import { Empty, PageHead, PanelTitle, Table } from "@/ui/components";
@@ -8,7 +9,8 @@ import { dateOffset, duration, inRange, PeriodPicker, usePeriod } from "@/ui/Per
 
 const colors = ["#386355", "#3f6382", "#826247", "#675775", "#7b574b", "#536a40", "#577177", "#695775", "#627078", "#7c8795"];
 const categoryOf = (row: { category?: string }) => row.category ?? "其他";
-const colorOf = (name: string) => colors[categories.findIndex(category => category === name)] ?? colors.at(-1);
+/** A stable colour per category, following the ledger's category order. */
+const colorFor = (names: string[], name: string) => (names.includes(name) ? colors[names.indexOf(name) % colors.length] : colors.at(-1));
 function percentage(part: number, total: number) {
 	const share = total ? (part / total) * 100 : 0;
 	return share > 0 && share < 0.1 ? "<0.1%" : `${share.toFixed(1)}%`;
@@ -20,6 +22,7 @@ const amountAxis = {
 } as const;
 
 export default function SpendingAnalysis({ data }: { data: Workspace }) {
+	const colorOf = (name: string) => colorFor(categoryNames(data), name);
 	const { period } = usePeriod();
 	const [filter, setFilter] = useState("");
 	const [grain, setGrain] = useState<"day" | "month">();

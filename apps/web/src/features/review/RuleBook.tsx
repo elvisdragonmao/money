@@ -1,6 +1,6 @@
-import { subcategories } from "@em-money/core/categories";
+import { categoryNames, subcategoriesOf } from "@em-money/core/categories";
 import { type FormEvent, useState } from "react";
-import { categories, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
+import { type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
 import { Badge, Button, Field, PanelTitle, Select, TextInput, Table, Tabs, Tab } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
@@ -149,7 +149,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 												defaultValue={rule?.category ?? "其他"}
 												onChange={event => setEditCategories(current => ({ ...current, [rule?.id ?? "new"]: event.target.value as Category }))}
 											>
-												{categories.map(item => (
+												{categoryNames(data).map(item => (
 													<option key={item}>{item}</option>
 												))}
 											</Select>
@@ -169,7 +169,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 												defaultValue={rule?.category === "餐飲" && !rule.applySubcategory ? "" : (rule?.subcategory ?? rule?.meal ?? "")}
 											>
 												<option value="">{(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲" ? "依每筆交易判斷" : "未指定"}</option>
-												{(subcategories[editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"] ?? []).map(item => (
+												{subcategoriesOf(data, editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他").map(item => (
 													<option key={item}>{item}</option>
 												))}
 											</Select>

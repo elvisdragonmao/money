@@ -109,6 +109,7 @@ export function removeSubcategory(data: Workspace, category: string, name: strin
 
 /** How many transactions and rules use a category (and optionally one of its subcategories). */
 export function categoryUsage(data: Workspace, category: string, subcategory?: string) {
-	const uses = (item: { category?: string; subcategory?: string }) => item.category === category && (subcategory === undefined || item.subcategory === subcategory);
+	// Older rows record their meal only in `meal`, so a meal subcategory also counts rows by meal.
+	const uses = (item: { category?: string; subcategory?: string; meal?: string }) => item.category === category && (subcategory === undefined || (item.subcategory ?? item.meal) === subcategory);
 	return { transactions: data.transactions.filter(uses).length, rules: data.rules.filter(uses).length };
 }

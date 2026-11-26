@@ -628,7 +628,7 @@ function ReviewEditor({
 		const fields = new FormData(form);
 		const category = fields.has("category") ? fields.get("category") || undefined : row.category;
 		const child = fields.has("subcategory") ? String(fields.get("subcategory") ?? "") : (row.subcategory ?? row.meal);
-		const subcategory = resolveSubcategory(category as string | undefined, child, row.time);
+		const subcategory = resolveSubcategory(category as string | undefined, child, row.time, data);
 		const meal = category === "餐飲" && meals.includes(subcategory as Transaction["meal"] & string) ? subcategory : undefined;
 		const name = String(fields.get("name") ?? row.name);
 		if (confirm && pending && fields.has("counterparty") && !String(fields.get("counterparty")).trim()) {
@@ -802,6 +802,7 @@ function ReviewEditor({
 				) : null}
 				{!transfer && (!row.investmentAction || row.kind === "income") && (
 					<CategoryFields
+						data={data}
 						category={categoryValue}
 						subcategory={subcategoryValue}
 						onChange={(category, subcategory) => {
