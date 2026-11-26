@@ -662,10 +662,15 @@ details summary::-webkit-details-marker {
 	scrollbar-color: #b7c7cd transparent;
 }
 .data-table.table {
+	--table-font-size: 16px;
+	--table-secondary-font-size: 14px;
+	--table-row-height: 56px;
+	--table-header-height: 40px;
+	--table-control-height: 38px;
 	width: 100%;
 	border-collapse: separate;
 	border-spacing: 0;
-	font-size: 14px;
+	font-size: var(--table-font-size);
 	line-height: 1.48;
 }
 .data-table thead {
@@ -675,7 +680,7 @@ details summary::-webkit-details-marker {
 .data-table th {
 	font-weight: 550;
 	background: #f1f2ed;
-	height: 37px;
+	height: var(--table-header-height);
 	border-block: 1px solid var(--line);
 }
 .data-table :is(th, td) {
@@ -688,7 +693,7 @@ details summary::-webkit-details-marker {
 	padding-right: 15px;
 }
 .data-table td {
-	height: 56px;
+	height: var(--table-row-height);
 	border-bottom: 1px solid #e6eaea;
 }
 .data-table tr:last-child td {
@@ -1000,9 +1005,6 @@ details summary::-webkit-details-marker {
 }
 .source-table {
 	min-width: 610px;
-}
-.source-table td {
-	font-size: 13px;
 }
 .source-name {
 	display: inline-flex;
@@ -1341,11 +1343,6 @@ details summary::-webkit-details-marker {
 	display: inline-flex;
 	align-items: center;
 	gap: 9px;
-}
-.source-table .control,
-.general-table .control {
-	min-height: 33px;
-	height: 33px;
 }
 .schedule-panel form {
 	display: grid;
@@ -3174,17 +3171,8 @@ details summary::-webkit-details-marker {
 .accounts-page :is(.head-actions .control, .panel-caption, .account-positions .text-link) {
 	font-size: 16px;
 }
-.accounts-page .panel-title h2 {
-	font-size: 20px;
-}
 .accounts-table {
 	min-width: 730px;
-}
-.accounts-table.table :is(thead, th, td, .badge, .control) {
-	font-size: 17px;
-}
-.accounts-table.table td {
-	height: 62px;
 }
 .institution-detail > summary {
 	cursor: pointer;
@@ -3241,9 +3229,6 @@ details summary::-webkit-details-marker {
 }
 .analysis-table.table tr:last-child th {
 	border-bottom: 0;
-}
-.analysis-table.table td {
-	height: 41px;
 }
 .analysis-table .numeric-col {
 	white-space: nowrap;
@@ -3340,10 +3325,6 @@ details summary::-webkit-details-marker {
 }
 .recognition-table .rule-new {
 	background: var(--color-base-200);
-}
-.recognition-table .field-control {
-	height: 32px;
-	min-height: 32px;
 }
 .recognition-table .form-error {
 	white-space: normal;
@@ -3537,11 +3518,6 @@ select:disabled {
 	}
 }
 
-/* Keep compact row spacing without shrinking the reading and editing text. */
-:is(.recognition-table, .sync-history-table).table,
-:is(.recognition-table, .sync-history-table).table :is(th, td, code, .field-control, .badge, .control) {
-	font-size: 16px;
-}
 .recognition-table {
 	min-width: 900px;
 }
@@ -3555,17 +3531,44 @@ select:disabled {
 .recognition-table th:nth-child(4) {
 	width: 22%;
 }
-.recognition-table .field-control {
-	height: 38px;
-	min-height: 38px;
-}
 
-.sync-history-table :is(.sync-log-summary, .sync-log-detail, .sync-timeline-entry, .sync-timeline-entry time, .sync-step-evidence, .sync-step-evidence dt, .sync-step-evidence dd) {
-	font-size: 16px;
-}
 #recognition-rules > .panel-title {
 	flex-wrap: wrap;
 }
 #recognition-rules h2 {
 	white-space: nowrap;
+}
+
+/* All application tables share the same reading and control sizes. */
+.data-table.table :is(th, td, code, .control, .field-control, .row-name, .review-name, .account-name, .flow-id-link, .fund-party, .flow-segment strong, .sync-log-summary, .sync-timeline-entry) {
+	font-size: var(--table-font-size);
+}
+.data-table.table
+	:is(
+		.row-sub,
+		.narrow-row-meta,
+		.badge,
+		.field-label,
+		.fund-meta,
+		.flow-segment,
+		.flow-segment small,
+		.sync-log-detail,
+		.sync-timeline-entry time,
+		.sync-step-evidence,
+		.sync-step-evidence dt,
+		.sync-step-evidence dd
+	) {
+	font-size: var(--table-secondary-font-size);
+}
+.data-table.table :is(.control, .field-control) {
+	height: var(--table-control-height);
+	min-height: var(--table-control-height);
+}
+.data-table.table :is(.control-icon, .control-confirm) {
+	width: var(--table-control-height);
+	min-width: var(--table-control-height);
+}
+.data-table tbody th {
+	min-height: var(--table-row-height);
+	height: var(--table-row-height);
 }

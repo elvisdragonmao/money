@@ -238,7 +238,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 						</div>
 					)}
 					<div className="overflow-x-auto">
-						<table className="table table-sm data-table source-table">
+						<table className="table data-table source-table">
 							<thead>
 								<tr>
 									<th scope="col">機構</th>
