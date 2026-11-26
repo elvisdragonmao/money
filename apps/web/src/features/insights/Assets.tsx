@@ -1,6 +1,6 @@
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { type FormEvent, useState } from "react";
-import { type Account, accountSchema, assetSummary, currencies, money, rates, type Workspace } from "@/data/model";
+import { type Account, accountSchema, assetSummary, currencies, money, rates, valuationRateDate, type Workspace } from "@/data/model";
 import { accountIcon, AddButton, Badge, Button, Dialog, Field, PageHead, PanelTitle, Select } from "@/ui/components";
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
@@ -86,7 +86,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 						</tbody>
 					</table>
 				</div>
-				<p className="panel-caption">折算匯率 1 USD / USDC = NT$ {rates.USD}</p>
+				<p className="panel-caption">估值匯率（臺銀即期中價 {valuationRateDate}）：USD / USDC {rates.USD} · EUR {rates.EUR} · JPY {rates.JPY}</p>
 			</section>
 			{editor && (
 				<AccountEditor

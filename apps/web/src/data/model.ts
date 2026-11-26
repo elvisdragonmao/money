@@ -6,7 +6,7 @@ export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
 export const categories = ["餐飲", "交通", "日用", "訂閱", "學習", "購物", "工作收入", "信用卡回饋", "其他"] as const;
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
-export const currencies = ["TWD", "USD", "USDC"] as const;
+export const currencies = ["TWD", "USD", "USDC", "EUR", "JPY"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };
 export const kindLabels = {
 	expense: "支出",
@@ -197,11 +197,14 @@ export type Category = (typeof categories)[number];
 
 const integer = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
-export const rates = { TWD: 1, USD: 31.8, USDC: 31.8 };
+// Valuation snapshot: Bank of Taiwan spot buy/sell midpoint, not transaction FX.
+// https://rate.bot.com.tw/xrt?Lang=zh-TW (2026-11-26 13:56 Asia/Taipei)
+export const valuationRateDate = "2026-11-26";
+export const rates = { TWD: 1, USD: 32.96, USDC: 32.96, EUR: 36.13, JPY: 0.2071 };
 export const numeric = (amount: number) => decimal.format(amount);
 export function money(amount: number, currency: Account["currency"] = "TWD") {
-	const symbol = { TWD: "NT$", USD: "US$", USDC: "USDC" }[currency];
-	return `${amount < 0 ? "−" : ""}${symbol} ${currency === "TWD" ? integer.format(Math.abs(amount)) : decimal.format(Math.abs(amount))}`;
+	const symbol = { TWD: "NT$", USD: "US$", USDC: "USDC", EUR: "€", JPY: "JP¥" }[currency];
+	return `${amount < 0 ? "−" : ""}${symbol} ${currency === "TWD" || currency === "JPY" ? integer.format(Math.abs(amount)) : decimal.format(Math.abs(amount))}`;
 }
 export const shortDate = (date: string) => date.slice(5).replace("-", "/");
 export const localTimestamp = () =>

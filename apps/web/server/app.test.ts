@@ -756,3 +756,54 @@ test("generates TOTP using RFC 6238 vectors and keeps provider OTPauth values in
 	try { vault.store(key, parsed); assert.deepEqual(vault.credentials(key), parsed); }
 	finally { key.fill(0); vault.close(); }
 });
+
+test("reads PayPal net amounts, funding transfers, notes and stable transaction IDs", async () => {
+	const { parsePaypalReport } = await import("./paypalReports.ts");
+	const csv =
+		"日期,時間,名稱,類型,狀態,幣別,總額,費用,淨額,交易 ID,商品標題,附註,餘額\n2026/10/23,12:30:10,Example Shop,預先核准付款帳單用戶付款,已完成,USD,-46.58,0,-46.58,purchase-1,午餐,朋友聚餐,-46.58\n2026/10/23,12:30:10,,一般卡片存款,已完成,USD,46.58,0,46.58,funding-1,,,0.00\n2026/10/24,09:00:00,Client,一般付款,已完成,USD,100,-3,97,payment-1,Website,Final payment,97\n2026/10/25,09:00:00,Shop,付款,待處理,USD,-5,0,-5,pending-1,,,92";
+	const result = parsePaypalReport(csv)!;
+	assert.deepEqual(
+		result.transactions.map(tx => [tx.id, tx.amountMinor, tx.kind]),
+		[
+			["purchase-1", -4658, undefined],
+			["funding-1", 4658, "transfer"],
+			["payment-1", 9700, undefined]
+		]
+	);
+	assert.equal(result.transactions[0].memo, "Example Shop · 午餐 · 朋友聚餐");
+	assert.equal(result.transactions[0].bankFields?.["交易 id"], "purchase-1");
+	assert.equal(result.accounts[0].balanceMinor, 9700);
+	const first = importStatement(emptyWorkspace(), "paypal", result);
+	const second = importStatement(first.data, "paypal", result);
+	assert.equal(second.added, 0);
+	assert.equal(second.duplicates, 3);
+	assert.throws(() => parsePaypalReport(csv.replace("已完成", "unknown-state")), /交易狀態/);
+	assert.throws(() => parsePaypalReport(csv.replace("交易 ID", "missing")), /必要欄位/);
+	assert.equal(parsePaypalReport(csv.split("\n")[0] + "\n"), undefined);
+});
+
+test("limits PayPal reports to its accepted seven-year window and twelve-month spans", async () => {
+	const { paypalQueryRanges } = await import("./paypalReports.ts");
+	const spans = paypalQueryRanges({ mode: "all" }, new Date("2026-11-26T04:00:00Z"));
+	assert.equal(spans[0].start, "2019-11-27");
+	assert.equal(spans.at(-1)?.end, "2026-11-26");
+	assert.equal(spans.length, 8);
+	for (let i = 0; i < spans.length; i++) {
+		assert.equal(spans[i].start.slice(0, 4), spans[i].end.slice(0, 4));
+		if (i) {
+			const next = new Date(spans[i - 1].end + "T00:00:00Z");
+			next.setUTCDate(next.getUTCDate() + 1);
+			assert.equal(spans[i].start, next.toISOString().slice(0, 10));
+		}
+	}
+	assert.throws(() => paypalQueryRanges({ mode: "custom", start: "2019-01-01", end: "2019-02-01" }, new Date("2026-11-26T04:00:00Z")), /超出範圍/);
+});
+
+test("preserves PayPal EUR and JPY, ignores refused funding and identifies card withdrawals", async () => {
+ const {parsePaypalReport}=await import("./paypalReports.ts");
+ const {money}=await import("../src/data/model.ts");
+ const result=parsePaypalReport('日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,餘額\n2026/02/06,21:00:07,Shop,付款,已完成,EUR,-19.19,eur-1,-19.19\n2026/02/06,21:00:07,,一般貨幣轉換,已完成,EUR,19.19,fx-1,0\n2026/03/01,09:00:00,Shop,付款,已完成,JPY,-300,jpy-1,0\n2026/06/01,12:00:00,,一般卡片提領,已完成,USD,-5,withdrawal-1,0\n2026/06/07,14:45:03,,一般卡片存款,被拒絕,USD,9.70,refused-1,0')!;
+ assert.deepEqual(result.transactions.map(row=>[row.account,row.amountMinor,row.kind]),[["EUR",-1919,undefined],["EUR",1919,"transfer"],["JPY",-30000,undefined],["USD",-500,"transfer"]]);
+ assert.equal(money(300,"JPY"),"JP¥ 300");
+ assert.equal(money(19.19,"EUR"),"€ 19.19");
+});

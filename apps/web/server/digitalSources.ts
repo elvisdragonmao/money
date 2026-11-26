@@ -1,3 +1,4 @@
+import { parsePaypalReport, readPaypalReports } from "./paypalReports.ts";
 import { readFile } from "node:fs/promises";
 import Papa from "papaparse";
 import type { Page } from "playwright-core";
@@ -70,6 +71,11 @@ function rowDate(raw: string, dayFirst: boolean) {
 }
 
 export function parseReport(provider: ReportProvider, contents: string): BankStatement {
+	if (provider === "paypal") {
+		const result = parsePaypalReport(contents);
+		if (!result) throw new Error("PayPal 報表沒有已完成交易");
+		return result;
+	}
 	const report = Papa.parse<Record<string, string>>(contents, {
 		header: true,
 		skipEmptyLines: "greedy",
@@ -89,10 +95,9 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 		const currency = accountCurrency.safeParse(currencyText);
 		if (!currency.success) throw new Error("報表包含無法辨識或未支援的幣別");
 		const type = get("direction", "type", "transaction type", "類型", "交易類型");
-		const minorText = normalize(wiseExport ? get(incoming ? "target amount (after fees)" : "source amount (after fees)") : get(provider === "paypal" ? "net" : "amount", "net amount", "金額", "淨額", "transaction amount"));
+		const minorText = normalize(wiseExport ? get(incoming ? "target amount (after fees)" : "source amount (after fees)") : get("amount", "net amount", "金額", "淨額", "transaction amount"));
 		if (!/^[+-]?\d+(?:\.\d+)?$/.test(minorText)) throw new Error("無法辨識報表的金額格式");
 		let sign = minorText.startsWith("-") ? -1 : minorText.startsWith("+") ? 1 : 0;
-		if (provider === "paypal") sign ||= 1;
 		if (/^(in|incoming|credit|received|deposit|入金|收入|存入)$/i.test(type)) sign = 1;
 		if (/^(out|outgoing|debit|sent|withdrawal|card purchase|card payment|spend|支出|出金)$/i.test(type)) sign = -1;
 		if (!sign) throw new Error("報表缺少可以驗證的收支方向");
@@ -169,6 +174,7 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		await unexpectedBankScreen(page, progress, `${bankNames[provider]} 登入成功後的交易活動或報表頁`);
 		return { status: "error", detail: "此來源的網頁登入尚未完成", requiresAuthorization: true };
 	}
+	if (provider === "paypal") return readPaypalReports(page, verification, progress, range);
 	progress?.("report_read");
 	if ((await reportAccess.count()) === 1 && !(await exportButton.count())) await reportAccess.click({ timeout: 6000 });
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
