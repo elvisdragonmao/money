@@ -562,3 +562,21 @@ test("requests all Polymarket history and rejects incomplete cursor pagination",
 		assert.ok("status" in incomplete && incomplete.status === "error");
 	} finally { globalThis.fetch = original; }
 });
+
+test("imports an existing ether.fi passkey into the encrypted vault without exposing key material", async () => {
+	const { generateKeyPairSync } = await import("node:crypto");
+	const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+	const passkey = { credentialId: "d548826e-79b4-db40-a3d8-11116f7e8349", keyType: "public-key", keyAlgorithm: "ECDSA", keyCurve: "P-256", keyValue: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url"), rpId: "ether.fi", counter: "0", discoverable: "true", userHandle: Buffer.from("test-user").toString("base64url") };
+	const credentials = parseCredentials(`ether.fi Username: test@example.invalid\n密碼: test-password\n\netherfi:\n${JSON.stringify(passkey, null, 2).replace(/\n}/, "\n          }")}`);
+	assert.equal(credentials.etherfi?.passkey?.rpId, "ether.fi");
+	assert.equal(credentials.etherfi?.passkey?.discoverable, true);
+	assert.equal(credentials.etherfi?.username, "test@example.invalid");
+	assert.throws(() => parseCredentials(`etherfi:\n${JSON.stringify({ ...passkey, rpId: "untrusted.invalid" }, null, 2)}`), /Passkey 匯出資料格式無效/);
+	assert.throws(() => parseCredentials(`etherfi:\n${JSON.stringify({ ...passkey, keyValue: "invalid-private-key" }, null, 2)}`), /Passkey 匯出資料格式無效/);
+	const vault = openVault(":memory:");
+	await vault.initialize(() => "test-ledger-password");
+	const key = await vault.unlock("test-ledger-password");
+	assert.ok(key);
+	try { vault.store(key, credentials); assert.deepEqual(vault.credentials(key), credentials); }
+	finally { key.fill(0); vault.close(); }
+});

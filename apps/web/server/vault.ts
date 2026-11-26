@@ -1,11 +1,29 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, createPrivateKey, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { bankIds, type BankId } from "./bankSync.ts";
 
+const passkeySchema = z.object({
+	credentialId: z.string().regex(/^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|b64\.[A-Za-z0-9_-]+)$/i),
+	keyType: z.literal("public-key"),
+	keyAlgorithm: z.literal("ECDSA"),
+	keyCurve: z.literal("P-256"),
+	keyValue: z.string().min(1).max(2048).refine(value => {
+		try {
+			const key = createPrivateKey({ key: Buffer.from(value, "base64url"), format: "der", type: "pkcs8" });
+			return key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1";
+		} catch { return false; }
+	}, "Passkey 私鑰格式無效"),
+	rpId: z.literal("ether.fi"),
+	counter: z.coerce.number().int().min(0).max(0xffffffff),
+	discoverable: z.enum(["true", "false"]).transform(value => value === "true").or(z.boolean()),
+	userHandle: z.string().regex(/^[A-Za-z0-9_=-]+$/).max(1024)
+});
+
 const credentialSchema = z.object({
+	passkey: passkeySchema.optional(),
 	identity: z.string().min(1).max(128).optional(),
 	username: z.string().min(1).max(256).optional(),
 	password: z.string().min(1).max(256).optional(),
@@ -90,6 +108,11 @@ export function openVault(path: string) {
 export function parseCredentials(document: string) {
 	if (document.trimStart().startsWith("{")) return credentialsSchema.parse(JSON.parse(document));
 	const result: BankCredentialMap = {};
+	const passkeyBlock = document.match(/^ether\.?fi\s*[:：]\s*\r?\n(\{[\s\S]*?^\s*\})/mi);
+	if (passkeyBlock) {
+		try { result.etherfi = { passkey: passkeySchema.parse(JSON.parse(passkeyBlock[1])) }; }
+		catch { throw new Error("ether.fi Passkey 匯出資料格式無效"); }
+	}
 	const headings: [BankId, RegExp][] = [
 		["cathay", /^國泰/],
 		["chinatrust", /^中國信託/],
