@@ -333,6 +333,9 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 									<th scope="col" className="col-detail">
 										項目與明細
 									</th>
+									<th scope="col" className="col-suggestion">
+										{status === "waiting" ? "記錄狀態" : view === "todo" ? "未辨識欄位" : "建議處理"}
+									</th>
 									<th scope="col" className="col-flow">
 										流向 ID
 									</th>
@@ -344,9 +347,6 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 									</th>
 									<th scope="col" className="col-amount">
 										金額
-									</th>
-									<th scope="col" className="col-suggestion">
-										{status === "waiting" ? "記錄狀態" : view === "todo" ? "未辨識欄位" : "建議處理"}
 									</th>
 									<th scope="col" className="col-action">
 										操作
@@ -398,6 +398,14 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 														</div>
 													</div>
 												</td>
+												<td className="col-suggestion">
+													<div className="suggestion">
+														{unresolved.length > 0 && view !== "todo" && <Badge tone="amber">未辨識</Badge>}
+														{!unresolved.length && info && <Badge tone={info.tone}>{reviewLabels[row.review!]}</Badge>}
+
+														<span className="suggestion-text">{unresolved.length ? unresolved.join("、") : row.status === "waiting" ? "等待來源明細" : detailText(row, accounts)}</span>
+													</div>
+												</td>
 												<td className="col-flow">
 													{link ? (
 														<a className="flow-id-link" title={link.id} href={`#/flows?item=${encodeURIComponent(link.id)}`}>
@@ -414,14 +422,6 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 												</td>
 												<td className="col-amount">
 													<span className={row.kind === "income" || row.kind === "repayment" ? "positive" : ""}>{!row.amount ? "—" : money(row.amount, transactionCurrency(row, accounts))}</span>
-												</td>
-												<td className="col-suggestion">
-													<div className="suggestion">
-														{unresolved.length > 0 && view !== "todo" && <Badge tone="amber">未辨識</Badge>}
-														{!unresolved.length && info && <Badge tone={info.tone}>{reviewLabels[row.review!]}</Badge>}
-
-														<span className="suggestion-text">{unresolved.length ? unresolved.join("、") : row.status === "waiting" ? "等待來源明細" : detailText(row, accounts)}</span>
-													</div>
 												</td>
 												<td className="col-action">
 													<div className="row-actions">
