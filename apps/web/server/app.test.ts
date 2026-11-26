@@ -1548,3 +1548,60 @@ test("recognizes own transfers as soon as the second account is imported and rem
 	assert.equal(repeated.data.flowCases?.length, 1);
 	assert.equal(repeated.data.transactions.length, 2);
 });
+
+test("imports the merchant list idempotently with literal punctuation and explicit food subcategories", async () => {
+	const { merchantRuleEntries, mergeMerchantRules } = await import("../src/data/merchantRules.ts");
+	const { applyRule, matchKeyword, workspaceSchema } = await import("../src/data/model.ts");
+	const { emptyWorkspace } = await import("./bankSync.ts");
+	const original = [{ id: "existing", kind: "merchant" as const, keyword: "連加＊泰筷-陽", name: "舊名稱", category: "其他" as const }];
+	const merged = mergeMerchantRules(original);
+	assert.equal(merchantRuleEntries.length, 59);
+	assert.equal(merged.imported, 58);
+	assert.equal(merged.duplicateRows, 1);
+	assert.equal(merged.added, 57);
+	assert.equal(merged.updated, 1);
+	const thai = merged.rules.find(rule => rule.id === "existing")!;
+	assert.equal(thai.name, "泰筷");
+	assert.equal(thai.category, "餐飲");
+	const parsed = workspaceSchema.parse({ ...emptyWorkspace(), rules: merged.rules });
+	const repeated = mergeMerchantRules(parsed.rules);
+	assert.equal(repeated.added, 0);
+	assert.equal(repeated.updated, 0);
+	assert.equal(repeated.rules.length, 58);
+	const row = {
+		id: "one",
+		date: "2026-11-27",
+		name: "連加＊拉亞漢堡－新竹交大店",
+		raw: "原始交易",
+		account: "cash",
+		amount: 100,
+		kind: "expense" as const,
+		status: "pending" as const,
+		category: "餐飲" as const,
+		meal: "晚餐" as const
+	};
+	const breakfast = applyRule(row, merged.rules);
+	assert.equal(breakfast.name, "拉亞漢堡");
+	assert.equal(breakfast.subcategory, "早餐");
+	assert.equal(breakfast.meal, "早餐");
+	const generic = applyRule({ ...row, name: "連加*拉亞漢堡－其他分店" }, merged.rules);
+	assert.equal(generic.meal, "晚餐");
+	const drink = applyRule({ ...row, name: "連加＊交大－茶 原始分店名稱" }, merged.rules);
+	assert.equal(drink.name, "連加＊交大－茶 原始分店名稱");
+	assert.equal(drink.subcategory, "飲料");
+	assert.equal(drink.meal, undefined);
+	assert.equal(applyRule({ ...row, name: "連支*細鳳果茶-交大店" }, merged.rules).name, "細鳳果茶");
+	assert.equal(applyRule({ ...row, name: "異?館" }, merged.rules).name, "異人館");
+	assert.equal(applyRule({ ...row, name: "台灣麥當勞" }, merged.rules).name, "麥當勞");
+	assert.equal(applyRule({ ...row, name: "APPLE   MUSIC" }, merged.rules).subcategory, "音樂");
+	assert.equal(
+		matchKeyword(
+			"連加xx交大-茶",
+			merged.rules.filter(rule => rule.keyword === "連加*交大-茶"),
+			"merchant"
+		),
+		undefined
+	);
+	assert.throws(() => workspaceSchema.parse({ ...emptyWorkspace(), rules: [{ id: "bad", keyword: "PAY", name: "", kind: "payment", category: "其他" }] }));
+	assert.equal(original[0].name, "舊名稱");
+});

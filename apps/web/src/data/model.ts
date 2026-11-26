@@ -172,15 +172,18 @@ const runSchema = z.object({
 	rowIds: z.array(z.string()).optional(),
 	account: z.string().optional()
 });
-const ruleSchema = z.object({
-	id: z.string(),
-	keyword: z.string().trim().min(1),
-	name: z.string().trim().min(1),
-	category: z.enum(categories),
-	kind: z.enum(["merchant", "payment"]).optional(),
-	subcategory: z.string().trim().min(1).max(64).optional(),
-	meal: z.enum(meals).optional()
-});
+const ruleSchema = z
+	.object({
+		id: z.string(),
+		keyword: z.string().trim().min(1),
+		name: z.string().trim(),
+		category: z.enum(categories),
+		kind: z.enum(["merchant", "payment"]).optional(),
+		applySubcategory: z.boolean().optional(),
+		subcategory: z.string().trim().min(1).max(64).optional(),
+		meal: z.enum(meals).optional()
+	})
+	.refine(rule => rule.kind !== "payment" || !!rule.name, { path: ["name"], message: "請填寫結帳方式名稱" });
 export const workspaceSchema = z.object({
 	transactions: z.array(transactionSchema),
 	flowCases: z.array(fundFlowSchema).optional(),
@@ -287,8 +290,18 @@ export const paymentRules = [
 ];
 export const paymentChoices = ["信用卡", "現金", "銀行轉帳", "LINE Pay", "街口支付", "Apple Pay", "Google Pay", "PayPal", "iPASS MONEY"];
 
+export function normalizeKeyword(text: string) {
+	return text
+		.normalize("NFKC")
+		.replace(/[‐‑‒–—−]/g, "-")
+		.replace(/\s+/g, "")
+		.toLowerCase();
+}
 export function matchKeyword(text: string, rules: Rule[], kind: "merchant" | "payment") {
-	return rules.find(rule => (rule.kind ?? "merchant") === kind && text.toLowerCase().includes(rule.keyword.toLowerCase()));
+	const normalized = normalizeKeyword(text);
+	return rules
+		.filter(rule => (rule.kind ?? "merchant") === kind && normalized.includes(normalizeKeyword(rule.keyword)))
+		.toSorted((a, b) => normalizeKeyword(b.keyword).length - normalizeKeyword(a.keyword).length)[0];
 }
 export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] = []) {
 	if (row.externalCurrency) return { channel: "他人代墊", source: row.counterparty ?? "—" };
@@ -304,16 +317,17 @@ export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] 
 }
 export function applyRule(row: Transaction, rules: Rule[]) {
 	const match = matchKeyword([row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" "), rules, "merchant");
-	return match
-		? {
-				...row,
-				name: match.name,
-				category: match.category,
-				subcategory:
-					match.category === "餐飲" ? (row.category === "餐飲" ? (row.subcategory ?? row.meal) : undefined) : (match.subcategory ?? (match.category === row.category ? row.subcategory : undefined)),
-				meal: match.category === "餐飲" ? row.meal : undefined
-			}
-		: row;
+	if (!match) return row;
+	const child =
+		match.category === "餐飲"
+			? match.applySubcategory
+				? (match.subcategory ?? match.meal)
+				: row.category === "餐飲"
+					? (row.subcategory ?? row.meal)
+					: undefined
+			: (match.subcategory ?? (match.category === row.category ? row.subcategory : undefined));
+	const meal = match.category !== "餐飲" ? undefined : match.applySubcategory ? (meals.includes(child as (typeof meals)[number]) ? (child as (typeof meals)[number]) : undefined) : row.meal;
+	return { ...row, name: match.name || row.name, category: match.category, subcategory: child, meal };
 }
 export function transactionStatus(row: Transaction) {
 	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";
