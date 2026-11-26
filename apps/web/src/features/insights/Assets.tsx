@@ -3,13 +3,13 @@ import InvestmentDetail from "./InvestmentDetail";
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { Fragment, type FormEvent, useState } from "react";
 import { type Account, accountSchema, assetSummary, currencies, money, rates, valuationRateDate, type Workspace } from "@/data/model";
-import { accountIcon, AddButton, Badge, Button, Dialog, Field, PageHead, PanelTitle, Select } from "@/ui/components";
+import { accountIcon, AddButton, Badge, Button, Checkbox, Dialog, Field, PageHead, PanelTitle, Select } from "@/ui/components";
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
 	const [investmentId, setInvestmentId] = useState("");
 	const value = assetSummary(data, outstandingAdvances(data));
-	const availableUsd = value.tracked.filter(({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)).reduce((sum, { balance }) => sum + balance, 0);
+
 	return (
 		<div className="accounts-page">
 			<PageHead title="帳戶與資產">
@@ -25,7 +25,8 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 				</div>
 				<div>
 					<span>手頭可用美金</span>
-					<strong>{money(availableUsd, "USD")}</strong>
+					<strong>{money(value.availableUsd, "USD")}</strong>
+					{!value.usdKnown && <p>尚有帳戶未取得餘額</p>}
 				</div>
 			</div>
 			<div className="account-available account-positions">
@@ -70,6 +71,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 											<span className="institution-name">
 												<InstitutionMark source={account.source} />
 												<strong>{account.name}</strong>
+												{account.excludeFromAssets && <Badge>不計入資產</Badge>}
 											</span>
 										</td>
 										<td>{account.type}</td>
@@ -145,6 +147,7 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 			type,
 			currency: account?.currency ?? fields.get("currency"),
 			balance: account?.balance ?? 0,
+			excludeFromAssets: fields.get("excludeFromAssets") === "on",
 			cost: fields.get("cost") ? Number(fields.get("cost")) : undefined,
 			due: fields.get("due") || undefined,
 			paymentAccount: fields.get("paymentAccount") || undefined
@@ -155,6 +158,10 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 	return (
 		<Dialog title={account ? "編輯帳戶" : "新增帳戶"} close={close}>
 			<form className="dialog-form" onSubmit={submit}>
+				<label className="check-label">
+					<Checkbox name="excludeFromAssets" defaultChecked={account?.excludeFromAssets} />
+					不計入我的資產
+				</label>
 				<div className="form-grid">
 					<Field label="帳戶名稱" wide>
 						<input className="input field-control" name="name" defaultValue={account?.name} required />

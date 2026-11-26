@@ -1261,3 +1261,41 @@ test("autosaves subcategories and advance links without approving the transactio
 		await app.close();
 	}
 });
+
+test("keeps excluded account history while omitting its balance from personal assets", async () => {
+	const { assetSummary, applyRule } = await import("../src/data/model.ts");
+	const { emptyWorkspace, importStatement } = await import("./bankSync.ts");
+	const { preserveSyncedData } = await import("./database.ts");
+	const data = emptyWorkspace();
+	const imported = importStatement(
+		data,
+		"post",
+		bankStatement({
+			accounts: [{ key: "4500", name: "存簿 4500", currency: "TWD", balanceMinor: 100_000 }],
+			transactions: [{ id: "one", account: "4500", date: "2026-11-26", memo: "轉入", amountMinor: 10_000 }]
+		})
+	).data;
+	const post = imported.accounts.find(account => account.source === "post")!;
+	const draft = structuredClone(imported);
+	draft.accounts.find(account => account.id === post.id)!.excludeFromAssets = true;
+	const saved = preserveSyncedData(imported, draft);
+	assert.equal(assetSummary(saved).net, 0);
+	assert.equal(saved.transactions.length, 1);
+	const synced = importStatement(saved, "post", bankStatement({ accounts: [{ key: "4500", name: "存簿 4500", currency: "TWD", balanceMinor: 120_000 }], transactions: [] })).data;
+	assert.equal(synced.accounts.find(account => account.id === post.id)?.excludeFromAssets, true);
+	assert.equal(assetSummary(synced).localCash, 0);
+	synced.accounts.push({ id: "etherfi", name: "ether.fi Cash USD", source: "etherfi", type: "電子支付", currency: "USD", balance: 123.45, balanceKnown: true, tone: "blue" });
+	assert.equal(assetSummary(synced).availableUsd, 123.45);
+	assert.equal(assetSummary(synced).usdKnown, true);
+	synced.accounts.at(-1)!.balanceKnown = false;
+	assert.equal(assetSummary(synced).availableUsd, 0);
+	assert.equal(assetSummary(synced).usdKnown, false);
+	const row = { id: "food", name: "FAMILY", date: "2026-11-26", account: "cash", amount: 50, status: "pending" as const, kind: "expense" as const, category: "餐飲" as const, meal: "晚餐" as const };
+	const food = applyRule(row, [{ id: "family", keyword: "FAMILY", name: "全家便利商店", category: "餐飲", meal: "早餐", subcategory: "早餐" }]);
+	assert.equal(food.name, "全家便利商店");
+	assert.equal(food.meal, "晚餐");
+	assert.equal(food.subcategory, "晚餐");
+	const rail = applyRule({ ...row, name: "台鐵", meal: undefined }, [{ id: "rail", keyword: "台鐵", name: "台灣鐵路", category: "交通", subcategory: "火車" }]);
+	assert.equal(rail.subcategory, "火車");
+	assert.equal(rail.meal, undefined);
+});

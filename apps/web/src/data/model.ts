@@ -34,6 +34,7 @@ export const accountSchema = z.object({
 	currency: z.enum(currencies),
 	balance: z.number(),
 	balanceKnown: z.boolean().optional(),
+	excludeFromAssets: z.boolean().optional(),
 	investment: investmentSnapshotSchema.optional(),
 	cost: z.number().nonnegative().optional(),
 	due: z.iso.date().optional(),
@@ -294,14 +295,15 @@ export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] 
 	};
 }
 export function applyRule(row: Transaction, rules: Rule[]) {
-	const match = matchKeyword(row.raw ?? row.name, rules, "merchant");
+	const match = matchKeyword([row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" "), rules, "merchant");
 	return match
 		? {
 				...row,
 				name: match.name,
 				category: match.category,
-				subcategory: match.subcategory ?? match.meal ?? (match.category === row.category ? row.subcategory : undefined),
-				meal: match.category === "餐飲" ? (match.meal ?? row.meal) : undefined
+				subcategory:
+					match.category === "餐飲" ? (row.category === "餐飲" ? (row.subcategory ?? row.meal) : undefined) : (match.subcategory ?? (match.category === row.category ? row.subcategory : undefined)),
+				meal: match.category === "餐飲" ? row.meal : undefined
 			}
 		: row;
 }
@@ -327,12 +329,13 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 		account,
 		balance: balanceFor(account, data.transactions)
 	}));
-	const known = tracked.filter(({ account }) => account.balanceKnown !== false);
+	const included = tracked.filter(({ account }) => !account.excludeFromAssets);
+	const known = included.filter(({ account }) => account.balanceKnown !== false);
 	const sum = (items: typeof tracked) => items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0);
 	const cash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
 	const localCash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD"));
 	const investing = sum(known.filter(({ account }) => account.type === "投資"));
-	const investmentKnown = !tracked.some(({ account }) => account.type === "投資" && account.balanceKnown === false);
+	const investmentKnown = !included.some(({ account }) => account.type === "投資" && account.balanceKnown === false);
 	const debt = -sum(known.filter(({ account }) => account.type === "信用卡"));
 	const reserved = data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0);
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
@@ -342,6 +345,9 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 		.reduce((total, { account, balance }) => total + (account.investment?.unrealizedPnl ?? balance - (account.cost ?? balance)) * rates[account.currency], 0);
 	return {
 		tracked,
+		included,
+		availableUsd: known.filter(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type)).reduce((total, { balance }) => total + balance, 0),
+		usdKnown: !included.some(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type) && account.balanceKnown === false),
 		cash,
 		localCash,
 		investing,

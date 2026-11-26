@@ -73,7 +73,7 @@ export function preserveSyncedData(current: Workspace, draft: Workspace): Worksp
 	for (const account of current.accounts) {
 		if (!account.source) continue;
 		const edit = editedAccounts.get(account.id);
-		accounts.set(account.id, { ...account, ...(edit ? { name: edit.name, paymentAccount: edit.paymentAccount, due: edit.due } : {}) });
+		accounts.set(account.id, { ...account, ...(edit ? { name: edit.name, excludeFromAssets: edit.excludeFromAssets, paymentAccount: edit.paymentAccount, due: edit.due } : {}) });
 	}
 	const transactions = new Map(draft.transactions.filter(row => !row.externalKey && !row.id.startsWith("tx-")).map(row => [row.id, row]));
 	for (const row of current.transactions) {

@@ -8,5 +8,6 @@ export const institutionMarks = new Map([
 	["post", "post.svg"],
 	["jkpay", "jkpay.svg"],
 	["paypal", "paypal.svg"],
-	["etherfi", "etherfi.svg"]
+	["etherfi", "etherfi.svg"],
+	["polymarket", "polymarket.svg"]
 ]);

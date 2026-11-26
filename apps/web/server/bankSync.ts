@@ -87,14 +87,24 @@ const stmtSchema = z
 	})
 	.superRefine((batch, context) => {
 		for (const [index, account] of batch.accounts.entries()) {
-			if (account.balanceExact !== undefined && Math.sign(account.balanceExact) * Math.round(Math.abs(account.balanceExact) * 100) !== account.balanceMinor) context.addIssue({code:"custom",message:"Exact balance does not match cents",path:["accounts",index,"balanceExact"]});
+			if (account.balanceExact !== undefined && Math.sign(account.balanceExact) * Math.round(Math.abs(account.balanceExact) * 100) !== account.balanceMinor)
+				context.addIssue({ code: "custom", message: "Exact balance does not match cents", path: ["accounts", index, "balanceExact"] });
 		}
 		for (const [index, transaction] of batch.transactions.entries()) {
-			if (transaction.amountExact !== undefined && Math.sign(transaction.amountExact) * Math.round(Math.abs(transaction.amountExact) * 100) !== transaction.amountMinor) context.addIssue({code:"custom",message:"Exact source amount does not match cents",path:["transactions",index,"amountExact"]});
+			if (transaction.amountExact !== undefined && Math.sign(transaction.amountExact) * Math.round(Math.abs(transaction.amountExact) * 100) !== transaction.amountMinor)
+				context.addIssue({ code: "custom", message: "Exact source amount does not match cents", path: ["transactions", index, "amountExact"] });
 			if (transaction.amountMinor !== 0) continue;
-			if (transaction.amountExact === 0 && transaction.kind === "transfer" && transaction.investmentAction && transaction.bankFields?.["非現金活動"] === "true" && transaction.bankFields?.["原始金額"] === "0") continue;
+			if (
+				transaction.amountExact === 0 &&
+				transaction.kind === "transfer" &&
+				transaction.investmentAction &&
+				transaction.bankFields?.["非現金活動"] === "true" &&
+				transaction.bankFields?.["原始金額"] === "0"
+			)
+				continue;
 			const original = transaction.bankFields?.["原始金額"];
-			if (!original || !/^-?\d+(?:\.\d+)?$/.test(original) || Math.abs(Number(original)) >= 0.005 || Number(original) === 0) context.addIssue({ code: "custom", message: "Zero amount requires a verifiable sub-cent source amount", path: ["transactions", index, "amountMinor"] });
+			if (!original || !/^-?\d+(?:\.\d+)?$/.test(original) || Math.abs(Number(original)) >= 0.005 || Number(original) === 0)
+				context.addIssue({ code: "custom", message: "Zero amount requires a verifiable sub-cent source amount", path: ["transactions", index, "amountMinor"] });
 		}
 		const keys = new Set(batch.accounts.map(account => account.key));
 		if (keys.size !== batch.accounts.length) context.addIssue({ code: "custom", message: "Repeated accounts" });
@@ -177,6 +187,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			balance: item.balanceExact ?? (item.balanceMinor === undefined ? (existing?.balance ?? 0) : item.balanceMinor / 100),
 			balanceKnown: item.balanceMinor !== undefined || existing?.balanceKnown === true,
 			investment: item.investment ?? existing?.investment,
+			excludeFromAssets: existing?.excludeFromAssets,
 			cost: existing?.cost,
 			due: existing?.due,
 			paymentAccount: existing?.paymentAccount
