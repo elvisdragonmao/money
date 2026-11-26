@@ -45,7 +45,7 @@ docker run --init --name em-money --restart unless-stopped \
 
 ## 錢包截圖與 MCP 匯入
 
-街口支付與 iPASS MONEY 可從「新增記錄」選擇錢包帳戶，也可在「資料同步」按「上傳截圖」。每批最多 12 張 PNG、JPG 或 WebP，單張 5 MB、合計 15 MB。截圖會送至「設定」選擇的 Codex CLI 或 OpenAI API 模型，帳本只將通過格式驗證的交易寫入每日核對。截圖不存入 SQLite。
+街口支付與 iPASS MONEY 可從「新增記錄」選擇錢包帳戶，也可在「資料同步」按「上傳截圖」，將多張圖片拖入框中，或按中央的「選擇截圖」。每批最多 12 張 PNG、JPG 或 WebP，單張 5 MB、合計 15 MB。截圖會送至「設定」選擇的 Codex CLI 或 OpenAI API 模型，帳本只將通過格式驗證的交易寫入每日核對。截圖不存入 SQLite。
 
 MCP 的 `import_wallet_transactions` 可在「新增記錄與匯入錢包交易」權限開啟時使用。`source` 為 `jkpay` 或 `ipass`，`transactions` 為一組含 `date`、`name`、`amountMinor` 和 `kind` 的物件。日期使用 `YYYY-MM-DD`，金額用整數分，例如 `5500` 代表 NT$55。`kind` 為 `expense`、`income`、`transfer_in` 或 `transfer_out`。可附 `time` 與畫面可辨識的 `ref` 交易編號以協助去重。
 

@@ -20,10 +20,13 @@ export default function WalletScreenshotDialog({
 }) {
 	const [files, setFiles] = useState<File[]>([]);
 	const chooser = useRef<HTMLInputElement>(null);
+	const dragDepth = useRef(0);
+	const [dragging, setDragging] = useState(false);
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState("");
 	const configured = ai && ai.provider !== "off" && ai.model;
 	function selectFiles(selection: File[]) {
+		if (!selection.length) return;
 		const next = [...files, ...selection];
 		if (next.length > maxScreenshots || next.some(file => file.size > maxScreenshotBytes) || next.reduce((sum, file) => sum + file.size, 0) > maxScreenshotBatchBytes) {
 			setError("每批最多 12 張，單張 5 MB，合計 15 MB。");
@@ -74,13 +77,40 @@ export default function WalletScreenshotDialog({
 				) : (
 					<p>請從正式帳本開啟此頁以上傳截圖。</p>
 				)}
-				<div className="flex flex-wrap items-center gap-3">
-					<Button onClick={() => chooser.current?.click()} disabled={!upload || sending}>
-						{files.length ? "再加截圖" : "選擇截圖"}
+				<div
+					role="group"
+					aria-label="截圖上傳區"
+					aria-disabled={!upload || sending}
+					className={`rounded-box border-2 border-dashed px-5 py-8 text-center transition-colors motion-reduce:transition-none ${dragging ? "border-primary bg-primary/10" : "border-base-300 bg-base-200/30"}`}
+					onDragEnter={event => {
+						event.preventDefault();
+						if (!upload || sending || !event.dataTransfer.types.includes("Files")) return;
+						dragDepth.current++;
+						setDragging(true);
+					}}
+					onDragOver={event => {
+						event.preventDefault();
+						event.dataTransfer.dropEffect = !upload || sending ? "none" : "copy";
+					}}
+					onDragLeave={event => {
+						event.preventDefault();
+						dragDepth.current = Math.max(0, dragDepth.current - 1);
+						if (!dragDepth.current) setDragging(false);
+					}}
+					onDrop={event => {
+						event.preventDefault();
+						dragDepth.current = 0;
+						setDragging(false);
+						if (upload && !sending) selectFiles(Array.from(event.dataTransfer.files));
+					}}
+				>
+					<p className="font-medium">{dragging ? "放開以加入截圖" : "拖曳截圖至此"}</p>
+					<Button className="my-3" onClick={() => chooser.current?.click()} disabled={!upload || sending}>
+						選擇截圖
 					</Button>
-					<span className="muted" aria-live="polite">
+					<p className="muted" aria-live="polite">
 						{files.length ? `已選 ${files.length} 張` : "PNG、JPG 或 WebP"}
-					</span>
+					</p>
 					<input
 						ref={chooser}
 						type="file"
