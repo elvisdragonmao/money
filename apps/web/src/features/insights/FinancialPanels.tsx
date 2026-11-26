@@ -1,5 +1,8 @@
 import { institutionMarks } from "@/ui/institutions";
+import { expenseRows, groupRows, incomeRows, median } from "@em-money/core/analysis";
 import { outstandingAdvances } from "@em-money/core/fundFlows";
+
+export { expenseRows, groupRows, incomeRows, median };
 import { type ReactNode, useState } from "react";
 import {
 	assetSummary,
@@ -24,11 +27,6 @@ import { dateOffset, duration, inRange, type Period, periodText, usePeriod } fro
 export const palette = { income: "#68804f", expense: "#b75b45", cash: "#3e6f7c" };
 export const signed = (value: number) => (value > 0 ? `+${money(value)}` : money(value));
 export const goal = 1_000_000;
-export function median(values: number[]) {
-	const sorted = values.toSorted((a, b) => a - b);
-	const i = Math.floor(sorted.length / 2);
-	return !sorted.length ? undefined : sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
-}
 function amount(value: number | undefined) {
 	return value === undefined ? "—" : money(value);
 }
@@ -132,12 +130,13 @@ function buckets(rows: Transaction[], period: Period, today: string) {
 export function TrendPanel({ data, period, rows }: { data: Workspace; period: Period; rows: Transaction[] }) {
 	const [selected, choose] = useState<number>();
 	const { today } = usePeriod();
-	const total = totals(rows, data.accounts, data.flowCases);
-	const flow = cashFlow(rows, data.accounts);
+	// The trend shows real money in and out, so it counts every booked transaction, reviewed or not.
+	const total = totals(rows, data.accounts, data.flowCases, "actual");
+	const flow = cashFlow(rows, data.accounts, "actual");
 	const groups = buckets(rows, period, today).map(group => ({
 		...group,
-		...totals(group.rows, data.accounts, data.flowCases),
-		flow: cashFlow(group.rows, data.accounts)
+		...totals(group.rows, data.accounts, data.flowCases, "actual"),
+		flow: cashFlow(group.rows, data.accounts, "actual")
 	}));
 	const current = selected === undefined ? undefined : groups[selected];
 	return (
@@ -225,27 +224,10 @@ export function TrendPanel({ data, period, rows }: { data: Workspace; period: Pe
 			)}
 			<details className="calculation-details">
 				<summary>統計口徑</summary>
-				<p>收支依交易日計入。現金淨流包含信用卡扣款、代墊與回款。本人互轉兩端互抵。</p>
+				<p>收支依交易日計入，包含尚未核對的匯入交易；尚未請款的信用卡授權與標記略過的交易不計。現金淨流包含信用卡扣款、代墊與回款。本人互轉與現金存提兩端互抵。</p>
 			</details>
 		</section>
 	);
-}
-
-export const expenseRows = (rows: Transaction[], flows: FundFlow[] | undefined) =>
-	rows
-		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row) && !isMealReimbursement(row, flows))
-		.flatMap(row => (row.kind === "expense" ? [row] : (row.kind === "advance" || row.kind === "split") && row.own ? [{ ...row, amount: row.own }] : []));
-export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
-export function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {
-	const groups = new Map<string, { value: number; rows: Transaction[] }>();
-	for (const row of rows) {
-		const name = key(row);
-		const group = groups.get(name) ?? { value: 0, rows: [] };
-		group.value += standardAmount(row, data.accounts);
-		group.rows.push(row);
-		groups.set(name, group);
-	}
-	return [...groups].map(([name, group]) => ({ name, ...group })).sort((a, b) => b.value - a.value);
 }
 
 export function BreakdownTree({ title, data, rows, footer }: { title: string; data: Workspace; rows: Transaction[]; footer?: ReactNode }) {

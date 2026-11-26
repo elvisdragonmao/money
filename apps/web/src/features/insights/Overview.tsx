@@ -52,16 +52,7 @@ export default function Overview({ data, add }: { data: Workspace; add: () => vo
 				</div>
 			</section>
 			<div className="overview-pair">
-				<BreakdownTree
-					title="花費與商家"
-					data={data}
-					rows={expense}
-					footer={
-						<a className="control" href="#/analysis">
-							透視 <span aria-hidden="true">→</span>
-						</a>
-					}
-				/>
+				<BreakdownTree title="花費與商家" data={data} rows={expense} />
 				<BreakdownTree title="收入來源" data={data} rows={income} />
 			</div>
 			<div className="overview-pair">

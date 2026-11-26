@@ -46,7 +46,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 	const zoom = dates.length > 45;
 	return (
 		<div className="spending-analysis">
-			<PageHead title="深入分析">
+			<PageHead title="消費分析">
 				<a className="control" href="#/overview">
 					<ArrowLeftIcon size={16} />
 					財務總覽
