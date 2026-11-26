@@ -58,7 +58,7 @@ export const syncSteps = {
 	mcp_read: ["正在連接官方 MCP", "working"],
 	portfolio_read: ["正在讀取完整投資部位", "working"],
 	portfolio_verified: ["已核對投資部位與資產", "success"],
-	cash_verified: ["已核對鏈上可用資金", "success"],
+	cash_verified: ["已核對鏈上錢包餘額", "success"],
 	api_read: ["正在查詢公開 API", "working"],
 	external_read: ["正在向同步程式讀取明細", "working"],
 	statement_ready: ["已讀取可匯入的明細", "success"],

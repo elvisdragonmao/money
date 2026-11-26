@@ -37,6 +37,7 @@ export const investmentSnapshotSchema = z.object({
 	at: z.iso.datetime(),
 	cash: z.number().nonnegative(),
 	holdingsValue: z.number().nonnegative(),
+	reportedHoldingsValue: z.number().nonnegative().optional(),
 	unrealizedPnl: z.number(),
 	realizedPnl: z.number().optional(),
 	yieldIncome: z.number().optional(),

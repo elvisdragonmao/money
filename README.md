@@ -49,6 +49,14 @@ docker run --init --name em-money --restart unless-stopped \
 
 MCP 的 `import_wallet_transactions` 可在「新增記錄與匯入錢包交易」權限開啟時使用。`source` 為 `jkpay` 或 `ipass`，`transactions` 為一組含 `date`、`name`、`amountMinor` 和 `kind` 的物件。日期使用 `YYYY-MM-DD`，金額用整數分，例如 `5500` 代表 NT$55。`kind` 為 `expense`、`income`、`transfer_in` 或 `transfer_out`。可附 `time` 與畫面可辨識的 `ref` 交易編號以協助去重。
 
+## Polymarket
+
+使用已設定的公開錢包地址，透過官方 Data API v2 讀取全部活動、目前及已平倉部位。各路徑沿游標讀至最後一頁，並與 `trades?taker_only=false` 核對逐筆成交。可用資金以 Polygon 主網的唯讀 `eth_call` 查詢 pUSD、USDC.e 與 USDC，同一區塊的餘額加總後，再與官方持倉市值相加。
+
+上述讀取不需要私鑰或交易 API Key。可設定 `EM_MONEY_POLYGON_RPC_URL` 為自己的 HTTPS RPC；預設使用公開 Polygon RPC。讀取或分頁不完整時不寫入部分結果，也不將未知資產當成 0。投資買賣列為資金移動，持倉收益列為收入；活動保留原始金額精度與市場、結果、數量、單價及交易雜湊。
+
+參考：[官方 Data API v2](https://data-api.polymarket.com/v2/docs)、[錢包活動](https://docs.polymarket.com/trading/wallet-activity)、[合約地址](https://docs.polymarket.com/resources/contracts)。
+
 ## 銀行憑證
 
 在服務執行主機，將既有私有憑證檔匯入同一個帳本 SQLite。使用 `pnpm bank:import-credentials /絕對路徑/銀行憑證.json`。匯入器接受以來源 ID 為鍵的 JSON，欄位為 `identity`、`username`、`password` 或公開的 `address`，也可讀取既有標示「身分證字號」、「使用者代號」和「密碼」的本機文件。設定 `EM_MONEY_DATABASE` 並於終端機輸入帳本密碼，或透過 `EM_MONEY_PASSWORD_FILE` 提供。憑證檔只開放擁有者讀寫。更新原始憑證文件後，需要重新執行匯入；同步讀取的是 SQLite 中已加密的憑證。

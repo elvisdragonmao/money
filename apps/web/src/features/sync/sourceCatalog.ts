@@ -61,7 +61,11 @@ export const sourceDetails: Record<string, SourceDetails> = {
 		range: "官方 MCP 支援日期篩選與 nextPage 分頁；每頁最多 100 筆、頁碼上限 200，超限時需縮小日期範圍。",
 		input: "連接 https://mcp.ether.fi/mcp，以 OAuth 與 Passkey 在官方頁面授權交易讀取。授權有效 90 天。"
 	},
-	polymarket: { period: "完整歷史", range: "指定 start=1 查詢全部歷史，沿游標讀取至分頁結束；實際最早日期依錢包而異。", input: "使用公開錢包地址呼叫 Polymarket Data API，只同步入金與出金。" },
+	polymarket: {
+		period: "完整歷史",
+		range: "以 start=1 查詢全部活動，包含買賣、入出金、收益、獎勵、結算與組合活動；沿游標讀至最後一頁，並交叉核對 maker／taker 成交。",
+		input: "使用公開地址讀取官方 Data API 的完整活動、持倉、已平倉與市值，再以 Polygon 唯讀 RPC 核對可用資金。"
+	},
 	jkpay: { period: "約 2 年，待驗證", range: "App 的篩選說明標示近 2 年，實際上限待登入驗證。", input: "個人交易紀錄可在街口支付 App 查詢。目前沒有接入可讀取個人交易的同步程式。" },
 	ipass: { period: "App 近 1 年", range: "官方提供近 1 年免費查詢，較早紀錄可另外向一卡通申請。", input: "電支帳戶明細可在 iPASS MONEY App 查詢。目前沒有接入同步程式。" }
 };

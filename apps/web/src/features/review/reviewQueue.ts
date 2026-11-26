@@ -1,5 +1,5 @@
-import type { FundFlow, Transaction } from "@/data/model";
-import { linkOf } from "@/features/flows/fundFlows";
+import type { FundFlow, Transaction } from "../../data/model.ts";
+import { linkOf } from "../flows/fundFlows.ts";
 
 export const reviewViews = {
 	open: "全部未處理",
@@ -16,6 +16,7 @@ export function recognitionGaps(row: Transaction, flows: FundFlow[]) {
 	const link = linkOf(row, flows);
 	const gaps: string[] = [];
 	if (row.flowLink && !link) gaps.push("對應的資金流向");
+	if (row.investmentAction && !["deposit", "withdrawal", "tip_in", "tip_out"].includes(row.investmentAction)) return gaps;
 	if (row.kind === "transfer" || row.review === "transfer") {
 		if (!row.peer && !link) gaps.push("轉入帳戶與對應交易");
 	} else if (row.kind === "advance" || row.kind === "split" || row.review === "advance") {

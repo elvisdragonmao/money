@@ -1,3 +1,4 @@
+import { investmentLabels } from "@/data/investments";
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
 import {
 	ArrowsClockwiseIcon,
@@ -61,6 +62,7 @@ const categoryIcons = { 餐飲: CoffeeIcon, 交通: TrainIcon, 日用: ReceiptIc
 function detailText(row: Transaction, accounts: Account[]) {
 	if (row.skip) return "已標記未用餐";
 	if (row.kind === "transfer" && row.peer) return `本人互轉 → ${accounts.find(account => account.id === row.peer?.account)?.name ?? "另一帳戶"}`;
+	if (row.investmentAction) return investmentLabels[row.investmentAction];
 	if (isFlowTransfer(row)) return "本人互轉";
 	if (row.kind === "advance") return `應收 ${money(row.amount - (row.own ?? 0), accounts.find(account => account.id === row.account)?.currency)}`;
 	if (row.category) return [row.category, row.meal].filter(Boolean).join(" / ");
@@ -532,10 +534,10 @@ function ReviewEditor({
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [remember, setRemember] = useState(false);
 	const pending = row.status === "pending";
-	const transfer = row.kind === "transfer";
+	const transfer = row.kind === "transfer" && (!row.investmentAction || ["deposit", "withdrawal"].includes(row.investmentAction));
 	const advance = row.kind === "advance" || row.kind === "split";
 	const linked = row.flowLink && linkOf(row, flowsFor(data));
-	const merchant = row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category);
+	const merchant = !row.investmentAction && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
 	const payment = getPayment(row, accounts, data.rules);
 	const existingRule = matchKeyword(row.raw ?? row.name, data.rules, "merchant");
 	const ownCurrency = accounts.find(account => account.id === row.account)?.currency;
@@ -694,6 +696,7 @@ function ReviewEditor({
 					</>
 				) : (
 					!transfer &&
+					!row.investmentAction &&
 					row.kind !== "repayment" && (
 						<>
 							<Field label="分類">

@@ -282,6 +282,7 @@ export async function readPolymarket(address: string | undefined, signal?: Abort
 				updatedAt: row.updated_at
 			});
 		const occurrences = new Map<string, number>();
+		const fundingOccurrences = new Map<string, number>();
 		const transactions: BankStatement["transactions"] = activity.map(row => {
 			const { action, sign, kind } = actionFor(row);
 			const exact = row.usdc_size === 0 ? 0 : row.usdc_size * sign;
@@ -290,7 +291,10 @@ export async function readPolymarket(address: string | undefined, signal?: Abort
 				.digest("hex");
 			const occurrence = (occurrences.get(identity) ?? 0) + 1;
 			occurrences.set(identity, occurrence);
-			const id = ["DEPOSIT", "WITHDRAWAL"].includes(row.type) ? `${row.transaction_hash}:${row.type}${occurrence > 1 ? ":" + occurrence : ""}` : `${identity}:${occurrence}`;
+			const fundingId = `${row.transaction_hash}:${row.type}`;
+			const fundingOccurrence = (fundingOccurrences.get(fundingId) ?? 0) + 1;
+			fundingOccurrences.set(fundingId, fundingOccurrence);
+			const id = ["DEPOSIT", "WITHDRAWAL"].includes(row.type) ? `${fundingId}${fundingOccurrence > 1 ? ":" + fundingOccurrence : ""}` : `${identity}:${occurrence}`;
 			const name = ["Polymarket " + investmentLabels[action], row.title, row.outcome].filter(Boolean).join(" · ").slice(0, 500);
 			return {
 				account: address!,
@@ -348,10 +352,14 @@ export async function readPolymarket(address: string | undefined, signal?: Abort
 			});
 		}
 		const dates = transactions.map(row => row.date).sort();
+		const held = positions.filter(position => position.status !== "CLOSED" && !position.status.startsWith("RESOLVED"));
+		const holdingsValue = Math.round(held.reduce((sum, position) => sum + position.value, 0) * 1e6) / 1e6;
+		if (!held.length && value.value > 0) throw new SyncError("Polymarket 官方市值非零但部位清單為空，未將缺漏估值寫成 0");
 		const investment: InvestmentSnapshot = {
 			at: new Date().toISOString(),
 			...cash,
-			holdingsValue: value.value,
+			holdingsValue,
+			reportedHoldingsValue: value.value,
 			unrealizedPnl: open.reduce((sum, row) => sum + row.unrealized_pnl, 0),
 			...(pnl ? { realizedPnl: pnl.realized_pnl, yieldIncome: pnl.yield_income, pnlAt: new Date(pnl.timestamp * 1000).toISOString() } : {}),
 			positions,
@@ -360,7 +368,7 @@ export async function readPolymarket(address: string | undefined, signal?: Abort
 		};
 		progress?.("portfolio_verified", {
 			expected: "持倉、已平倉、可用資金分開核對，避免重複加總",
-			observed: `持倉 ${open.length} 筆、已平倉 ${closed.length} 筆、組合 ${combos.length} 筆；持倉市值 ${value.value.toFixed(4)}，可用 ${cash.cash.toFixed(6)}`
+			observed: `持倉 ${open.length} 筆、已平倉 ${closed.length} 筆、組合 ${combos.length} 筆；本次部位加總 ${holdingsValue.toFixed(4)}，官方彙總 ${value.value.toFixed(4)}，可用 ${cash.cash.toFixed(6)}`
 		});
 		progress?.("statement_verified", { expected: "完整所選期間活動、原始精度與筆數", observed: `${transactions.length} 筆 · ${dates[0] ?? "無交易"} ～ ${dates.at(-1) ?? "無交易"}` });
 		return {
@@ -371,8 +379,8 @@ export async function readPolymarket(address: string | undefined, signal?: Abort
 						name: "Polymarket 資金",
 						currency: "USDC",
 						type: "投資",
-						balanceMinor: Math.round((cash.cash + value.value) * 100),
-						balanceExact: Math.round((cash.cash + value.value) * 1e6) / 1e6,
+						balanceMinor: Math.round((cash.cash + holdingsValue) * 100),
+						balanceExact: Math.round((cash.cash + holdingsValue) * 1e6) / 1e6,
 						investment
 					}
 				],

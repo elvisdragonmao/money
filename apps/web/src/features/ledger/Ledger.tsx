@@ -1,6 +1,7 @@
+import { investmentLabels } from "@/data/investments";
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
@@ -36,6 +37,7 @@ export default function Ledger({
 }) {
 	const params = new URLSearchParams(location.hash.split("?")[1]);
 	const { period, setPeriod } = usePeriod();
+	const fullHistory = useRef(params.get("range") === "all");
 	const [linked, setLinked] = useState(params.get("item") ?? "");
 	const [query, setQuery] = useState("");
 	const [category, setCategory] = useState("");
@@ -52,13 +54,13 @@ export default function Ledger({
 	const findAccount = (id: string) => accounts.find(account => account.id === id);
 	const dateOf = (row: Transaction) => (basis === "posted" ? row.posted : row.date);
 	const scoped = transactions
-		.filter(row => !row.skip && row.amount > 0 && !!dateOf(row) && inRange(dateOf(row)!, period))
+		.filter(row => !row.skip && (row.amount > 0 || !!row.investmentAction) && !!dateOf(row) && inRange(dateOf(row)!, period))
 		.map(row => ({
 			row,
 			flowId: linkOf(row, flows)?.id ?? "",
 			payment: getPayment(row, accounts, data.rules).channel,
 			status: transactionStatus(row),
-			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
+			category: row.investmentAction ? investmentLabels[row.investmentAction] : isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
 			account: row.externalCurrency ? "他人代墊" : (findAccount(row.account)?.name ?? "—")
 		}));
 	const values = <T extends string>(rows: T[]) => [...new Set(rows)].sort((a, b) => a.localeCompare(b, "zh-TW"));
@@ -93,6 +95,16 @@ export default function Ledger({
 			return sort.asc ? result : -result;
 		});
 	useEffect(() => {
+		if (!fullHistory.current) return;
+		const dates = transactions
+			.filter(row => !accountId || row.account === accountId)
+			.map(row => row.date)
+			.sort();
+		if (!dates.length) return;
+		fullHistory.current = false;
+		setPeriod({ mode: "custom", start: dates[0], end: dates.at(-1)! });
+	}, [transactions, accountId, setPeriod]);
+	useEffect(() => {
 		if (!linked) return;
 		const record = transactions.find(row => row.id === linked);
 		if (record && !inRange(record.date, period)) {
@@ -120,7 +132,7 @@ export default function Ledger({
 				扣款帳戶: account,
 				幣別: transactionCurrency(row, accounts),
 				金額: row.amount,
-				類型: isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
+				類型: row.investmentAction ? investmentLabels[row.investmentAction] : isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
 				流向_ID: flowId,
 				分類: category,
 				結帳方式: payment,
@@ -239,7 +251,8 @@ export default function Ledger({
 								{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, category, account, payment, status, flowId }) => {
 									const isOpen = open === row.id;
 									const toggle = () => setOpen(isOpen ? "" : row.id);
-									const income = row.kind === "income" || row.kind === "repayment";
+									const investmentCash = row.investmentAction ? Number(row.bankFields?.["原始金額"] ?? 0) : undefined;
+									const income = investmentCash === undefined ? row.kind === "income" || row.kind === "repayment" : investmentCash > 0;
 									return (
 										<Fragment key={row.id}>
 											<tr className="clickable-row" onClick={event => onRowToggle(event, toggle)}>
@@ -260,7 +273,7 @@ export default function Ledger({
 													)}
 												</td>
 												<td className={`numeric-col ${income ? "positive" : ""}`}>
-													{income ? "+" : row.kind === "transfer" ? "" : "−"}
+													{investmentCash !== undefined ? (investmentCash > 0 ? "+" : investmentCash < 0 ? "−" : "") : income ? "+" : row.kind === "transfer" ? "" : "−"}
 													{money(row.amount, transactionCurrency(row, accounts))}
 												</td>
 												<td>{account}</td>

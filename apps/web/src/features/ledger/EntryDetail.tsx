@@ -1,3 +1,4 @@
+import { investmentLabels } from "@/data/investments";
 import { ArrowRightIcon } from "@phosphor-icons/react";
 import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, type Transaction, type Workspace } from "@/data/model";
 import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
@@ -86,7 +87,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 				});
 	const remaining = position?.dueIn ?? (advance ? outstanding(data.transactions, advance) : 0);
 	const advanceUnit = data.accounts.find(item => item.id === advance?.account)?.currency;
-	const positive = row.kind === "income" || row.kind === "repayment";
+	const positive = row.investmentAction ? Number(row.bankFields?.["原始金額"] ?? 0) >= 0 : row.kind === "income" || row.kind === "repayment";
 	const review = row.status !== "done";
 	const reviewHref = `#/review?view=${row.status === "waiting" ? "waiting" : row.review === "advance" ? "todo" : row.review === "meal" ? "missing" : "audit"}&item=${row.id}`;
 	return (
@@ -214,7 +215,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 					</div>
 					<div>
 						<dt>分類</dt>
-						<dd>{row.category ?? kindLabels[row.kind]}</dd>
+						<dd>{row.investmentAction ? investmentLabels[row.investmentAction] : row.category ?? kindLabels[row.kind]}</dd>
 					</div>
 					<div>
 						<dt>狀態</dt>

@@ -886,7 +886,7 @@ function polymarketFixture(batches:Record<string,unknown>[][],options:{onActivit
    return page(batches[index]??[],options.brokenCursor||index<batches.length-1,options.brokenCursor?null:index<batches.length-1?`page-${index+1}`:null);
   }
   if(url.pathname==="/v2/trades")return page(batches.flat().filter(row=>row.type==="TRADE"));
-  if(url.pathname==="/v2/positions")return page(url.searchParams.get("status")==="OPEN"?options.open??[]:[]);
+  if(url.pathname==="/v2/positions")return page(url.searchParams.get("status")==="OPEN"?options.open??[{token_id:"position-fixture",condition_id:"condition-1",current_size:200,avg_price:0.485,entry_cost_usdc:97,current_price:0.500617,current_value:100.1234,realized_pnl:0,unrealized_pnl:3.1234,status:"OPEN",redeemable:false,title:"Fixture market",outcome:"No",last_event_at:1778736284}]:[]);
   if(url.pathname==="/v2/positions/combos"||url.pathname==="/v2/activity/combos")return page([]);
   if(url.pathname==="/v2/value")return response({data:{proxy_wallet:url.searchParams.get("user"),value:100.1234}});
   if(url.pathname==="/v2/user-stats")return response({data:{all_time_pnl:{timestamp:1778736284,realized_pnl:0,yield_income:1.123456}}});
@@ -918,4 +918,24 @@ test("does not label unknown investment assets as zero and uses the served unrea
  assert.equal(assetSummary(data).investmentKnown,false);
  const updated=importStatement(data,"polymarket",bankStatement({accounts:[{key:"one",name:"Portfolio",currency:"USDC",type:"投資",balanceMinor:10625,balanceExact:106.246856,investment:{at:"2026-11-26T00:00:00Z",cash:6.123456,holdingsValue:100.1234,unrealizedPnl:3.1,block:"0x12345",cashTokens:[],positions:[],activityCount:0}}],transactions:[]})).data;
  assert.ok(Math.abs(assetSummary(updated).gains-3.1*32.96)<0.000001);
+});
+
+test("routes recognized investment activity to audit without inventing another bank account",async()=>{
+ const {recognitionGaps,reviewGroup}=await import("../src/features/review/reviewQueue.ts");
+ const row={id:"fixture-buy",account:"fixture-account",name:"Buy",date:"2026-11-26",amount:6.119989,kind:"transfer" as const,status:"pending" as const,investmentAction:"buy" as const};
+ assert.deepEqual(recognitionGaps(row,[]),[]);assert.equal(reviewGroup(row,recognitionGaps(row,[])),"audit");
+ assert.deepEqual(recognitionGaps({...row,kind:"income",investmentAction:"yield"},[]),[]);
+ assert.ok(recognitionGaps({...row,investmentAction:"deposit"},[]).includes("轉入帳戶與對應交易"));
+});
+
+test("preserves distinct Polymarket deposits in one settlement and rejects unknown amounts",async()=>{
+ const {readPolymarket}=await import("./polymarket.ts");const saved=globalThis.fetch;
+ try{
+  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",1),polyActivity("DEPOSIT",2),polyActivity("DEPOSIT",2)]]);
+  const result=await readPolymarket("0x"+"1".repeat(40));if(!("statement"in result))throw Error("Missing statement");
+  assert.deepEqual(result.statement.transactions.map(row=>row.id),["fixture-hash:DEPOSIT","fixture-hash:DEPOSIT:2","fixture-hash:DEPOSIT:3"]);
+  const imported=importStatement(emptyWorkspace(),"polymarket",result.statement);assert.equal(imported.added,3);assert.equal(importStatement(imported.data,"polymarket",result.statement).duplicates,3);
+  globalThis.fetch=polymarketFixture([[{...polyActivity("YIELD",1),usdc_size:null}]]);
+  const unknown=await readPolymarket("0x"+"1".repeat(40));assert.ok("status"in unknown&&unknown.status==="error");
+ }finally{globalThis.fetch=saved;}
 });

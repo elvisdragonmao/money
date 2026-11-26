@@ -1,10 +1,12 @@
+import InvestmentDetail from "./InvestmentDetail";
 import { outstandingAdvances } from "@/features/flows/fundFlows";
-import { type FormEvent, useState } from "react";
+import { Fragment, type FormEvent, useState } from "react";
 import { type Account, accountSchema, assetSummary, currencies, money, rates, valuationRateDate, type Workspace } from "@/data/model";
 import { accountIcon, AddButton, Badge, Button, Dialog, Field, PageHead, PanelTitle, Select } from "@/ui/components";
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
 	const [editor, setEditor] = useState<Account | "new">();
+	const [investmentId, setInvestmentId] = useState("");
 	const value = assetSummary(data, outstandingAdvances(data));
 	const availableUsd = value.tracked.filter(({ account }) => account.currency === "USD" && ["銀行帳戶", "電子支付", "現金"].includes(account.type)).reduce((sum, { balance }) => sum + balance, 0);
 	return (
@@ -28,8 +30,8 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 			<div className="account-available account-positions">
 				<div>
 					<span>投資</span>
-					<strong>{money(value.investing)}</strong>
-					<p>未實現損益 {money(value.gains)}</p>
+					<strong>{value.investmentKnown ? money(value.investing) : "—"}</strong>
+					<p>未實現損益 {value.investmentKnown ? money(value.gains) : "—"}</p>
 				</div>
 				<div>
 					<span>代墊</span>
@@ -41,7 +43,7 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 			</div>
 			<section className="panel">
 				<PanelTitle>帳戶清冊</PanelTitle>
-				<div className="table-scroll" role="region" aria-label="帳戶清冊" tabIndex={0}>
+				<div className="table-scroll @container" role="region" aria-label="帳戶清冊" tabIndex={0}>
 					<table className="table data-table general-table accounts-table">
 						<thead>
 							<tr>
@@ -61,32 +63,54 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 						</thead>
 						<tbody>
 							{value.tracked.map(({ account, balance }) => (
-								<tr key={account.id}>
-									<td>
-										<strong>{account.name}</strong>
-									</td>
-									<td>{account.type}</td>
-									<td>
-										<Badge>{account.currency}</Badge>
-									</td>
-									<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance, account.currency)}</td>
-									<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance * rates[account.currency])}</td>
-									<td>
-										<div className="inline-actions">
-											<a className="btn control control-quiet" href={`#/ledger?account=${account.id}`}>
-												明細
-											</a>
-											<Button variant="quiet" aria-label={`編輯 ${account.name}`} onClick={() => setEditor(account)}>
-												編輯
-											</Button>
-										</div>
-									</td>
-								</tr>
+								<Fragment key={account.id}>
+									<tr>
+										<td>
+											<strong>{account.name}</strong>
+										</td>
+										<td>{account.type}</td>
+										<td>
+											<Badge>{account.currency}</Badge>
+										</td>
+										<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance, account.currency)}</td>
+										<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance * rates[account.currency])}</td>
+										<td>
+											<div className="inline-actions">
+												<a className="btn control control-quiet" href={`#/ledger?account=${account.id}${account.investment ? "&range=all" : ""}`}>
+													明細
+												</a>
+												{account.investment && (
+													<Button
+														variant="quiet"
+														aria-label={`查看${account.name}投資明細`}
+														aria-controls={`investment-${account.id}`}
+														aria-expanded={investmentId === account.id}
+														onClick={() => setInvestmentId(investmentId === account.id ? "" : account.id)}
+													>
+														投資明細
+													</Button>
+												)}
+												<Button variant="quiet" aria-label={`編輯 ${account.name}`} onClick={() => setEditor(account)}>
+													編輯
+												</Button>
+											</div>
+										</td>
+									</tr>
+									{account.investment && investmentId === account.id && (
+										<tr id={`investment-${account.id}`}>
+											<td colSpan={6}>
+												<InvestmentDetail snapshot={account.investment} account={account} />
+											</td>
+										</tr>
+									)}
+								</Fragment>
 							))}
 						</tbody>
 					</table>
 				</div>
-				<p className="panel-caption">估值匯率（臺銀即期中價 {valuationRateDate}）：USD / USDC {rates.USD} · EUR {rates.EUR} · JPY {rates.JPY}</p>
+				<p className="panel-caption">
+					估值匯率（臺銀即期中價 {valuationRateDate}）：USD / USDC {rates.USD} · EUR {rates.EUR} · JPY {rates.JPY}
+				</p>
 			</section>
 			{editor && (
 				<AccountEditor
