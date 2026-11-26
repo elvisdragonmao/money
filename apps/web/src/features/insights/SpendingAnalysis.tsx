@@ -3,6 +3,7 @@ import { useState } from "react";
 import { categoryNames } from "@em-money/core/categories";
 import { money, shortDate, standardAmount, type Workspace } from "@em-money/core/model";
 import Chart, { axis, plotGrid, tooltip } from "@/features/insights/Chart";
+import MealCalendar from "@/features/insights/MealCalendar";
 import { expenseRows, groupRows } from "@/features/insights/FinancialPanels";
 import { Empty, PageHead, PanelTitle, Table } from "@/ui/components";
 import { dateOffset, duration, inRange, PeriodPicker, usePeriod } from "@/ui/Period";
@@ -50,10 +51,6 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 	return (
 		<div className="spending-analysis">
 			<PageHead title="消費分析">
-				<a className="control" href="#/overview">
-					<ArrowLeftIcon size={16} />
-					財務總覽
-				</a>
 				<PeriodPicker />
 			</PageHead>
 			<section className="panel chart-panel" aria-label="花費組成">
@@ -226,6 +223,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 					<Empty text="此期間沒有支出趨勢" />
 				)}
 			</section>
+			<MealCalendar data={data} />
 		</div>
 	);
 }

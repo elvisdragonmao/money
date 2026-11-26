@@ -50,6 +50,11 @@ export default function Ledger({
 }) {
 	const params = new URLSearchParams(location.hash.split("?")[1]);
 	const { period, setPeriod } = usePeriod();
+	// #/ledger?date=YYYY-MM-DD (from the meal calendar) shows that one day.
+	const linkedDate = params.get("date");
+	useEffect(() => {
+		if (linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate)) setPeriod(preset("day", linkedDate));
+	}, [linkedDate, setPeriod]);
 	const fullHistory = useRef(params.get("range") === "all");
 	const [linked, setLinked] = useState(params.get("item") ?? "");
 	const [query, setQuery] = useState("");
