@@ -257,7 +257,7 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		if (!credentials.password) return false;
 		const email = field(page, bank === "paypal" ? "#email" : 'input[type=email], input[autocomplete="username"]');
 		const password = field(page, bank === "paypal" ? "#password" : "input[type=password]");
-		if ((await email.count()) > 0 && !(await enter([email], [credentials.username]))) return false;
+		if ((await email.count()) > 0 && (await email.inputValue()) !== credentials.username && !(await enter([email], [credentials.username]))) return false;
 		if ((await email.count()) === 0 && (await password.count()) === 0) return false;
 		if ((await password.count()) === 0) {
 			const next = bank === "paypal" ? field(page, "#btnNext") : textAction(page);
