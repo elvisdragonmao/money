@@ -14,7 +14,8 @@ apps/server/     @em-money/server Fastify 服務
   src/main.ts, config.ts            啟動與環境變數
   src/app.ts                        組裝儲存、登入、同步與路由
   src/http/                         路由；/api 下的路由預設需要登入，公開或工作者路由需在 route config 標示 access
-  src/auth/ storage/                登入工作階段、SQLite 帳本與加密憑證庫
+  src/auth/                         登入工作階段
+  src/storage/                      SQLite 帳本（每筆交易、帳戶、資金流、規則各一列）、結構升級與加密憑證庫
   src/sync/                         同步編排、排程、互動驗證工作、明細格式與匯入
   src/sources/                      各來源讀取器：browser/ 共用瀏覽器、banks/、reports/、etherfi/、polymarket.ts
   src/wallet/ mcp/ ai/ cli/         錢包截圖、MCP、模型清單、命令列工具
@@ -23,10 +24,21 @@ apps/web/        @em-money/web    React 前端
   src/app/                          外殼：路由、側欄、通知、登入、同步控制
   src/api/                          伺服器 API 與帳本查詢、寫入
   src/features/                     各頁面
-  src/ui/                           共用元件（從 @/ui/components 匯入）與 hooks
-  src/styles/                       樣式；index.css 的匯入順序即覆寫順序
+  src/ui/                           自有共用元件（從 @/ui/components 匯入）與 hooks，不使用元件庫
+  src/styles/                       tokens、base、ui/（每個元件一檔）、layout/、features/；index.css 說明匯入順序
   src/demo/                         無後端時的示範資料
 ```
+
+### 帳本資料庫
+
+帳本存在 SQLite（預設 `~/Library/Application Support/em-dollar/ledger.sqlite`，或 `EM_MONEY_DATABASE`）。交易、帳戶、資金流、規則、同步來源與同步紀錄各一張表、一筆一列；完整內容在 `data` 欄，日期、帳戶、金額（`amount_minor` 為整數分）、分類、狀態等欄位由 SQLite 自動產生並建立索引，可直接查詢，例如：
+
+```sql
+SELECT category, sum(amount_minor) / 100.0 FROM transactions
+WHERE kind = 'expense' AND date >= '2026-11-01' GROUP BY category;
+```
+
+舊版（整本帳本存成一個 JSON）的資料庫在第一次啟動時自動升級：先備份成同目錄的 `ledger.sqlite.v1-backup-時間`，在單一交易中轉換，逐筆比對與原帳本一致才生效，舊表保留為 `workspace_v1`。升級後請勿再用舊版程式開啟。分類清單、餐次判斷規則、提款與存款配對都屬帳本邏輯，放在 `packages/core`。
 
 ## 銀行同步
 
