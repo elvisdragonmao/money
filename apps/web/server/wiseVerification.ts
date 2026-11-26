@@ -1,8 +1,21 @@
+import { freshTotp } from "./totp.ts";
 import type { Page } from "playwright-core";
 import type { Verification } from "./syncJobs.ts";
 
 export async function verifyWise(page: Page, verification: Verification, unexpected: (expected: string) => Promise<void>): Promise<boolean | undefined> {
 	let text = await page.locator("body").innerText();
+	if (/Check your authenticator app/.test(text) && verification.credentials?.()?.otpauth) {
+		const input = page.locator('input[id^="code-"]:visible');
+		await input.waitFor({ timeout: 10000 });
+		const code = await freshTotp(verification.credentials()!.otpauth!, verification.signal);
+		await input.fill(code);
+		verification.step?.("totp_generated", { expected: "Check your authenticator app", observed: "已使用加密憑證庫中的 OTPauth 產生本次代碼" });
+		await page.getByRole("button", { name: "Done", exact: true }).click();
+		verification.step?.("answer_forwarded", { expected: "Done", observed: "已送出驗證器代碼" });
+		const finished = await page.getByRole("heading", { name: "Check your authenticator app", exact: true }).waitFor({ state: "hidden", timeout: 15000 }).then(() => true, () => false);
+		if (!finished) { await unexpected("Wise 驗證器代碼核准完成"); return false; }
+		text = await page.locator("body").innerText();
+	}
 	if (/Check your authenticator app/.test(text)) {
 		await page.getByRole("button", { name: "Try another way", exact: true }).click();
 		await page.getByRole("heading", { name: "Choose a verification method", exact: true }).waitFor({ timeout: 8000 });

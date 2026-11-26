@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { validOtpauth } from "./totp.ts";
 import { bankIds, type BankId } from "./bankSync.ts";
 
 const passkeySchema = z.object({
@@ -23,6 +24,7 @@ const passkeySchema = z.object({
 });
 
 const credentialSchema = z.object({
+	otpauth: z.string().max(4096).refine(validOtpauth, "OTPauth 格式無效").optional(),
 	mcp: z.object({ client: z.record(z.string(), z.unknown()).optional(), tokens: z.record(z.string(), z.unknown()).optional() }).optional(),
 	passkey: passkeySchema.optional(),
 	identity: z.string().min(1).max(128).optional(),
@@ -150,6 +152,16 @@ export function parseCredentials(document: string) {
 			continue;
 		}
 		if (next) bank = next[0];
+		if (bank) {
+			const uris = line.match(/otpauth:\/\/[^\s<>"\)\]`]+/gi) ?? [];
+			if (uris.length > 1) throw new Error(`第 ${index + 1} 行含有多個 OTPauth`);
+			const uri = uris[0];
+			if (uri) {
+				if (!validOtpauth(uri)) throw new Error(`第 ${index + 1} 行的 OTPauth 格式無效`);
+				assign(bank, "otpauth", uri, index + 1);
+				continue;
+			}
+		}
 		if (!bank || !match) continue;
 		const label = match[2];
 		const field = label === "身分證字號" ? "identity" : /^(密碼|password)$/i.test(label) ? "password" : /^(錢包地址|Wallet Address|地址)$/i.test(label) ? "address" : "username";

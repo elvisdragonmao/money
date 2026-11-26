@@ -4,6 +4,7 @@ import { bankUrls, type BankId } from "./bankSync.ts";
 import type { Verification } from "./syncJobs.ts";
 import type { BankCredentials } from "./vault.ts";
 import { loginEtherfi } from "./etherfiLogin.ts";
+import { freshTotp } from "./totp.ts";
 import { verifyWise } from "./wiseVerification.ts";
 
 const loginText = /^(登入|登\s+入|登入 \/ Log in|Log in|Log In|Sign in|下一步|Next)$/;
@@ -129,7 +130,9 @@ export async function continueBankVerification(page: Page, bank: BankId, verific
 			await unexpectedBankScreen(page, verification.step, "PayPal 驗證應用程式的六碼代碼欄位");
 			return false;
 		}
-		const answer = await verification.ask({ kind: "totp" });
+		const uri = verification.credentials?.()?.otpauth;
+		const answer = uri ? await freshTotp(uri, verification.signal) : await verification.ask({ kind: "totp" });
+		if (uri) verification.step?.("totp_generated", { expected: "驗證應用程式代碼", observed: "已使用加密憑證庫中的 OTPauth 產生本次代碼" });
 		if (!answer || !trustedBankUrl(bank, page.url())) return false;
 		await input.fill(answer);
 		const submit = controls(page, /^(確認|確定|驗證|繼續|送出|Confirm|Verify|Continue|Submit)$/i);

@@ -22,6 +22,7 @@ export const syncSteps = {
 	sms_unconfirmed: ["銀行頁面未確認簡訊是否已送出", "waiting"],
 	sms_input_missing: ["沒有找到可用的簡訊驗證欄位", "error"],
 	oauth_waiting: ["等待完成官方 MCP 授權", "waiting"],
+	totp_generated: ["已從儲存的驗證器產生代碼", "success"],
 	totp_waiting: ["等待輸入驗證器代碼", "waiting"],
 	sms_waiting: ["等待輸入簡訊驗證碼", "waiting"],
 	image_waiting: ["等待輸入圖形驗證碼", "waiting"],

@@ -728,3 +728,26 @@ test("preserves a real sub-cent funding record while rejecting unexplained zero 
 	assert.equal(importStatement(emptyWorkspace(), "etherfi", result).added, 1);
 	assert.throws(() => bankStatement({ accounts: [{ key: "USD", name: "Cash", currency: "USD" }], transactions: [{ account: "USD", date: "2026-04-14", amountMinor: 0, memo: "unverified zero" }] }));
 });
+
+test("generates TOTP using RFC 6238 vectors and keeps provider OTPauth values in the encrypted vault", async () => {
+	const { generateTotp, validOtpauth } = await import("./totp.ts");
+	const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+	const uri = `otpauth://totp/PayPal:fixture?secret=${secret}&issuer=PayPal&digits=8`;
+	for (const [seconds, expected] of [[59, "94287082"], [1111111109, "07081804"], [1111111111, "14050471"], [1234567890, "89005924"], [2000000000, "69279037"], [20000000000, "65353130"]] as const) assert.equal(generateTotp(uri, seconds * 1000).code, expected);
+	assert.equal(generateTotp(uri.replace("digits=8", "digits=6"), 59000).code, "287082");
+	assert.equal(generateTotp(uri, 59000).validUntil, 60000);
+	assert.equal(validOtpauth(uri.replace("totp/", "hotp/")), false);
+	assert.equal(validOtpauth(uri + "&secret=duplicate"), false);
+	assert.equal(validOtpauth(uri.replace("digits=8", "digits=7")), false);
+	const wise = uri.replaceAll("PayPal", "Wise");
+	const parsed = parseCredentials(`PayPal Username: paypal@example.test\n密碼: paypal-password\nPayPal 驗證器：${uri}\nWise Username: wise@example.test\n密碼: wise-password\n${wise}`);
+	assert.equal(parsed.paypal?.otpauth, uri);
+	assert.equal(parsed.wise?.otpauth, wise);
+	assert.equal(parsed.paypal?.password, "paypal-password");
+	const vault = openVault(":memory:");
+	await vault.initialize(() => "fixture-ledger-password");
+	const key = await vault.unlock("fixture-ledger-password");
+	assert.ok(key);
+	try { vault.store(key, parsed); assert.deepEqual(vault.credentials(key), parsed); }
+	finally { key.fill(0); vault.close(); }
+});
