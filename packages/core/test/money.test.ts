@@ -11,3 +11,13 @@ test("sums of amounts carry no floating-point noise but keep sub-cent precision"
 	assert.equal(balanceFor(account, [row("a", 0.2), row("b", 0.7)]), 1);
 	assert.equal(totals([row("a", 0.1), row("b", 0.2)], [{ ...account, currency: "TWD" }], []).income, 0.3);
 });
+
+test("the actual basis counts unreviewed booked rows but not pending card authorizations", async () => {
+	const { cashFlow } = await import("../src/model.ts");
+	const accounts: Account[] = [{ id: "bank", name: "銀行", type: "銀行帳戶", currency: "TWD", balance: 0, tone: "blue" }];
+	const row = (id: string, status: Transaction["status"], kind: Transaction["kind"], amount: number): Transaction => ({ id, name: id, date: "2026-11-20", account: "bank", amount, kind, status });
+	const rows = [row("salary", "pending", "income", 1000), row("lunch", "done", "expense", 100), row("auth", "waiting", "expense", 50)];
+	assert.deepEqual(totals(rows, accounts, []), { income: 0, expense: 100, net: -100 });
+	assert.deepEqual(totals(rows, accounts, [], "actual"), { income: 1000, expense: 100, net: 900 });
+	assert.equal(cashFlow(rows, accounts, "actual"), 900);
+});

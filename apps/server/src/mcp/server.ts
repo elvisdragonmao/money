@@ -3,7 +3,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { balanceFor, categories, meals, type Workspace } from "@em-money/core/model";
+import { categoryNames, categoryNameSchema } from "@em-money/core/categories";
+import { balanceFor, meals, type Workspace } from "@em-money/core/model";
 import { walletRowsSchema, walletSourceSchema, type WalletSource } from "@em-money/core/walletImports";
 
 const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
@@ -49,7 +50,7 @@ export async function handleMcp(
 					end: z.iso.date(),
 					limit: z.number().int().min(1).max(250).default(100),
 					account: z.string().min(1).max(120).optional(),
-					category: z.enum(categories).optional(),
+					category: categoryNameSchema.optional(),
 					status: z.enum(["pending", "waiting", "done"]).optional()
 				}
 			},
@@ -79,12 +80,13 @@ export async function handleMcp(
 					name: z.string().trim().min(1).max(200),
 					amount: z.number().positive(),
 					kind: z.enum(["expense", "income"]),
-					category: z.enum(categories).optional(),
+					category: categoryNameSchema.optional(),
 					meal: z.enum(meals).optional()
 				}
 			},
 			input => {
 				if (!read().accounts.some(account => account.id === input.account && account.type === "現金")) return denied("請指定現金帳戶");
+				if (input.category && !categoryNames(read()).includes(input.category)) return denied(unknownCategory(read()));
 				const id = crypto.randomUUID();
 				options.save(data => ({ ...data, transactions: [{ ...input, id, posted: input.date, status: "done", manual: true }, ...data.transactions] }));
 				return result({ id });
@@ -96,9 +98,10 @@ export async function handleMcp(
 			"review_transaction",
 			{
 				title: "更新交易分類與核對狀態",
-				inputSchema: { id: z.string(), category: z.enum(categories), meal: z.enum(meals).optional() }
+				inputSchema: { id: z.string(), category: categoryNameSchema, meal: z.enum(meals).optional() }
 			},
 			({ id, category, meal }) => {
+				if (!categoryNames(read()).includes(category)) return denied(unknownCategory(read()));
 				const row = read().transactions.find(row => row.id === id);
 				if (!row || row.status !== "pending" || row.review === "meal" || !["expense", "income"].includes(row.kind)) return denied("這筆交易需要在每日核對中處理");
 				options.save(data => ({
@@ -123,3 +126,5 @@ export async function handleMcp(
 		await server.close();
 	}
 }
+
+const unknownCategory = (data: Workspace) => `分類不在帳本的分類清單中。可用分類：${categoryNames(data).join("、")}`;

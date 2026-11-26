@@ -1,3 +1,4 @@
+import { categoryListSchema, categoryNameSchema, defaultCategories } from "./categories.ts";
 import { cashSnapshotSchema } from "./cash.ts";
 import { z } from "zod";
 import { investmentActionSchema, investmentSnapshotSchema } from "./investments.ts";
@@ -6,7 +7,8 @@ import { syncTraceSchema } from "./syncJob.ts";
 
 export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
-export const categories = ["餐飲", "交通", "日用", "繳稅", "電話費", "冷氣費", "訂閱", "學習", "購物", "轉賣", "工作收入", "信用卡回饋", "投資", "其他"] as const;
+/** Names of the default categories. The ledger's own list is `categoryNames(data)` in categories.ts. */
+export const categories = defaultCategories.map(item => item.name);
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
 export const currencies = ["TWD", "USD", "USDC", "EUR", "JPY"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };
@@ -86,7 +88,7 @@ export const transactionSchema = z.object({
 	investmentAction: investmentActionSchema.optional(),
 	kind: z.enum(["expense", "income", "transfer", "advance", "repayment", "settlement", "split"]),
 	status: z.enum(["pending", "waiting", "done"]),
-	category: z.enum(categories).optional(),
+	category: categoryNameSchema.optional(),
 	subcategory: z.string().trim().min(1).max(64).optional(),
 	autoSubcategory: z.boolean().optional(),
 	meal: z.enum(meals).optional(),
@@ -180,7 +182,7 @@ const ruleSchema = z
 		id: z.string(),
 		keyword: z.string().trim().min(1),
 		name: z.string().trim(),
-		category: z.enum(categories),
+		category: categoryNameSchema,
 		kind: z.enum(["merchant", "payment"]).optional(),
 		applySubcategory: z.boolean().optional(),
 		subcategory: z.string().trim().min(1).max(64).optional(),
@@ -217,7 +219,8 @@ export const workspaceSchema = z.object({
 				.optional()
 		})
 		.optional(),
-	schedule: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
+	schedule: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }),
+	categories: categoryListSchema.optional()
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type Transaction = z.infer<typeof transactionSchema>;
@@ -227,7 +230,7 @@ export type SyncRun = z.infer<typeof runSchema>;
 export type Rule = z.infer<typeof ruleSchema>;
 export type Status = Transaction["status"];
 export type Kind = Transaction["kind"];
-export type Category = (typeof categories)[number];
+export type Category = string;
 
 const integer = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
 const precise = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 6 });
@@ -265,11 +268,18 @@ export function standardAmount(row: Transaction, accounts: Account[]) {
 export function isMealReimbursement(row: Transaction, flows: FundFlow[] | undefined) {
 	return row.flowLink?.side === "receive" && !!flows?.some(flow => flow.id === row.flowLink?.id && flow.kind === "payable" && flow.origin);
 }
-export function totals(rows: Transaction[], accounts: Account[], flows: FundFlow[] | undefined) {
+/**
+ * Which transactions count. `reviewed`: only confirmed ones (category reports). `actual`: every booked
+ * transaction, reviewed or not (the real money in and out); card authorizations still waiting to post do not count.
+ */
+export type CountingBasis = "reviewed" | "actual";
+const counts = (row: Transaction, basis: CountingBasis) => (basis === "actual" ? row.status !== "waiting" : row.status === "done");
+
+export function totals(rows: Transaction[], accounts: Account[], flows: FundFlow[] | undefined, basis: CountingBasis = "reviewed") {
 	let income = 0;
 	let expense = 0;
 	for (const row of rows) {
-		if (row.status !== "done" || row.skip || isFlowTransfer(row) || isMealReimbursement(row, flows)) continue;
+		if (!counts(row, basis) || row.skip || isFlowTransfer(row) || isMealReimbursement(row, flows)) continue;
 		if (row.kind === "income") income += standardAmount(row, accounts);
 		if (row.kind === "expense") expense += standardAmount(row, accounts);
 		if (row.kind === "advance" || row.kind === "split") expense += (row.own ?? 0) * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
@@ -357,11 +367,11 @@ export function transactionStatus(row: Transaction) {
 	if (row.kind === "transfer" || row.kind === "settlement" || row.review === "match" || row.review === "invoice") return "已配對";
 	return "已入帳";
 }
-export function cashFlow(rows: Transaction[], accounts: Account[]) {
+export function cashFlow(rows: Transaction[], accounts: Account[], basis: CountingBasis = "reviewed") {
 	const kinds = new Map(accounts.map(account => [account.id, account.type]));
 	return tidyAmount(
 		rows.reduce((sum, row) => {
-			if (row.status !== "done" || row.skip || row.externalCurrency) return sum;
+			if (!counts(row, basis) || row.skip || row.externalCurrency) return sum;
 			const amount = standardAmount(row, accounts);
 			if (row.kind === "settlement") return sum - amount;
 			if (row.kind === "transfer" || isFlowTransfer(row) || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資") return sum;
