@@ -120,10 +120,11 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const detectedMode = !existing && parsed.mode;
 		if (detectedMode) choose(detectedMode);
 		if (rule?.category || parsed.category) setCategory(rule?.category ?? parsed.category!);
-		if ((rule?.category !== "餐飲" && rule?.subcategory) || parsed.meal) setMeal(rule?.category !== "餐飲" ? (rule?.subcategory ?? parsed.meal) : parsed.meal);
+		const child = rule?.category === "餐飲" ? (rule.applySubcategory ? (rule.subcategory ?? rule.meal) : parsed.meal) : (rule?.subcategory ?? parsed.meal);
+		if (child) setMeal(child);
 		if (parsed.person && !person) setPerson(parsed.person.trim());
 		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
-		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, rule?.meal ?? parsed.meal].filter(Boolean).join(" · "));
+		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, child].filter(Boolean).join(" · "));
 	}
 
 	function persist(element: HTMLFormElement, auto = false) {
@@ -142,7 +143,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 			posted: imported ? existing?.posted : date,
 			category,
 			subcategory: meal,
-			meal: category === "餐飲" ? meal : undefined,
+			meal: category === "餐飲" && meals.includes(meal as (typeof meals)[number]) ? meal : undefined,
 			memo: String(form.get("memo") ?? ""),
 			manual: existing ? existing.manual : true,
 			payment: existing?.payment ?? (wallet && walletPayment[wallet.source]),

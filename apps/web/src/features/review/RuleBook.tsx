@@ -1,6 +1,6 @@
 import { subcategories } from "@/data/categories";
 import { type FormEvent, useState } from "react";
-import { categories, type Category, getPayment, matchKeyword, paymentRules, type Rule, type Workspace } from "@/data/model";
+import { categories, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@/data/model";
 import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
@@ -24,8 +24,12 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 		const fields = new FormData(event.currentTarget);
 		const keyword = String(fields.get("keyword") ?? "").trim();
 		const name = String(fields.get("name") ?? "").trim();
-		if (!keyword || !name || data.rules.some(rule => rule.id !== initial?.id && (rule.kind ?? "merchant") === kind && rule.keyword.toLowerCase() === keyword.toLowerCase())) {
-			setError({ id, message: "請填寫辨識結果和未使用的關鍵字。" });
+		if (
+			!keyword ||
+			(kind === "payment" && !name) ||
+			data.rules.some(rule => rule.id !== initial?.id && (rule.kind ?? "merchant") === kind && normalizeKeyword(rule.keyword) === normalizeKeyword(keyword))
+		) {
+			setError({ id, message: "關鍵字不可留空或重複，結帳方式需填寫名稱。" });
 			return;
 		}
 		const rule: Rule = {
@@ -34,7 +38,8 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 			keyword,
 			name,
 			category: (fields.get("category") as Category) || "其他",
-			subcategory: fields.get("category") === "餐飲" ? undefined : String(fields.get("subcategory") ?? "") || undefined,
+			subcategory: String(fields.get("subcategory") ?? "") || undefined,
+			applySubcategory: !!fields.get("subcategory"),
 			meal: undefined
 		};
 		save(initial ? data.rules.map(item => (item.id === rule.id ? rule : item)) : [...data.rules, rule]);
@@ -57,7 +62,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 		const match = matchKeyword(raw, data.rules, "merchant");
 		const { channel, source } = getPayment({ id: "", date: "", status: "pending", kind: "expense", amount: 0, account, raw, name: raw }, data.accounts, data.rules);
 		setResult({
-			merchant: match?.name ?? "未找到商家",
+			merchant: match ? match.name || raw : "未找到商家",
 			category: match?.category ?? "未分類",
 			payment: channel,
 			source
@@ -126,7 +131,22 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 											<code>{rule.keyword}</code>
 										)}
 									</td>
-									<td>{active ? <input form={form} name="name" aria-label="辨識結果" className="input field-control" required maxLength={60} defaultValue={rule?.name} /> : rule.name}</td>
+									<td>
+										{active ? (
+											<input
+												form={form}
+												name="name"
+												aria-label="辨識結果"
+												className="input field-control"
+												required={kind === "payment"}
+												placeholder={kind === "merchant" ? "留空保留原名稱" : ""}
+												maxLength={60}
+												defaultValue={rule?.name}
+											/>
+										) : (
+											rule.name || "保留原名稱"
+										)}
+									</td>
 									<td>
 										{kind === "payment" ? (
 											"—"
@@ -153,17 +173,16 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 											<Select
 												form={form}
 												name="subcategory"
-												disabled={(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲"}
 												aria-label="子分類"
 												key={editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"}
-												defaultValue={rule?.subcategory ?? rule?.meal ?? ""}
+												defaultValue={rule?.category === "餐飲" && !rule.applySubcategory ? "" : (rule?.subcategory ?? rule?.meal ?? "")}
 											>
 												<option value="">{(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲" ? "依每筆交易判斷" : "未指定"}</option>
 												{(subcategories[editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"] ?? []).map(item => (
 													<option key={item}>{item}</option>
 												))}
 											</Select>
-										) : rule.category === "餐飲" ? (
+										) : rule.category === "餐飲" && !rule.applySubcategory ? (
 											"依每筆交易判斷"
 										) : (
 											(rule.subcategory ?? "—")

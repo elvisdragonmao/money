@@ -30,6 +30,7 @@ import {
 	transactionCurrency,
 	getPayment,
 	matchKeyword,
+	normalizeKeyword,
 	paymentChoices,
 	type Rule,
 	totals,
@@ -641,7 +642,7 @@ function ReviewEditor({
 			setError("請填寫符合備註的關鍵字。");
 			return;
 		}
-		const prior = data.rules.find(rule => (rule.kind ?? "merchant") === "merchant" && rule.keyword.toLowerCase() === keyword.toLowerCase());
+		const prior = data.rules.find(rule => (rule.kind ?? "merchant") === "merchant" && normalizeKeyword(rule.keyword) === normalizeKeyword(keyword));
 		const rule: Rule | undefined =
 			remember && keyword
 				? {
@@ -651,7 +652,8 @@ function ReviewEditor({
 						name: parsed.data.name,
 						category: parsed.data.category ?? "其他",
 						meal: undefined,
-						subcategory: parsed.data.category === "餐飲" ? undefined : parsed.data.subcategory
+						applySubcategory: parsed.data.category !== "餐飲" || fields.get("ruleSubcategory") === "on",
+						subcategory: parsed.data.category !== "餐飲" || fields.get("ruleSubcategory") === "on" ? parsed.data.subcategory : undefined
 					}
 				: undefined;
 		const funding = fundingChange(parsed.data, fields, data);
@@ -799,13 +801,21 @@ function ReviewEditor({
 						記住商家名稱與分類
 					</label>
 					{remember && (
-						<Field label="符合備註的關鍵字">
-							<input className="input field-control" name="keyword" defaultValue={existingRule?.keyword ?? ""} placeholder="例如 FAMI" required maxLength={75} />
-						</Field>
+						<>
+							<Field label="符合備註的關鍵字">
+								<input className="input field-control" name="keyword" defaultValue={existingRule?.keyword ?? ""} placeholder="例如 FAMI" required maxLength={75} />
+							</Field>
+							{categoryValue === "餐飲" && (
+								<label className="check-label">
+									<Checkbox name="ruleSubcategory" defaultChecked={existingRule?.applySubcategory} disabled={!subcategoryValue} />
+									固定套用子分類
+								</label>
+							)}
+						</>
 					)}
 				</div>
 			)}
-			{remember && <p className="inline-context">關鍵字符合交易名稱或原始備註時，套用商家名稱與分類{categoryValue === "餐飲" ? "；餐次依每筆交易判斷，不寫入商家規則。" : "，並套用所選子分類。"}</p>}
+			{remember && <p className="inline-context">關鍵字符合交易名稱或原始備註時，套用商家名稱與分類；餐飲僅在勾選「固定套用子分類」時固定餐次或品項。</p>}
 			{error && (
 				<p className="form-error" role="alert">
 					{error}
