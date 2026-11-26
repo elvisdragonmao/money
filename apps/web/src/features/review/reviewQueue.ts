@@ -1,5 +1,5 @@
-import type { FundFlow, Transaction } from "../../data/model.ts";
-import { linkOf } from "../flows/fundFlows.ts";
+import type { FundFlow, Transaction } from "@em-money/core/model";
+import { linkOf } from "@em-money/core/fundFlows";
 
 export const reviewViews = {
 	open: "全部未處理",

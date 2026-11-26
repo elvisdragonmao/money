@@ -1,0 +1,19 @@
+{
+	"name": "@em-money/core",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Ledger domain model and rules shared by the web app and the server",
+	"type": "module",
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"typescript": "^7.0.2"
+	}
+}

@@ -1,6 +1,6 @@
-import { useAutoSave } from "@/ui/useAutoSave";
+import { useAutoSave } from "@/ui/hooks/useAutoSave";
 import { useState } from "react";
-import { currencies, fundFlowSchema, transactionSchema, type FundFlow, type Transaction, type Workspace } from "@/data/model";
+import { currencies, fundFlowSchema, transactionSchema, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
 import { Button, Field, Select } from "@/ui/components";
 
 export default function MealEditor({

@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/geist/wght.css";
 import { App } from "@/app/App";
-import "@/ui/styles.css";
+import "@/styles/index.css";
 
 const client = new QueryClient();
 createRoot(document.getElementById("root")!).render(

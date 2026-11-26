@@ -1,8 +1,8 @@
-import { flowCode } from "@/data/flowNumbers";
-import { investmentLabels } from "@/data/investments";
+import { flowCode } from "@em-money/core/flowNumbers";
+import { investmentLabels } from "@em-money/core/investments";
 import { ArrowRightIcon } from "@phosphor-icons/react";
-import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, type Transaction, type Workspace } from "@/data/model";
-import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
+import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, type Transaction, type Workspace } from "@em-money/core/model";
+import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@em-money/core/fundFlows";
 import { AccountName, Badge, Button } from "@/ui/components";
 
 function RepaymentHistory({ advance, data }: { advance: Transaction; data: Workspace }) {

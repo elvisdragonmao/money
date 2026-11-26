@@ -1,12 +1,12 @@
-import { flowCode } from "@/data/flowNumbers";
-import { reapplyRules } from "./reapplyRules";
+import { flowCode } from "@em-money/core/flowNumbers";
+import { reapplyRules } from "@/features/review/reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
-import { fundingChange } from "@/data/funding";
-import { resolveSubcategory } from "@/data/categories";
+import { fundingChange } from "@em-money/core/funding";
+import { resolveSubcategory } from "@em-money/core/categories";
 import CategoryFields from "@/ui/CategoryFields";
-import { usePageSize } from "@/ui/usePageSize";
-import { investmentLabels } from "@/data/investments";
-import { flowsFor, linkOf } from "@/features/flows/fundFlows";
+import { usePageSize } from "@/ui/hooks/usePageSize";
+import { investmentLabels } from "@em-money/core/investments";
+import { flowsFor, linkOf } from "@em-money/core/fundFlows";
 import {
 	ArrowsClockwiseIcon,
 	ArrowsLeftRightIcon,
@@ -44,7 +44,7 @@ import {
 	type Transaction,
 	transactionSchema,
 	type Workspace
-} from "@/data/model";
+} from "@em-money/core/model";
 import { AccountName, AddButton, Badge, Button, Checkbox, Empty, Field, Glyph, kindIcon, type Notify, PageHead, Pagination, Search, Select, useDismissDetails, onRowToggle } from "@/ui/components";
 
 import MealEditor from "@/features/review/MealEditor";

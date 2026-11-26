@@ -1,10 +1,10 @@
-import { flowCode } from "@/data/flowNumbers";
-import { usePageSize } from "@/ui/usePageSize";
-import { investmentLabels } from "@/data/investments";
-import { flowsFor, linkOf } from "@/features/flows/fundFlows";
+import { flowCode } from "@em-money/core/flowNumbers";
+import { usePageSize } from "@/ui/hooks/usePageSize";
+import { investmentLabels } from "@em-money/core/investments";
+import { flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@/data/model";
+import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@em-money/core/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
 import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle } from "@/ui/components";

@@ -185,20 +185,54 @@ importers:
         specifier: ^3.1.0
         version: 3.1.0(prettier@3.10.1)
 
-  apps/web:
+  apps/server:
     dependencies:
+      '@em-money/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@fastify/cookie':
         specifier: ^11.1.5
         version: 11.1.5
       '@fastify/static':
         specifier: ^10.1.12
         version: 10.1.12
-      '@fontsource-variable/geist':
-        specifier: ^5.3.0
-        version: 5.3.0
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
+      fastify:
+        specifier: ^5.12.8
+        version: 5.12.8
+      papaparse:
+        specifier: ^5.7.1
+        version: 5.7.1
+      playwright-core:
+        specifier: ^1.65.1
+        version: 1.65.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      '@types/papaparse':
+        specifier: ^5.5.2
+        version: 5.5.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)(terser@5.51.4)
+
+  apps/web:
+    dependencies:
+      '@em-money/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@fontsource-variable/geist':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -208,18 +242,12 @@ importers:
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
-      fastify:
-        specifier: ^5.12.8
-        version: 5.12.8
       motion:
         specifier: ^14.14.0
         version: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       papaparse:
         specifier: ^5.7.1
         version: 5.7.1
-      playwright-core:
-        specifier: ^1.65.1
-        version: 1.65.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -230,6 +258,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@em-money/server':
+        specifier: workspace:*
+        version: link:../server
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(terser@5.51.4))
@@ -263,6 +294,16 @@ importers:
       vite-plugin-pwa:
         specifier: ^2.0.0
         version: 2.0.0(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(terser@5.51.4))(workbox-build@7.4.1)(workbox-window@7.4.1)
+
+  packages/core:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
 
 packages:
 

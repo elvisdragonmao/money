@@ -1,5 +1,5 @@
-import { recognizeOwnTransfers } from "../../data/ownTransfers.ts";
-import { applyRule, matchKeyword, type Workspace } from "../../data/model.ts";
+import { recognizeOwnTransfers } from "@em-money/core/ownTransfers";
+import { applyRule, matchKeyword, type Workspace } from "@em-money/core/model";
 
 export function reapplyRules(data: Workspace) {
 	let checked = 0,

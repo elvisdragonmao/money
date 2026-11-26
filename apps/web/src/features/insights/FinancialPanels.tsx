@@ -1,5 +1,5 @@
-import { institutionMarks } from "@/data/institutions";
-import { outstandingAdvances } from "@/features/flows/fundFlows";
+import { institutionMarks } from "@/ui/institutions";
+import { outstandingAdvances } from "@em-money/core/fundFlows";
 import { type ReactNode, useState } from "react";
 import {
 	assetSummary,
@@ -16,7 +16,7 @@ import {
 	type FundFlow,
 	type Transaction,
 	type Workspace
-} from "@/data/model";
+} from "@em-money/core/model";
 import Chart, { axis, plotColors, plotGrid, tooltip } from "@/features/insights/Chart";
 import { Badge, Button, Empty, PanelTitle } from "@/ui/components";
 import { dateOffset, duration, inRange, type Period, periodText, usePeriod } from "@/ui/Period";

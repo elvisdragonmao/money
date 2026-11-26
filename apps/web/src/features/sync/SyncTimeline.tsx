@@ -1,5 +1,5 @@
 import { CheckIcon, ClockIcon, XIcon } from "@phosphor-icons/react";
-import { syncSteps, type SyncTrace } from "@/data/syncJob";
+import { syncSteps, type SyncTrace } from "@em-money/core/syncJob";
 import { Badge } from "@/ui/components";
 
 const clock = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });

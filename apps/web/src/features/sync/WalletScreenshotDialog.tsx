@@ -1,6 +1,6 @@
 import { type FormEvent, useRef, useState } from "react";
-import type { Workspace } from "@/data/model";
-import { maxScreenshotBatchBytes, maxScreenshotBytes, maxScreenshots, screenshotTypes, walletNames, type WalletSource } from "@/data/walletImports";
+import type { Workspace } from "@em-money/core/model";
+import { maxScreenshotBatchBytes, maxScreenshotBytes, maxScreenshots, screenshotTypes, walletNames, type WalletSource } from "@em-money/core/walletImports";
 import { Button, Dialog, type Notify } from "@/ui/components";
 
 export type UploadWalletScreenshots = (source: WalletSource, files: File[]) => Promise<{ imported: number; duplicates: number; unreadable: number }>;

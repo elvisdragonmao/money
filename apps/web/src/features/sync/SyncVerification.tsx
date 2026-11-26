@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { api } from "@/data/server";
-import type { SyncChallenge, SyncTrace } from "@/data/syncJob";
+import { api } from "@/api/client";
+import type { SyncChallenge, SyncTrace } from "@em-money/core/syncJob";
 import { formatSyncTime, SyncTimeline } from "@/features/sync/SyncTimeline";
 import { Button, Dialog, Field } from "@/ui/components";
 

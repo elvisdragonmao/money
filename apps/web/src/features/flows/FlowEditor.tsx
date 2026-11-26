@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { currencies, type Account, type FundFlow, fundFlowSchema, type Workspace } from "@/data/model";
-import { flowLabels } from "@/features/flows/fundFlows";
+import { currencies, type Account, type FundFlow, fundFlowSchema, type Workspace } from "@em-money/core/model";
+import { flowLabels } from "@em-money/core/fundFlows";
 import { Button, Dialog, Field, Select } from "@/ui/components";
 
 export default function FlowEditor({ data, initial, close, save }: { data: Workspace; initial?: FundFlow; close: () => void; save: (flow: FundFlow) => void }) {

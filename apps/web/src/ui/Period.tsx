@@ -1,6 +1,6 @@
 import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { createContext, type FormEvent, type ReactNode, useContext, useRef, useState } from "react";
-import { DEMO_DAY, shortDate } from "@/data/model";
+import { DEMO_DAY, shortDate } from "@em-money/core/model";
 import { Button, Field, Select, useDismissDetails } from "@/ui/components";
 
 export type Mode = "day" | "week" | "month" | "custom";

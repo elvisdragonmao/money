@@ -1,6 +1,6 @@
-import { flowsFor } from "@/features/flows/fundFlows";
+import { flowsFor } from "@em-money/core/fundFlows";
 import { recognitionGaps, reviewGroup } from "@/features/review/reviewQueue";
-import { type Workspace } from "@/data/model";
+import { type Workspace } from "@em-money/core/model";
 import { AssetHero, AssetSection, BreakdownPie, BreakdownTree, expenseRows, incomeRows, MealPanel, TrendPanel } from "@/features/insights/FinancialPanels";
 import { Button, PageHead, PanelTitle } from "@/ui/components";
 import { inRange, PeriodPicker, usePeriod } from "@/ui/Period";

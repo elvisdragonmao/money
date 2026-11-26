@@ -1,8 +1,8 @@
-import { flowCode } from "@/data/flowNumbers";
+import { flowCode } from "@em-money/core/flowNumbers";
 import { Fragment, useEffect, useState } from "react";
-import { money, transactionCurrency, shortDate, type FundFlow, type Transaction, type Workspace } from "@/data/model";
+import { money, transactionCurrency, shortDate, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
 import FlowEditor from "@/features/flows/FlowEditor";
-import { flowBalances, flowLabels, flowsFor, linkOf, summarizeFlow } from "@/features/flows/fundFlows";
+import { flowBalances, flowLabels, flowsFor, linkOf, summarizeFlow } from "@em-money/core/fundFlows";
 import { Badge, Button, Empty, PageHead, Search, onRowToggle } from "@/ui/components";
 
 const selections = { all: "全部", open: "未完成", done: "已完成" } as const;

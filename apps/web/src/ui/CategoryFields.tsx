@@ -1,6 +1,6 @@
-import { categories, type Category } from "@/data/model";
-import { subcategories } from "@/data/categories";
-import { Field, Select } from "./components";
+import { categories, type Category } from "@em-money/core/model";
+import { subcategories } from "@em-money/core/categories";
+import { Field, Select } from "@/ui/components";
 export default function CategoryFields({ category, subcategory, onChange }: { category?: Category; subcategory?: string; onChange: (category: Category | undefined, subcategory?: string) => void }) {
 	const options = category ? (subcategories[category] ?? []) : [];
 	return (

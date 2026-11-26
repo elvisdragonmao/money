@@ -1,6 +1,6 @@
-import { subcategories } from "@/data/categories";
+import { subcategories } from "@em-money/core/categories";
 import { type FormEvent, useState } from "react";
-import { categories, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@/data/model";
+import { categories, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
 import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;

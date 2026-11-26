@@ -1,0 +1,727 @@
+/* Sync timeline, flows, spending analysis, ledger and other feature styles; overrides earlier files. */
+.login-form {
+	width: min(100%, 360px);
+	display: grid;
+	gap: 18px;
+	padding: 30px;
+}
+.login-form h1 {
+	font-size: 27px;
+	font-weight: 700;
+	margin: 0;
+}
+.content {
+	min-width: 0;
+}
+.sidebar .sync-error-count {
+	margin-left: auto;
+	min-width: 23px;
+}
+.sidebar .mobile-close {
+	min-width: 46px;
+}
+.settings-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	align-items: start;
+}
+.sync-checklist {
+	padding: 4px 12px;
+}
+.sync-checklist > li + li,
+.sync-live-logs > * + * {
+	border-top: 1px solid var(--line);
+}
+.sync-progress-panel {
+	margin-bottom: 16px;
+}
+.sync-live-logs {
+	padding: 0 15px 8px;
+}
+.sync-log-summary {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	padding: 10px 4px;
+	gap: 6px 10px;
+	font-size: 13px;
+}
+.sync-log-summary .badge {
+	margin-inline-start: auto;
+}
+.sync-log-summary::-webkit-details-marker {
+	display: none;
+}
+.sync-log-detail,
+.sync-log-caret,
+.sync-verification-note,
+.sync-timeline-entry time {
+	color: var(--muted);
+}
+.sync-step-evidence {
+	flex: 0 0 100%;
+	margin-block: 3px 4px;
+	color: var(--muted);
+}
+.sync-step-evidence > div {
+	display: flex;
+	gap: 0 8px;
+	margin-top: 2px;
+}
+.sync-step-evidence dt {
+	flex: 0 0 auto;
+	font-weight: 600;
+}
+.sync-step-evidence dd {
+	min-width: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.sync-source-log[open] .sync-log-caret {
+	transform: rotate(90deg);
+}
+.sync-timeline.timeline {
+	margin: 4px 0 12px;
+	padding-inline: 5px;
+}
+.sync-timeline.timeline > li {
+	position: relative;
+	display: grid;
+	grid-template-columns: 18px minmax(0, 1fr);
+	grid-template-rows: auto;
+	justify-items: stretch;
+	align-items: start;
+	gap: 11px;
+	min-height: 34px;
+}
+.sync-timeline > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	inset-block: 18px -3px;
+	inset-inline-start: 8px;
+	width: 2px;
+	background: var(--color-base-300);
+}
+.sync-timeline .timeline-middle {
+	grid-area: 1 / 1;
+	place-self: start;
+}
+.sync-timeline .timeline-end {
+	grid-area: 1 / 2;
+	place-self: stretch;
+}
+.sync-timeline-node {
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--color-base-300);
+	border-radius: 50%;
+	width: 18px;
+	height: 18px;
+	background: var(--color-base-100);
+	color: var(--color-info);
+	position: relative;
+}
+.sync-timeline-node > span {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.sync-timeline-node[data-tone="success"] {
+	color: var(--color-success);
+	border-color: color-mix(in srgb, var(--color-success) 36%, var(--color-base-300));
+}
+.sync-timeline-node[data-tone="waiting"] {
+	color: var(--color-warning-content);
+	border-color: var(--color-warning);
+}
+.sync-timeline-node[data-tone="error"] {
+	color: var(--color-error);
+	border-color: color-mix(in srgb, var(--color-error) 35%, var(--color-base-300));
+}
+.sync-timeline-entry {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 2px 12px;
+	padding-bottom: 8px;
+	font-size: 13px;
+}
+.sync-timeline-entry time {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.sync-verification-log {
+	border-top: 1px solid var(--line);
+	padding-top: 10px;
+}
+.sync-verification-log > summary {
+	font-weight: 650;
+	color: var(--muted);
+}
+.sync-verification-log .sync-timeline {
+	margin-block: 10px 0;
+	max-height: 244px;
+	overflow-y: auto;
+}
+.clickable-row {
+	cursor: pointer;
+}
+.data-table .sync-caret {
+	width: 40px;
+	min-width: 30px;
+	padding-inline: 4px;
+}
+@media (max-width: 970px) {
+	.work-body > .mobile-toggle {
+		display: inline-flex !important;
+		margin: 12px 16px -8px;
+	}
+}
+@media (max-width: 700px) {
+	.settings-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.treemap-heading {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.treemap-heading > .btn {
+	min-width: 35px;
+	padding-inline: 6px;
+}
+.donut-layout {
+	grid-template-columns: minmax(105px, 145px) minmax(0, 300px);
+	justify-content: center;
+	gap: 16px;
+}
+.donut-legend {
+	max-height: 168px;
+	min-width: 0;
+	overflow: auto;
+	padding-right: 4px;
+}
+.donut-legend li > span {
+	overflow-wrap: anywhere;
+}
+.chart-legend.meal-legend {
+	flex-wrap: wrap;
+	row-gap: 4px;
+	margin-block: 8px;
+}
+.meal-grid {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.asset-section > .goal-panel {
+	margin-bottom: 15px;
+}
+.institution-grid {
+	align-items: start;
+}
+.institution-grid > .amount-list {
+	margin-top: 9px;
+}
+.asset-details[open] .details-caret {
+	transform: rotate(90deg);
+}
+@media (max-width: 575px) {
+	.meal-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.donut-layout {
+		gap: 8px;
+	}
+}
+
+.account-available {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	padding: 18px;
+	margin-bottom: 15px;
+	border-radius: var(--radius-box);
+	background: var(--sidebar);
+	color: var(--color-neutral-content);
+}
+.account-available > div {
+	display: grid;
+	gap: 5px;
+}
+.account-available strong {
+	font-variant-numeric: tabular-nums;
+	font-size: clamp(24px, 3.5vw, 40px);
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+.account-available > div {
+	align-content: start;
+}
+.account-positions .text-link {
+	width: fit-content;
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.accounts-page {
+	font-size: 17px;
+}
+.accounts-page :is(.head-actions .control, .panel-caption, .account-positions .text-link) {
+	font-size: 16px;
+}
+.accounts-table {
+	min-width: 730px;
+}
+.institution-detail > summary {
+	cursor: pointer;
+	min-height: 49px;
+	margin-inline: -14px;
+	padding-inline: 14px;
+}
+.institution-detail > summary:hover {
+	background: var(--color-base-200);
+}
+.institution-name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 7px;
+}
+.institution-mark {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	object-fit: contain;
+}
+.chart-footer {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: auto;
+	padding: 2px 14px 12px;
+}
+.spending-analysis {
+	display: grid;
+	gap: 14px;
+}
+.spending-analysis .panel-title > h2 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.analysis-treemap {
+	height: clamp(245px, 33vw, 390px);
+	margin: 0 14px 12px;
+}
+.spending-analysis .chart-legend {
+	flex-wrap: wrap;
+	row-gap: 4px;
+}
+.analysis-trend {
+	height: 245px;
+}
+.analysis-table.table tbody th {
+	height: auto;
+	background: transparent;
+	border-block: 0;
+	border-bottom: 1px solid #e6eaea;
+}
+.analysis-table.table tr:last-child th {
+	border-bottom: 0;
+}
+.analysis-table .numeric-col {
+	white-space: nowrap;
+}
+.analysis-category {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	min-height: 24px;
+}
+.analysis-category:hover {
+	color: var(--color-primary);
+}
+.analysis-category > i {
+	width: 10px;
+	height: 10px;
+	border-radius: 2px;
+}
+@media (max-width: 575px) {
+	.analysis-table :is(th, td) {
+		padding-inline: 8px;
+	}
+	.analysis-treemap {
+		margin-inline: 9px;
+	}
+}
+.review-table .col-flow {
+	width: 118px;
+}
+.data-table .col-flow {
+	white-space: nowrap;
+}
+.data-table .col-flow .flow-id-link {
+	font-size: inherit;
+}
+.narrow-flow-label {
+	display: none;
+}
+@media (max-width: 575px) {
+	.review-table tbody .col-flow {
+		grid-area: 3 / 3;
+		justify-self: end;
+	}
+	.review-table tbody .col-flow:not(:has(a)) {
+		display: none;
+	}
+	.review-table .narrow-flow-label {
+		display: inline;
+	}
+}
+.flow-id-link {
+	display: block;
+	width: fit-content;
+	font-size: 12px;
+	color: var(--color-primary);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	font-variant-numeric: tabular-nums;
+}
+.review-weekly {
+	display: flex;
+	justify-content: flex-start;
+	margin-bottom: 14px;
+}
+.review-weekly p,
+.review-weekly .stat-card {
+	margin: 0;
+}
+.review-weekly .stat-card {
+	padding: 9px 13px;
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+.review-weekly strong {
+	font-size: 18px;
+	margin: 0;
+}
+.recognition-table {
+	table-layout: fixed;
+	min-width: 680px;
+}
+.recognition-table th:nth-child(1),
+.recognition-table th:nth-child(2) {
+	width: 24%;
+}
+.recognition-table th:nth-child(3),
+.recognition-table th:nth-child(4) {
+	width: 15%;
+}
+.recognition-table td {
+	overflow-wrap: anywhere;
+}
+.recognition-table .rule-new {
+	background: var(--color-base-200);
+}
+.recognition-table .form-error {
+	white-space: normal;
+	padding-top: 3px;
+}
+.transaction-type-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+.transaction-type-group label:focus-within {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+.form-recognition {
+	display: block;
+	color: var(--color-primary);
+	font-size: 13px;
+}
+.flow-toolbar {
+	justify-content: space-between;
+}
+.flow-toolbar > .finder {
+	flex: 1 1 240px;
+	margin: 0;
+}
+.fund-row .fund-name {
+	width: 200px;
+}
+.fund-row .fund-action {
+	width: 65px;
+}
+.fund-row.fund-target > td {
+	background: color-mix(in srgb, var(--color-primary) 7%, var(--color-base-100));
+}
+.fund-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	margin-left: 14px;
+	font-size: 12px;
+	color: var(--muted);
+}
+.fund-meta code {
+	overflow-wrap: anywhere;
+}
+.fund-path {
+	display: grid;
+	align-items: center;
+	gap: 7px;
+	padding-block: 4px;
+}
+.fund-path-two {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+}
+.fund-path-three {
+	grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 0.78fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
+}
+.fund-party {
+	display: grid;
+	place-items: center;
+	text-align: center;
+	padding: 7px 4px;
+	border-radius: var(--radius-field);
+	background: var(--color-base-200);
+	overflow-wrap: anywhere;
+	min-height: 38px;
+}
+.flow-segment {
+	display: grid;
+	text-align: center;
+	gap: 2px;
+	font-size: 12px;
+	min-width: 0;
+	line-height: 1.3;
+}
+.flow-segment strong {
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+.flow-segment small {
+	font-size: 11px;
+}
+.flow-pending {
+	color: var(--color-error);
+}
+.flow-unconfirmed {
+	color: #855520;
+}
+.flow-paid {
+	color: var(--color-success);
+}
+.flow-arrow {
+	position: relative;
+	border-top: 1.5px solid currentColor;
+	margin: 4px 3px;
+	opacity: 0.8;
+}
+.flow-pending .flow-arrow,
+.flow-unconfirmed .flow-arrow {
+	border-top-style: dashed;
+}
+.flow-arrow::after {
+	content: "";
+	position: absolute;
+	width: 7px;
+	height: 7px;
+	border-top: 1.5px solid currentColor;
+	border-right: 1.5px solid currentColor;
+	right: 0;
+	top: -4px;
+	transform: rotate(45deg);
+}
+.fund-detail-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
+}
+.fund-detail .amount-list > div {
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+@media (max-width: 700px) {
+	.flow-table,
+	.flow-table tbody,
+	.flow-table .fund-detail,
+	.flow-table .fund-detail td {
+		display: block;
+		width: 100%;
+	}
+	.flow-table thead {
+		display: none;
+	}
+	.flow-table .fund-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		border-top: 1px solid var(--line);
+	}
+	.flow-table .fund-row > td {
+		width: auto;
+		min-width: 0;
+		padding: 7px;
+		border: 0;
+		height: auto;
+	}
+	.flow-table .fund-path-cell {
+		grid-row: 2;
+		grid-column: 1 / -1;
+		padding-top: 0;
+	}
+	.flow-table .fund-action {
+		grid-row: 1;
+		grid-column: 2;
+	}
+	.fund-path {
+		gap: 4px;
+	}
+	.fund-party,
+	.flow-segment,
+	.flow-segment strong {
+		font-size: 11px;
+	}
+	.flow-segment small {
+		font-size: 10px;
+	}
+}
+
+.workspace-error {
+	margin-block: 12px;
+	padding: 10px 14px;
+	color: var(--color-error-content);
+	background: var(--color-error);
+	border-radius: var(--radius-box);
+}
+
+select:disabled {
+	cursor: not-allowed;
+}
+
+@media (max-width: 575px) {
+	.pagination {
+		flex-wrap: wrap;
+	}
+	.pagination > span {
+		flex-basis: 100%;
+	}
+	.pagination > div {
+		width: 100%;
+		justify-content: flex-end;
+	}
+}
+
+.recognition-table {
+	min-width: 900px;
+}
+.recognition-table th:nth-child(1),
+.recognition-table th:nth-child(2) {
+	width: 22%;
+}
+.recognition-table th:nth-child(3) {
+	width: 14%;
+}
+.recognition-table th:nth-child(4) {
+	width: 22%;
+}
+
+#recognition-rules > .panel-title {
+	flex-wrap: wrap;
+}
+#recognition-rules h2 {
+	white-space: nowrap;
+}
+
+/* All application tables share the same reading and control sizes. */
+.data-table.table :is(th, td, code, .control, .field-control, .row-name, .review-name, .account-name, .flow-id-link, .fund-party, .flow-segment strong, .sync-log-summary, .sync-timeline-entry) {
+	font-size: var(--table-font-size);
+}
+.data-table.table
+	:is(
+		.row-sub,
+		.narrow-row-meta,
+		.badge,
+		.field-label,
+		.fund-meta,
+		.flow-segment,
+		.flow-segment small,
+		.sync-log-detail,
+		.sync-timeline-entry time,
+		.sync-step-evidence,
+		.sync-step-evidence dt,
+		.sync-step-evidence dd
+	) {
+	font-size: var(--table-secondary-font-size);
+}
+.data-table.table :is(.control, .field-control) {
+	height: var(--table-control-height);
+	min-height: var(--table-control-height);
+}
+.data-table.table :is(.control-icon, .control-confirm) {
+	width: var(--table-control-height);
+	min-width: var(--table-control-height);
+}
+.data-table tbody th {
+	min-height: var(--table-row-height);
+	height: var(--table-row-height);
+}
+
+.ledger-table {
+	table-layout: fixed;
+	min-width: 1120px;
+}
+.ledger-table .expand-trigger {
+	display: flex;
+	min-width: 0;
+	width: 100%;
+}
+.ledger-table .expand-trigger .row-name {
+	min-width: 0;
+	flex: 1;
+}
+.ledger-table :is(.ledger-cell-text, .flow-id-link) {
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.ledger-table .inline-row .entry-evidence {
+	min-width: 0;
+}
+
+.account-name {
+	min-width: 0;
+	max-width: 100%;
+}
+.account-name > svg {
+	flex: none;
+}
+.account-name-label {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.review-table .row-identity > div {
+	min-width: 0;
+	max-width: 240px;
+}
+.review-table .col-account .account-name {
+	max-width: 160px;
+}
+.review-table .col-flow .flow-id-link {
+	max-width: 130px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

@@ -1,0 +1,47 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+	themes: false;
+	include: button, badge, checkbox, input, select, fileinput, table, modal, progress, card, tab, radio, fieldset, tooltip, timeline;
+	logs: false;
+}
+@plugin "daisyui/theme" {
+	name: "ledger";
+	default: true;
+	color-scheme: light;
+	--color-base-100: #ffffff;
+	--color-base-200: #f1f2ed;
+	--color-base-300: #dbe1e2;
+	--color-base-content: #1f2933;
+	--color-primary: #3e6f7c;
+	--color-primary-content: #ffffff;
+	--color-secondary: #546850;
+	--color-secondary-content: #fff;
+	--color-accent: #b75b45;
+	--color-accent-content: #fff;
+	--color-neutral: #1f2933;
+	--color-neutral-content: #f3f6f6;
+	--color-info: #3e6f7c;
+	--color-info-content: #fff;
+	--color-success: #38634e;
+	--color-success-content: #fff;
+	--color-warning: #f2d6a7;
+	--color-warning-content: #693f12;
+	--color-error: #a34c40;
+	--color-error-content: #fff;
+	--radius-selector: 0.5rem;
+	--radius-field: 0.5rem;
+	--radius-box: 0.75rem;
+	--size-selector: 0.25rem;
+	--size-field: 0.25rem;
+	--border: 1px;
+	--depth: 0;
+	--noise: 0;
+}
+
+/* Order matters: later files override earlier ones. Keep this order when moving rules. */
+@import "./base.css";
+@import "./controls.css";
+@import "./panels.css";
+@import "./login-responsive.css";
+@import "./refresh.css";
+@import "./features.css";

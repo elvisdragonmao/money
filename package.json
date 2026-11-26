@@ -2,15 +2,15 @@
 	"name": "em-money",
 	"private": true,
 	"scripts": {
-		"bank:authorize": "pnpm --filter @em-money/web bank:authorize",
-		"bank:import-credentials": "pnpm --filter @em-money/web bank:import-credentials",
+		"bank:authorize": "pnpm --filter @em-money/server bank:authorize",
+		"bank:import-credentials": "pnpm --filter @em-money/server bank:import-credentials",
 		"build": "pnpm --filter @em-money/web build",
 		"dev": "pnpm --filter @em-money/web dev",
 		"format": "prettier --write .",
 		"preview": "pnpm --filter @em-money/web preview",
-		"start": "pnpm --filter @em-money/web start",
-		"test": "pnpm --filter @em-money/web test",
-		"typecheck": "pnpm --filter @em-money/web typecheck"
+		"start": "pnpm --filter @em-money/server start",
+		"test": "pnpm --filter @em-money/server test",
+		"typecheck": "pnpm -r typecheck"
 	},
 	"devDependencies": {
 		"prettier": "^3.10.1",

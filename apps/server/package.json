@@ -1,0 +1,32 @@
+{
+	"name": "@em-money/server",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./vite": "./src/ai/vitePlugin.ts"
+	},
+	"scripts": {
+		"bank:authorize": "node --env-file-if-exists=.env src/cli/authorizeBank.ts",
+		"bank:import-credentials": "node --env-file-if-exists=.env src/cli/importCredentials.ts",
+		"start": "node --env-file-if-exists=.env src/main.ts",
+		"test": "node --test test/*.test.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@em-money/core": "workspace:*",
+		"@fastify/cookie": "^11.1.5",
+		"@fastify/static": "^10.1.12",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"fastify": "^5.12.8",
+		"papaparse": "^5.7.1",
+		"playwright-core": "^1.65.1",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.6",
+		"@types/papaparse": "^5.5.2",
+		"typescript": "^7.0.2",
+		"vite": "^8.3.8"
+	}
+}

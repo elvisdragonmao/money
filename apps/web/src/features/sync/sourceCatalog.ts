@@ -1,5 +1,5 @@
-import type { Source } from "@/data/model";
-import type { SyncMethods } from "@/data/syncJob";
+import type { Source } from "@em-money/core/model";
+import type { SyncMethods } from "@em-money/core/syncJob";
 
 export const ipassMoneySource: Source = {
 	id: "ipass",

@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState } from "react";
-import { categories, money, shortDate, standardAmount, type Workspace } from "@/data/model";
+import { categories, money, shortDate, standardAmount, type Workspace } from "@em-money/core/model";
 import Chart, { axis, plotGrid, tooltip } from "@/features/insights/Chart";
 import { expenseRows, groupRows } from "@/features/insights/FinancialPanels";
 import { Empty, PageHead, PanelTitle } from "@/ui/components";

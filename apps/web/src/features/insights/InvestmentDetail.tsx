@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { InvestmentSnapshot } from "@/data/investments";
-import { money, type Account } from "@/data/model";
+import type { InvestmentSnapshot } from "@em-money/core/investments";
+import { money, type Account } from "@em-money/core/model";
 import { Button, Pagination } from "@/ui/components";
 
 const shares = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 6 });

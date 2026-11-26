@@ -1,7 +1,7 @@
-import { flowCode } from "@/data/flowNumbers";
+import { flowCode } from "@em-money/core/flowNumbers";
 import { useState } from "react";
-import { type Transaction, type Workspace } from "@/data/model";
-import { allowedFlowSides, flowLabels, flowsFor, linkOf } from "./fundFlows";
+import { type Transaction, type Workspace } from "@em-money/core/model";
+import { allowedFlowSides, flowLabels, flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { Checkbox, Field, Select } from "@/ui/components";
 
 export default function AdvanceLinkFields({ row, data }: { row: Transaction; data: Workspace }) {
