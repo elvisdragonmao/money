@@ -601,7 +601,6 @@ test("does not confuse excluded accounts, wallet withdrawals or withdrawal fees 
 	data.transactions = [
 		{ ...base, id: "mom", account: "mom" },
 		{ ...base, id: "fee", name: "跨行提款手續費" },
-		{ ...base, id: "deposit", name: "現金存款", kind: "income" },
 		{ ...base, id: "wallet", name: "LINE Pay 提領", kind: "income" },
 		{ ...base, id: "crypto", name: "ether.fi withdrawal", investmentAction: "withdrawal" },
 		{ ...base, id: "waiting", status: "waiting" },
@@ -685,4 +684,29 @@ test("keeps repeated identical wallet purchases in one batch and still deduplica
 	assert.deepEqual(again.result, { imported: 0, duplicates: 2 });
 	const single = importWallet(emptyWorkspace(), "jkpay", [coffee], "MCP 匯入");
 	assert.equal(single.data.transactions[0].id, first.data.transactions.find(row => row.id === single.data.transactions[0].id)?.id, "the first occurrence keeps its previous id");
+});
+
+test("treats cash deposits as money moving from 隨身現金 to the bank, not income", async () => {
+	const { recognizeOwnTransfers } = await import("@em-money/core/ownTransfers");
+	const { balanceFor, totals } = await import("@em-money/core/model");
+	const data = emptyWorkspace();
+	data.accounts[0].balance = 5000;
+	data.accounts.push({ id: "bank", name: "國泰", type: "銀行帳戶", source: "cathay", currency: "TWD", balance: 30000, tone: "blue" });
+	const credit = { date: "2026-11-21", kind: "income" as const, status: "pending" as const, account: "bank" };
+	data.transactions = [
+		{ ...credit, id: "cash", name: "現金", amount: 2200, bankFields: { 摘要: "現金" } },
+		{ ...credit, id: "cd", name: "CD存款", amount: 800 },
+		{ ...credit, id: "withdrawal", name: "現金提", amount: 1000, kind: "expense" },
+		{ ...credit, id: "transfer", name: "轉帳存", amount: 7000 },
+		{ ...credit, id: "interest", name: "存款息", amount: 2 }
+	];
+	const result = recognizeOwnTransfers(data);
+	const paired = result.transactions.filter(row => row.flowLink?.side === "pair").map(row => row.id);
+	assert.deepEqual(paired.toSorted(), ["cash", "cd", "withdrawal"]);
+	const cash = result.accounts.find(account => account.id === "cash")!;
+	assert.equal(balanceFor(cash, result.transactions), 5000 - 2200 - 800 + 1000);
+	assert.equal(result.flowCases!.find(flow => flow.origin === "cash")?.fromAccount, "cash");
+	const done = result.transactions.map(row => ({ ...row, status: "done" as const }));
+	assert.equal(totals(done, result.accounts, result.flowCases).income, 7000 + 2, "only the transfer and interest are income");
+	assert.deepEqual(recognizeOwnTransfers(result), result, "recognition is idempotent");
 });

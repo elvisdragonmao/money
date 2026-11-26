@@ -294,8 +294,10 @@ export function balanceFor(account: Account, rows: Transaction[]) {
 	return tidyAmount(
 		rows.reduce((balance, row) => {
 			if (row.skip || row.externalCurrency || row.status === "waiting") return balance;
-			// Imported bank balances already include the debit. Only credit its cash leg.
-			if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id) return balance + row.peer.amount;
+			// Imported bank balances already include the bank side. Only apply its cash leg: a withdrawal (bank debit)
+			// adds the cash, a deposit (bank credit) takes it away.
+			if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id)
+				return balance + (row.kind === "income" ? -row.peer.amount : row.peer.amount);
 			if (!row.manual || row.status !== "done") return balance;
 			if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
 			if (row.account !== account.id) return balance;
