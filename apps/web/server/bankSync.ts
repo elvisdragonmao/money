@@ -1,3 +1,5 @@
+import { recognizeOwnTransfers } from "../src/data/ownTransfers.ts";
+import { recoverAccountNumbers } from "./accountNumbers.ts";
 import { cashSnapshotSchema } from "../src/data/cash.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -55,6 +57,10 @@ const stmtSchema = z
 			.array(
 				z.object({
 					key: accountId,
+					number: z
+						.string()
+						.regex(/^\d{8,20}$/)
+						.optional(),
 					name: z.string().trim().min(1).max(80),
 					type: accountKind.default("銀行帳戶"),
 					currency: z.enum(currencies),
@@ -182,6 +188,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		accounts.set(id, {
 			id,
 			name: existing?.name ?? item.name,
+			number: item.number ?? existing?.number,
 			type: item.type,
 			currency: item.currency,
 			source: bank,
@@ -266,7 +273,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		rows.set(id, applyRule(row, data.rules));
 		added++;
 	}
-	return { data: { ...data, accounts: [...accounts.values()], transactions: [...rows.values()] }, added, duplicates, updated };
+	return { data: recognizeOwnTransfers(recoverAccountNumbers({ ...data, accounts: [...accounts.values()], transactions: [...rows.values()] })), added, duplicates, updated };
 }
 export function applySync(data: Workspace, results: { bank: BankId; outcome: BankOutcome; trace?: SyncTrace }[], trigger: "manual" | "scheduled") {
 	let updated = data;

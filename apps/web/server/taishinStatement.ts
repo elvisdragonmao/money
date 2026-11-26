@@ -155,7 +155,9 @@ export async function readTaishinStatement(page: Page, progress?: SyncStepReport
 			await modal.waitFor({ state: "hidden", timeout: 5000 });
 		}
 		progress?.("statement_verified", { expected: `${sources.length} 筆已載入交易`, observed: `已核對清單與逐筆明細，本次範圍共 ${transactions.length} 筆` });
-		return { statement: bankStatement({ accounts: [{ key, name: "台新 Richart 臺幣帳戶", currency: "TWD", balanceMinor: Math.round(balance * 100) }], transactions }) };
+		return {
+			statement: bankStatement({ accounts: [{ key, number: number.replace(/^0+/, ""), name: "台新 Richart 臺幣帳戶", currency: "TWD", balanceMinor: Math.round(balance * 100) }], transactions })
+		};
 	} finally {
 		page.off("response", capture);
 	}

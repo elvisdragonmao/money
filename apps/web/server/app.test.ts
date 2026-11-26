@@ -1439,3 +1439,112 @@ test("classifies investment yield and interest while preserving source investmen
 	assert.deepEqual(result.transactions[3], data.transactions[3]);
 	assert.equal(reapplyRules(parsed).changed, 0);
 });
+
+test("pairs reciprocal own-account transfers without matching unrelated same-amount transactions", async () => {
+	const { recognizeOwnTransfers } = await import("../src/data/ownTransfers.ts");
+	const { emptyWorkspace } = await import("./bankSync.ts");
+	const { totals } = await import("../src/data/model.ts");
+	const { flowBalances } = await import("../src/features/flows/fundFlows.ts");
+	const data = emptyWorkspace();
+	data.accounts = [
+		{ id: "a", name: "郵局 A", number: "111111110011", source: "post", type: "銀行帳戶", currency: "TWD", balance: 1000, tone: "blue" },
+		{ id: "b", name: "郵局 B", number: "222222220022", source: "post", type: "銀行帳戶", currency: "TWD", balance: 2000, tone: "blue", excludeFromAssets: true }
+	];
+	const out = {
+		id: "out",
+		date: "2026-11-26",
+		time: "12:34:01",
+		name: "網路轉帳",
+		bankFields: { 備註: "822-000222222220022" },
+		amount: 500,
+		account: "a",
+		kind: "expense" as const,
+		status: "pending" as const
+	};
+	const incoming = { ...out, id: "in", time: "12:35", account: "b", kind: "income" as const, bankFields: { 備註: "1111****0011" } };
+	data.transactions = [out, incoming];
+	const paired = recognizeOwnTransfers(data);
+	assert.equal(paired.flowCases?.length, 1);
+	const id = paired.flowCases![0].id;
+	assert.deepEqual(paired.transactions[0].flowLink, { id, side: "out" });
+	assert.deepEqual(paired.transactions[1].flowLink, { id, side: "in" });
+	assert.equal(paired.transactions[0].kind, "expense");
+	assert.equal(paired.transactions[1].kind, "income");
+	assert.equal(paired.transactions[0].status, "pending");
+	assert.equal(paired.transactions[1].status, "pending");
+	assert.equal(data.transactions[0].flowLink, undefined);
+	assert.equal(recognizeOwnTransfers(paired).flowCases?.length, 1);
+	const done = { ...paired, transactions: paired.transactions.map(row => ({ ...row, status: "done" as const })) };
+	assert.deepEqual(totals(done.transactions, done.accounts, done.flowCases), { income: 0, expense: 0, net: 0 });
+	assert.equal(flowBalances(done, done.flowCases!).get(id)?.out, 500);
+	assert.equal(flowBalances(done, done.flowCases!).get(id)?.in, 500);
+	for (const transactions of [
+		[out, incoming, { ...incoming, id: "ambiguous" }],
+		[{ ...out, bankFields: { 備註: "999999999999" } }, incoming],
+		[out, { ...incoming, amount: 501 }],
+		[out, { ...incoming, time: "14:00" }],
+		[out, { ...incoming, status: "done" as const }],
+		[{ ...out, unlinkedFlow: true }, incoming],
+		[
+			{ ...out, bankFields: { 備註: "999999999999" } },
+			{ ...incoming, bankFields: { 備註: "888888888888" } }
+		]
+	])
+		assert.equal(recognizeOwnTransfers({ ...data, transactions }).flowCases?.length ?? 0, 0);
+	assert.equal(recognizeOwnTransfers({ ...data, accounts: data.accounts.map(a => (a.id === "b" ? { ...a, currency: "USD" as const } : a)) }).flowCases?.length ?? 0, 0);
+});
+
+test("recovers old bank account numbers only when the stored account identity verifies them", async () => {
+	const { createHash } = await import("node:crypto");
+	const { recoverAccountNumbers } = await import("./accountNumbers.ts");
+	const { emptyWorkspace } = await import("./bankSync.ts");
+	const number = "00650990000764",
+		key = createHash("sha256")
+			.update("post-twd:" + number)
+			.digest("hex");
+	const id =
+		"bank-" +
+		createHash("sha256")
+			.update(JSON.stringify(["post", key]))
+			.digest("hex")
+			.slice(0, 32);
+	const data = emptyWorkspace();
+	data.accounts = [
+		{ id, name: "存簿 0764", type: "銀行帳戶", source: "post", currency: "TWD", balance: 10, tone: "blue" },
+		{ id: "fake", name: "存簿 0764", type: "銀行帳戶", source: "post", currency: "TWD", balance: 10, tone: "blue" }
+	];
+	data.transactions = [{ id: "one", name: "轉帳", bankFields: { 備註: number }, date: "2026-11-26", amount: 10, account: "fake", kind: "expense", status: "pending" }];
+	const recovered = recoverAccountNumbers(data);
+	assert.equal(recovered.accounts[0].number, number);
+	assert.equal(recovered.accounts[1].number, undefined);
+	assert.equal(data.accounts[0].number, undefined);
+});
+
+test("recognizes own transfers as soon as the second account is imported and remains idempotent", async () => {
+	const { emptyWorkspace, importStatement } = await import("./bankSync.ts");
+	const a = "111111110011",
+		b = "222222220022";
+	const first = importStatement(
+		emptyWorkspace(),
+		"post",
+		bankStatement({
+			accounts: [{ key: "a", number: a, name: "存簿 A", currency: "TWD", balanceMinor: 10000 }],
+			transactions: [{ id: "out", account: "a", date: "2026-11-26", time: "17:54", memo: "網路轉帳", amountMinor: -50000, bankFields: { 摘要: "網路轉帳", 備註: b } }]
+		})
+	);
+	assert.equal(first.data.flowCases?.length ?? 0, 0);
+	const statement = bankStatement({
+		accounts: [{ key: "b", number: b, name: "存簿 B", currency: "TWD", balanceMinor: 50000 }],
+		transactions: [{ id: "in", account: "b", date: "2026-11-26", time: "17:54", memo: "網路轉帳", amountMinor: 50000, bankFields: { 摘要: "網路轉帳", 備註: a } }]
+	});
+	const second = importStatement(first.data, "post", statement);
+	assert.equal(second.data.flowCases?.length, 1);
+	assert.equal(second.data.transactions[0].flowLink?.id, second.data.transactions[1].flowLink?.id);
+	assert.equal(second.data.transactions[0].status, "pending");
+	assert.equal(second.data.transactions[1].status, "pending");
+	const repeated = importStatement(second.data, "post", statement);
+	assert.equal(repeated.duplicates, 1);
+	assert.equal(repeated.added, 0);
+	assert.equal(repeated.data.flowCases?.length, 1);
+	assert.equal(repeated.data.transactions.length, 2);
+});

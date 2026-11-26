@@ -122,7 +122,7 @@ export async function readCathayStatement(page: Page, progress?: SyncStepReporte
 			const key = createHash("sha256").update(`cathay-twd:${number}`).digest("hex");
 			const name = nickname?.trim().slice(0, 80) || `臺幣帳戶 · ${number.slice(-4)}`;
 			if (total === 0) {
-				if (!accounts.some(account => account.key === key)) accounts.push({ key, name, type: "銀行帳戶", currency: "TWD" });
+				if (!accounts.some(account => account.key === key)) accounts.push({ key, number, name, type: "銀行帳戶", currency: "TWD" });
 				progress?.("statement_verified", { expected: accountExpected, observed: "官方顯示 0 筆" });
 				continue;
 			}
@@ -139,7 +139,14 @@ export async function readCathayStatement(page: Page, progress?: SyncStepReporte
 			if (rows?.length !== total) return fail(`${total} 筆國泰交易明細`, "國泰明細筆數與銀行標示不符");
 
 			const newest = rows.toSorted((left, right) => right.date.localeCompare(left.date) || (right.time ?? "").localeCompare(left.time ?? ""))[0];
-			const balance = { key, name, type: "銀行帳戶" as const, currency: "TWD" as const, balanceMinor: updatesBalance && Number.isSafeInteger(newest.balanceMinor) ? newest.balanceMinor : undefined };
+			const balance = {
+				key,
+				number,
+				name,
+				type: "銀行帳戶" as const,
+				currency: "TWD" as const,
+				balanceMinor: updatesBalance && Number.isSafeInteger(newest.balanceMinor) ? newest.balanceMinor : undefined
+			};
 			const existing = accounts.findIndex(account => account.key === key);
 			if (existing < 0) accounts.push(balance);
 			else accounts[existing] = balance;

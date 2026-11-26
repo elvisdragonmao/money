@@ -69,7 +69,14 @@ export async function readLineStatement(page: Page, progress?: SyncStepReporter,
 	const end = selected?.at(-1)?.end ?? cathayQueryRanges({ mode: "month" })[0].end;
 	if (start < availableStart) return fail("最近 30 天的交易紀錄", "LINE Bank 友善網銀僅提供最近 30 天，較早紀錄請手動匯入");
 	if (!data.txLst.length)
-		return { statement: bankStatement({ accounts: [{ key: "default-twd", name: data.acctNick, currency: "TWD", balanceMinor: Math.round(data.acctBal * 100) }], transactions: [] }) };
+		return {
+			statement: bankStatement({
+				accounts: [
+					{ key: "default-twd", number: /^\d{8,20}$/.test(choices[0].value) ? choices[0].value : undefined, name: data.acctNick, currency: "TWD", balanceMinor: Math.round(data.acctBal * 100) }
+				],
+				transactions: []
+			})
+		};
 	const table = page.locator("table:visible");
 	await table.first().waitFor({ timeout: 7000 });
 	const grids = await readDepositTables(table);
@@ -95,5 +102,12 @@ export async function readLineStatement(page: Page, progress?: SyncStepReporter,
 		return [{ ...row, account: "default-twd", posted: date, bankFields }];
 	});
 	progress?.("statement_verified", { expected: `${data.totTxCnt} 筆最近 30 天交易`, observed: `已核對 ${rows.length} 筆，匯入期間 ${start} ～ ${end}` });
-	return { statement: bankStatement({ accounts: [{ key: "default-twd", name: data.acctNick, currency: "TWD", balanceMinor: Math.round(data.acctBal * 100) }], transactions }) };
+	return {
+		statement: bankStatement({
+			accounts: [
+				{ key: "default-twd", number: /^\d{8,20}$/.test(choices[0].value) ? choices[0].value : undefined, name: data.acctNick, currency: "TWD", balanceMinor: Math.round(data.acctBal * 100) }
+			],
+			transactions
+		})
+	};
 }

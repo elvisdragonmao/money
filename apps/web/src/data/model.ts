@@ -31,6 +31,10 @@ export const DEMO_DAY = "2026-11-24";
 export const accountSchema = z.object({
 	id: z.string(),
 	name: z.string().trim().min(1),
+	number: z
+		.string()
+		.regex(/^\d{8,20}$/)
+		.optional(),
 	type: z.enum(["銀行帳戶", "信用卡", "電子支付", "現金", "投資"]),
 	currency: z.enum(currencies),
 	balance: z.number(),
@@ -58,7 +62,9 @@ export const fundFlowSchema = z.object({
 	expectedIn: z.number().nonnegative(),
 	expectedOut: z.number().nonnegative(),
 	externalPaid: z.number().nonnegative().optional(),
-	origin: z.string().optional()
+	origin: z.string().optional(),
+	automatic: z.boolean().optional(),
+	matchReason: z.string().optional()
 });
 const fundLinkSchema = z.object({
 	id: z.string(),

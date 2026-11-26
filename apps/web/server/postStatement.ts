@@ -92,7 +92,7 @@ export async function readPostStatement(page: Page, progress?: SyncStepReporter,
 		const key = createHash("sha256")
 			.update("post-twd:" + account.number)
 			.digest("hex");
-		outputAccounts.push({ key, name: `中華郵政存簿 · ${account.number.slice(-4)}`, type: "銀行帳戶", currency: "TWD", balanceMinor: account.balanceMinor });
+		outputAccounts.push({ key, number: account.number, name: `中華郵政存簿 · ${account.number.slice(-4)}`, type: "銀行帳戶", currency: "TWD", balanceMinor: account.balanceMinor });
 		for (const period of periods) {
 			await openQuery(page);
 			await page.locator('input[name="PB_ACTNO"]').click();

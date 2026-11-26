@@ -1,3 +1,5 @@
+import { recoverAccountNumbers } from "./accountNumbers.ts";
+import { recognizeOwnTransfers } from "../src/data/ownTransfers.ts";
 import { syncRangeSchema } from "../src/data/syncRange.ts";
 import cookie from "@fastify/cookie";
 import serveStatic from "@fastify/static";
@@ -68,6 +70,9 @@ export async function createApp(config: {
 	const database = openWorkspace(config.path, emptyWorkspace());
 	const sources = new Set(database.read().data.sources.map(source => source.id));
 	if (bankIds.some(id => !sources.has(id))) database.change(withRegisteredSources);
+	const original = database.read().data;
+	const recognized = recognizeOwnTransfers(recoverAccountNumbers(original));
+	if (JSON.stringify(original) !== JSON.stringify(recognized)) database.change(() => recognized);
 	const unlocked = new Map<string, { key: Buffer; expires: number; timer: NodeJS.Timeout }>();
 	function forget(owner: string) {
 		const entry = unlocked.get(owner);
@@ -121,7 +126,11 @@ export async function createApp(config: {
 	app.get("/api/oauth/etherfi/callback", (request, reply) => {
 		const query = z.object({ state: z.string().min(32).max(256), code: z.string().min(1).max(4096).optional(), error: z.string().max(200).optional() }).parse(request.query);
 		if (!completeEtherfiAuthorization(query.state, query.error ? undefined : query.code)) return reply.code(400).send({ error: "這次回呼已處理或已失效，請回到帳本查看資料同步結果" });
-		return reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").type("text/plain; charset=utf-8").send(query.code && !query.error ? "已收到 ether.fi 授權，請返回帳本查看同步進度。可以關閉此頁。" : "ether.fi 授權未完成，請返回帳本查看。" );
+		return reply
+			.header("Cache-Control", "no-store")
+			.header("Referrer-Policy", "no-referrer")
+			.type("text/plain; charset=utf-8")
+			.send(query.code && !query.error ? "已收到 ether.fi 授權，請返回帳本查看同步進度。可以關閉此頁。" : "ether.fi 授權未完成，請返回帳本查看。");
 	});
 	app.get("/api/health", () => ({ ok: true }));
 	app.get("/api/session", request => {
@@ -280,16 +289,22 @@ export async function createApp(config: {
 					step("start");
 					const requested = scope.range?.mode === "custom" ? `${scope.range.start} ～ ${scope.range.end}` : { all: "全部可查紀錄", week: "本週", month: "本月" }[scope.range?.mode ?? "all"];
 					step("range_requested", { expected: "本次要求的匯入範圍", observed: requested + "（臺北時間）" });
-					const verification = tracking?.verify(bank, step) ?? (["etherfi", "paypal", "wise"].includes(bank) && unattendedKey ? {
-						signal: unattendedController.signal, step, oauthRedirectUrl: `${config.origin}/api/oauth/etherfi/callback`,
-						credentials: () => vault.credentials(unattendedKey!)[bank],
-						saveCredentials: credentials => {
-							if (database.read().data.sources.some(source => source.id === bank && source.status === "off")) throw new Error("來源已撤銷連線");
-							const current = vault.credentials(unattendedKey!);
-							vault.store(unattendedKey!, { ...current, [bank]: { ...current[bank], ...credentials } });
-						},
-						ask: async () => undefined
-					} : undefined);
+					const verification =
+						tracking?.verify(bank, step) ??
+						(["etherfi", "paypal", "wise"].includes(bank) && unattendedKey
+							? {
+									signal: unattendedController.signal,
+									step,
+									oauthRedirectUrl: `${config.origin}/api/oauth/etherfi/callback`,
+									credentials: () => vault.credentials(unattendedKey!)[bank],
+									saveCredentials: credentials => {
+										if (database.read().data.sources.some(source => source.id === bank && source.status === "off")) throw new Error("來源已撤銷連線");
+										const current = vault.credentials(unattendedKey!);
+										vault.store(unattendedKey!, { ...current, [bank]: { ...current[bank], ...credentials } });
+									},
+									ask: async () => undefined
+								}
+							: undefined);
 					const read = await config.readBank(bank, verification, step, scope.range).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
 					const outcome =
 						"statement" in read

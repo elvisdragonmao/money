@@ -68,7 +68,14 @@ export async function readChinatrustStatement(page: Page, progress?: SyncStepRep
 			const key = hash("chinatrust-twd:" + account.number);
 			const amount = account.balance.replaceAll(",", "");
 			if (!/^\d+(?:\.\d{1,2})?$/.test(amount)) return fail("帳戶餘額", "中國信託的帳戶餘額無法辨識");
-			accounts.push({ key, name: `${account.name || "臺幣帳戶"} · ${account.number.slice(-4)}`, type: "銀行帳戶", currency: "TWD", balanceMinor: Math.round(Number(amount) * 100) });
+			accounts.push({
+				key,
+				number: account.number,
+				name: `${account.name || "臺幣帳戶"} · ${account.number.slice(-4)}`,
+				type: "銀行帳戶",
+				currency: "TWD",
+				balanceMinor: Math.round(Number(amount) * 100)
+			});
 			await accountBox.locator(".dropdown-toggle").click();
 			await options.filter({ hasText: account.number }).click({ timeout: 5000 });
 			if ((await accountBox.locator("input").inputValue()).replace(/\D/g, "") !== account.number) return fail("已選取的臺幣活存帳號", "中國信託未切換到所選帳戶");
