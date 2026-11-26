@@ -330,7 +330,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 			<section className="panel later-panel">
 				<PanelTitle>同步紀錄</PanelTitle>
 				<div className="overflow-x-auto">
-					<table className="table table-sm data-table">
+					<table className="table data-table sync-history-table">
 						<thead>
 							<tr>
 								<th scope="col" className="sync-caret" />

@@ -3536,3 +3536,36 @@ select:disabled {
 		justify-content: flex-end;
 	}
 }
+
+/* Keep compact row spacing without shrinking the reading and editing text. */
+:is(.recognition-table, .sync-history-table).table,
+:is(.recognition-table, .sync-history-table).table :is(th, td, code, .field-control, .badge, .control) {
+	font-size: 16px;
+}
+.recognition-table {
+	min-width: 900px;
+}
+.recognition-table th:nth-child(1),
+.recognition-table th:nth-child(2) {
+	width: 22%;
+}
+.recognition-table th:nth-child(3) {
+	width: 14%;
+}
+.recognition-table th:nth-child(4) {
+	width: 22%;
+}
+.recognition-table .field-control {
+	height: 38px;
+	min-height: 38px;
+}
+
+.sync-history-table :is(.sync-log-summary, .sync-log-detail, .sync-timeline-entry, .sync-timeline-entry time, .sync-step-evidence, .sync-step-evidence dt, .sync-step-evidence dd) {
+	font-size: 16px;
+}
+#recognition-rules > .panel-title {
+	flex-wrap: wrap;
+}
+#recognition-rules h2 {
+	white-space: nowrap;
+}
