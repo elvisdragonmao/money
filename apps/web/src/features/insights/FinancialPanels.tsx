@@ -516,14 +516,17 @@ function HistoryChart({ data, title, balance, span, accountIds }: { data: Worksp
 	const stride = span === "month" ? 5 : 30;
 	const dates = Array.from({ length: steps }, (_, i) => dateOffset(today, -(steps - 1 - i) * stride));
 	const values = dates.map(date => {
-		const later = data.transactions.filter(row => row.date > date && row.date <= today && row.status === "done" && !row.skip && !isFlowTransfer(row));
+		// Balances already include unreviewed imported rows, so every booked row since `date` is backed out.
+		const later = data.transactions.filter(row => row.date > date && row.date <= today && row.status !== "waiting" && !row.skip);
 		const delta = accountIds
 			? later.reduce((sum, row) => {
-					const direct = accountIds.includes(row.account) ? standardAmount(row, data.accounts) * (row.kind === "income" || row.kind === "repayment" ? 1 : -1) : 0;
-					const incoming = row.peer && accountIds.includes(row.peer.account) ? row.peer.amount * rates[data.accounts.find(account => account.id === row.peer?.account)?.currency ?? "TWD"] : 0;
-					return sum + direct + incoming;
+					// Transfers between own accounts and cash withdrawals or deposits move money in or out of a single account.
+					const direction = row.kind === "income" || row.kind === "repayment" || row.flowLink?.side === "in" ? 1 : -1;
+					const direct = accountIds.includes(row.account) ? standardAmount(row, data.accounts) * direction : 0;
+					const peer = row.peer && accountIds.includes(row.peer.account) ? -direction * row.peer.amount * rates[data.accounts.find(account => account.id === row.peer?.account)?.currency ?? "TWD"] : 0;
+					return sum + direct + peer;
 				}, 0)
-			: totals(later, data.accounts, data.flowCases).net;
+			: totals(later, data.accounts, data.flowCases, "actual").net;
 		return Math.round(balance - delta);
 	});
 	return (

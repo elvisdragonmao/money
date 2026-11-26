@@ -25,7 +25,7 @@ import {
 	WalletIcon,
 	XIcon
 } from "@phosphor-icons/react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
 	type Account,
 	type FundFlow,
@@ -112,7 +112,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	const requested = params.get("view") as ReviewView;
 	const [view, setView] = useState<ReviewView>(Object.hasOwn(reviewViews, requested) ? requested : "open");
 	const status = view === "waiting" ? "waiting" : view === "done" ? "done" : "pending";
-	const { period, today } = usePeriod();
+	const { period, today, setPeriod } = usePeriod();
 	const [query, setQuery] = useState("");
 	const [type, setType] = useState("");
 	const [accountId, setAccountId] = useState("");
@@ -123,13 +123,21 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	});
 	const [page, setPage] = useState(0);
 	const [pageSize, setPageSize] = usePageSize();
+	// A link to a processed row outside the period moves the period to that row's month.
+	const linkedItem = params.get("item");
+	useEffect(() => {
+		const row = linkedItem && data.transactions.find(item => item.id === linkedItem);
+		if (row && row.status === "done" && !inRange(row.date, period)) setPeriod(preset("month", row.date));
+		// Only when the link is opened, not whenever the period changes afterwards.
+	}, [linkedItem]);
 	const filter = useRef<HTMLDetailsElement>(null);
 	useDismissDetails(filter);
 	const { accounts, transactions } = data;
 	const latestSync = data.runs[0]?.date;
 	const flows = flowsFor(data);
 
-	const cases = transactions.filter(row => inRange(row.date, period) && (row.status !== "done" || row.review));
+	// Unfinished rows are listed whatever the period, matching the sidebar count; 已處理 follows the period.
+	const cases = transactions.filter(row => (row.status !== "done" || row.review) && (row.status !== "done" || inRange(row.date, period)));
 	const gaps = new Map(cases.map(row => [row.id, recognitionGaps(row, flows)]));
 	const group = (row: Transaction) => reviewGroup(row, gaps.get(row.id) ?? []);
 	const confirmable = (row: Transaction) => group(row) === "audit";

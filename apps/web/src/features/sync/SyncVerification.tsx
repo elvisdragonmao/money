@@ -27,7 +27,7 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 		}
 	}
 	return (
-		<Dialog title={`${name} · ${label}`} close={() => void respond()}>
+		<Dialog title={`${name} · ${label}`} close={() => void respond()} dismissible={false}>
 			<form
 				className="dialog-form"
 				onSubmit={event => {

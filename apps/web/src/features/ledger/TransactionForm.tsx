@@ -122,9 +122,10 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const parsed = infer(name.trim());
 		const detectedMode = !existing && parsed.mode;
 		if (detectedMode) choose(detectedMode);
-		if (rule?.category || parsed.category) setCategory(rule?.category ?? parsed.category!);
+		// On an existing row, recognition only fills a category or subcategory that is still empty.
+		if ((rule?.category || parsed.category) && (!existing || !category)) setCategory(rule?.category ?? parsed.category!);
 		const child = rule?.category === "餐飲" ? (rule.applySubcategory ? (rule.subcategory ?? rule.meal) : parsed.meal) : (rule?.subcategory ?? parsed.meal);
-		if (child) setMeal(child);
+		if (child && (!existing || !meal)) setMeal(child);
 		if (parsed.person && !person) setPerson(parsed.person.trim());
 		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
 		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, child].filter(Boolean).join(" · "));

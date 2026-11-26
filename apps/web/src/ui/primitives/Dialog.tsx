@@ -2,7 +2,11 @@ import { XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "./Button";
 
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+/**
+ * A modal dialog. With `dismissible={false}` it ignores Escape and backdrop clicks and has no close button, for
+ * prompts that must be answered explicitly (a dismissal would otherwise count as an answer).
+ */
+export function Dialog({ title, close, children, dismissible = true }: { title: string; close: () => void; children: ReactNode; dismissible?: boolean }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
 		const dialog = ref.current;
@@ -16,18 +20,20 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 			aria-label={title}
 			onCancel={event => {
 				event.preventDefault();
-				close();
+				if (dismissible) close();
 			}}
 			onClick={event => {
-				if (event.target === event.currentTarget) close();
+				if (dismissible && event.target === event.currentTarget) close();
 			}}
 		>
 			<section className="dialog-panel">
 				<div className="dialog-head">
 					<h2>{title}</h2>
-					<Button variant="icon" aria-label="關閉" onClick={close}>
-						<XIcon size={19} />
-					</Button>
+					{dismissible && (
+						<Button variant="icon" aria-label="關閉" onClick={close}>
+							<XIcon size={19} />
+						</Button>
+					)}
 				</div>
 				{children}
 			</section>

@@ -158,7 +158,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 					</div>
 					<div>
 						<dt>個人支出</dt>
-						<dd>{money(row.own ?? row.amount, account?.currency)}</dd>
+						<dd>{money(row.own ?? 0, account?.currency)}</dd>
 					</div>
 				</dl>
 			)}
