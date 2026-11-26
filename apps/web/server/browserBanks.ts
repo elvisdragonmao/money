@@ -12,6 +12,7 @@ import { readTaishinStatement } from "./taishinStatement.ts";
 import { readLineStatement } from "./lineStatement.ts";
 import { readChinatrustStatement } from "./chinatrustStatement.ts";
 import { readCathayStatement } from "./cathayStatement.ts";
+import { prepareCathayNotices } from "./cathayNotices.ts";
 import { parseDepositTable, readDepositTables } from "./depositTables.ts";
 
 const tableMenu: Partial<Record<BankId, RegExp>> = {
@@ -109,6 +110,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 					});
 				}
 			}
+			if (bank === "cathay") await prepareCathayNotices(page, progress);
 			if (bank === "chinatrust") await page.setViewportSize({ width: 1440, height: 1000 });
 			if (report) {
 				await page.goto(bank === "paypal" ? "https://www.paypal.com/reports/accountStatements" : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });

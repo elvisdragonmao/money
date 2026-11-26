@@ -824,3 +824,13 @@ test("merges PayPal status updates by native ID without moving the original paym
  assert.equal(importStatement(initial.data,'paypal',second).duplicates,1);
  assert.throws(()=>parsePaypalReport(header+original+'\n'+reversed.replace('USD,-5','USD,-6')),/金額或類型不一致/);
 });
+
+test("recognizes Cathay informational announcements without dismissing authentication failures", async () => {
+ const {isCathayInformationalNotice}=await import("./cathayNotices.ts");
+ assert.equal(isCathayInformationalNotice("系統維護公告","2026/11/29(日)00:00~04:00進行系統維護作業，屆時CUBE網銀將暫停所有服務。"),true);
+ assert.equal(isCathayInformationalNotice("重要通知","服務功能調整公告，請參閱說明。"),true);
+ assert.equal(isCathayInformationalNotice("貼心提醒","密碼錯誤，剩餘 2 次。"),false);
+ assert.equal(isCathayInformationalNotice("重要通知","帳戶已鎖定，請聯繫客服。"),false);
+ assert.equal(isCathayInformationalNotice("登入兩步驟驗證","請輸入簡訊驗證碼。"),false);
+ assert.equal(isCathayInformationalNotice("確認轉帳","確認本次轉帳。"),false);
+});
