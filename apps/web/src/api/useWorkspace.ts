@@ -7,6 +7,7 @@ import type { SyncRange } from "@em-money/core/syncRange";
 import { syncJobSchema, type SyncJob } from "@em-money/core/syncJob";
 import type { WalletSource } from "@em-money/core/walletImports";
 import { allocateAdvanceExpenses } from "@em-money/core/fundFlows";
+import { withInferredMeals } from "@em-money/core/meals";
 import { applyWorkspacePatch, diffWorkspace, isEmptyPatch, workspacePatchSchema } from "@em-money/core/workspacePatch";
 import { additionalSources, ipassMoneySource } from "@/features/sync/sourceCatalog";
 import { seed } from "@/demo/seed";
@@ -67,7 +68,7 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		if (mode === "demo") {
 			const current = queryClient.getQueryData<Workspace>(demoKey);
 			if (!current) return false;
-			const data = allocateAdvanceExpenses(update(current));
+			const data = withInferredMeals(allocateAdvanceExpenses(update(current)));
 			queryClient.setQueryData(demoKey, data);
 			try {
 				localStorage.setItem(storageKey, JSON.stringify(data));
@@ -79,7 +80,7 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		if (mode !== "live") return false;
 		const view = queryClient.getQueryData<ServerState>(liveKey);
 		if (!view || !confirmed.current) return false;
-		const data = allocateAdvanceExpenses(update(view.data));
+		const data = withInferredMeals(allocateAdvanceExpenses(update(view.data)));
 		const changes = diffWorkspace(view.data, data);
 		if (isEmptyPatch(changes)) return true;
 		const epoch = generation.current;
@@ -115,7 +116,7 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 						// ledger, so re-apply this one to the latest version instead of dropping it.
 						if (!(error instanceof ApiError && error.status === 409) || attempt >= 2) throw error;
 						confirmed.current = await fetchWorkspace();
-						patch = diffWorkspace(confirmed.current.data, allocateAdvanceExpenses(update(confirmed.current.data)));
+						patch = diffWorkspace(confirmed.current.data, withInferredMeals(allocateAdvanceExpenses(update(confirmed.current.data))));
 						if (isEmptyPatch(patch)) break;
 					}
 				}

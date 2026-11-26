@@ -1,4 +1,5 @@
 import { withFlowNumbers } from "@em-money/core/fundFlows";
+import { withInferredMeals } from "@em-money/core/meals";
 import { workspaceSchema, type Workspace } from "@em-money/core/model";
 import { collectionKeys, settingKeys, type CollectionKey, type SettingKey } from "@em-money/core/workspacePatch";
 import { existsSync, mkdirSync } from "node:fs";
@@ -136,7 +137,8 @@ export function openWorkspace(path: string, initial: Workspace) {
 					db.exec("ROLLBACK");
 					return undefined;
 				}
-				const data = workspaceSchema.parse(withFlowNumbers(fn(current.data), current.data));
+				// Every write, from any route or sync, gets the same derived fields: flow numbers and inferred meals.
+				const data = workspaceSchema.parse(withFlowNumbers(withInferredMeals(fn(current.data)), current.data));
 				const next = current.revision + 1;
 				write(current.data, data, next);
 				metaSet.run(next);

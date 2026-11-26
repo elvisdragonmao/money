@@ -257,3 +257,25 @@ test("upgrades a vault created with the old scrypt cost on unlock and keeps its 
 		await rm(directory, { recursive: true, force: true });
 	}
 });
+
+test("every write infers meals from the day's order", () => {
+	const db = openWorkspace(":memory:", emptyWorkspace());
+	try {
+		const food = (id: string, time: string) => ({ ...row(id), time, category: "餐飲" as const });
+		const saved = db.change(current => ({ ...current, transactions: [food("first", "11:05"), food("second", "16:10")] }))!;
+		assert.deepEqual(
+			saved.data.transactions.map(item => [item.id, item.meal, item.autoSubcategory]),
+			[
+				["first", "午餐", true],
+				["second", "晚餐", true]
+			]
+		);
+		const fixed = db.change(current => ({
+			...current,
+			transactions: current.transactions.map(item => (item.id === "second" ? { ...item, meal: "點心" as const, subcategory: "點心", autoSubcategory: false } : item))
+		}))!;
+		assert.equal(fixed.data.transactions.find(item => item.id === "second")?.meal, "點心", "a meal chosen by hand is kept");
+	} finally {
+		db.close();
+	}
+});
