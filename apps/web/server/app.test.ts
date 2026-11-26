@@ -807,3 +807,20 @@ test("preserves PayPal EUR and JPY, ignores refused funding and identifies card 
  assert.equal(money(300,"JPY"),"JP¥ 300");
  assert.equal(money(19.19,"EUR"),"€ 19.19");
 });
+
+test("merges PayPal status updates by native ID without moving the original payment date", async () => {
+ const {parsePaypalReport}=await import("./paypalReports.ts");
+ const header='日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,餘額\n';
+ const original='2026/05/30,20:00:00,Shop,付款,已完成,USD,-5,same-id,0';
+ const reversed='2026/06/01,23:36:00,Shop,付款,已撤銷,USD,-5,same-id,0';
+ const first=parsePaypalReport(header+original+'\n'+reversed)!;
+ const second=parsePaypalReport(header+reversed+'\n'+original)!;
+ assert.deepEqual(first.transactions,second.transactions);
+ assert.equal(first.transactions.length,1);
+ assert.equal(first.transactions[0].date,'2026-05-30');
+ assert.equal(first.transactions[0].bankFields?.['狀態更新日期'],'2026-06-01');
+ assert.equal(first.transactions[0].bankFields?.['狀態'],'已撤銷');
+ const initial=importStatement(emptyWorkspace(),'paypal',first);
+ assert.equal(importStatement(initial.data,'paypal',second).duplicates,1);
+ assert.throws(()=>parsePaypalReport(header+original+'\n'+reversed.replace('USD,-5','USD,-6')),/金額或類型不一致/);
+});

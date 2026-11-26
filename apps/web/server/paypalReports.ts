@@ -26,6 +26,32 @@ export function paypalQueryRanges(range: SyncRange, now = new Date()) {
 	return cathayQueryRanges({ mode: "custom", start, end }, now);
 }
 
+export function consolidatePaypalTransactions(rows: BankStatement["transactions"]): BankStatement["transactions"] {
+	const groups = new Map<string, BankStatement["transactions"]>();
+	for (const row of rows) {
+		if (!row.id) throw new Error("PayPal 明細缺少交易編號");
+		const key = JSON.stringify([row.account, row.id]);
+		const group = groups.get(key) ?? [];
+		group.push(row);
+		groups.set(key, group);
+	}
+	return [...groups.values()].map(group => {
+		if (group.length === 1) return group[0];
+		if (group.some(row => row.amountMinor !== group[0].amountMinor || row.kind !== group[0].kind)) throw new Error("PayPal 同一交易 ID 的金額或類型不一致");
+		const sorted = group.toSorted((a, b) => `${a.bankFields?.["狀態更新日期"] ?? a.date} ${a.time ?? ""}`.localeCompare(`${b.bankFields?.["狀態更新日期"] ?? b.date} ${b.time ?? ""}`));
+		const latest = sorted.at(-1)!;
+		const original = group.toSorted((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`))[0];
+		const history = [...new Set(sorted.flatMap(row => row.bankFields?.["交易狀態歷程"]?.split(" · ") ?? [`${row.date} ${row.bankFields?.["狀態"] ?? row.bankFields?.status ?? ""}`]))].join(" · ");
+		return {
+			...latest,
+			date: original.date,
+			posted: original.posted,
+			time: original.time,
+			bankFields: { ...latest.bankFields, 原始交易日期: original.date, 狀態更新日期: latest.bankFields?.["狀態更新日期"] ?? latest.date, 交易狀態歷程: history.slice(0, 2000) }
+		};
+	});
+}
+
 export function parsePaypalReport(contents: string): BankStatement | undefined {
 	const parsed = Papa.parse<Record<string, string>>(contents, { header: true, skipEmptyLines: "greedy", transformHeader: h => h.trim().toLowerCase() });
 	if (parsed.errors.length) throw new Error("PayPal CSV 欄位格式有誤");
@@ -99,7 +125,7 @@ export function parsePaypalReport(contents: string): BankStatement | undefined {
 			}
 		});
 	}
-	return accounts.size ? bankStatement({ accounts: [...accounts.values()], transactions }) : undefined;
+	return accounts.size ? bankStatement({ accounts: [...accounts.values()], transactions: consolidatePaypalTransactions(transactions) }) : undefined;
 }
 
 function tablePeriod(text: string) {
@@ -220,7 +246,8 @@ export async function readPaypalReports(page: Page, verification?: Verification,
 	}
 	if (!accounts.size) return { status: "skipped", detail: "PayPal 已完成全部報表查詢，期間內沒有已完成的交易" };
 	// Balances are taken from the newest nonempty report for each currency.
-	const dates = transactions.map(row => row.date).sort();
+	const uniqueTransactions = consolidatePaypalTransactions(transactions);
+	const dates = uniqueTransactions.map(row => row.date).sort();
 	progress?.("statement_period", { expected: "全部所選報表下載完成、實際交易日期及筆數", observed: dates.length ? `${dates[0]} ～ ${dates.at(-1)} · ${dates.length} 筆` : "所選期間沒有已完成交易" });
-	return { statement: bankStatement({ accounts: [...accounts.values()], transactions }) };
+	return { statement: bankStatement({ accounts: [...accounts.values()], transactions: uniqueTransactions }) };
 }
