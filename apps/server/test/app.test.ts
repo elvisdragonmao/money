@@ -1324,7 +1324,7 @@ test("imports ether.fi asset value and cash availability without treating credit
 	assert.equal(cash.balanceKnown, true);
 	assert.equal(cash.cashSnapshot?.creditLimit, 75.823042);
 	assert.equal(assetSummary(imported).availableUsd, 69.021918);
-	assert.equal(assetSummary(imported).net, 88.598086 * 32.96);
+	assert.equal(assetSummary(imported).net, 2920.19291456); // 88.598086 USD × 32.96
 	const debt = importStatement(
 		emptyWorkspace(),
 		"etherfi",
@@ -1891,4 +1891,29 @@ test("keeps repeated identical wallet purchases in one batch and still deduplica
 	assert.deepEqual(again.result, { imported: 0, duplicates: 2 });
 	const single = importWallet(emptyWorkspace(), "jkpay", [coffee], "MCP 匯入");
 	assert.equal(single.data.transactions[0].id, first.data.transactions.find(row => row.id === single.data.transactions[0].id)?.id, "the first occurrence keeps its previous id");
+});
+
+test("accepts worker statements only for connected sources", async () => {
+	const workerToken = "fixture-worker-token-with-32-characters";
+	const app = await createApp({
+		password: "fixture-only-password",
+		path: ":memory:",
+		origin: "http://localhost:4317",
+		workerToken,
+		configuredBanks: new Set(["line"]),
+		readBank: async () => ({ status: "skipped", detail: "測試" })
+	});
+	try {
+		const send = (id: string) =>
+			app.inject({
+				method: "POST",
+				url: `/api/connector-result/${id}`,
+				headers: { authorization: `Bearer ${workerToken}` },
+				payload: { accounts: [{ key: "checking", name: "銀行帳戶", currency: "TWD" }], transactions: [] }
+			});
+		assert.equal((await send("line")).statusCode, 200);
+		assert.equal((await send("cathay")).statusCode, 409);
+	} finally {
+		await app.close();
+	}
 });

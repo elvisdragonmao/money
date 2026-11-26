@@ -68,6 +68,8 @@ export function syncRoutes(app: FastifyInstance, { database, sessions, sync }: A
 	app.post("/connector-result/:id", { config: { access: "worker" } }, (request, reply) => {
 		const bank = z.object({ id: bankId }).parse(request.params).id;
 		if (walletSourceSchema.safeParse(bank).success) return reply.code(409).send({ error: "此錢包使用截圖或 MCP 匯入" });
+		// Only sources listed in EM_MONEY_CONNECTED_BANKS may receive statements, so a worker cannot create unconnected banks.
+		if (!sync.available(bank)) return reply.code(409).send({ error: "此來源尚未接入" });
 		const statement = bankStatement(request.body);
 		if (database.sources().find(source => source.id === bank)?.status === "off") return reply.code(409).send({ error: "來源已撤銷" });
 		const after = database.change(current => applySync(current, [{ bank, outcome: { statement } }], "manual").data)!;

@@ -254,6 +254,11 @@ export const localTimestamp = () =>
 export function transactionCurrency(row: Transaction, accounts: Account[]) {
 	return row.externalCurrency ?? accounts.find(account => account.id === row.account)?.currency ?? "TWD";
 }
+/**
+ * Removes floating-point noise from a sum of amounts (0.1 + 0.2 → 0.3). Keeps 8 decimals, because some sources
+ * (ether.fi, Polymarket) carry sub-cent amounts, so sums must not be rounded to cents.
+ */
+export const tidyAmount = (value: number) => Math.round(value * 1e8) / 1e8 || 0;
 export function standardAmount(row: Transaction, accounts: Account[]) {
 	return row.amount * rates[transactionCurrency(row, accounts)];
 }
@@ -269,22 +274,24 @@ export function totals(rows: Transaction[], accounts: Account[], flows: FundFlow
 		if (row.kind === "expense") expense += standardAmount(row, accounts);
 		if (row.kind === "advance" || row.kind === "split") expense += (row.own ?? 0) * rates[accounts.find(account => account.id === row.account)?.currency ?? "TWD"];
 	}
-	return { income, expense, net: income - expense };
+	return { income: tidyAmount(income), expense: tidyAmount(expense), net: tidyAmount(income - expense) };
 }
 export function outstanding(rows: Transaction[], advance: Transaction) {
 	const returned = rows.filter(row => row.kind === "repayment" && row.status === "done" && row.reference === advance.id).reduce((sum, row) => sum + row.amount, 0);
-	return Math.max(0, advance.amount - (advance.own ?? 0) - returned);
+	return Math.max(0, tidyAmount(advance.amount - (advance.own ?? 0) - returned));
 }
 export function balanceFor(account: Account, rows: Transaction[]) {
-	return rows.reduce((balance, row) => {
-		if (row.skip || row.externalCurrency || row.status === "waiting") return balance;
-		// Imported bank balances already include the debit. Only credit its cash leg.
-		if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id) return balance + row.peer.amount;
-		if (!row.manual || row.status !== "done") return balance;
-		if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
-		if (row.account !== account.id) return balance;
-		return balance + (row.kind === "income" || row.kind === "repayment" ? row.amount : -row.amount);
-	}, account.balance);
+	return tidyAmount(
+		rows.reduce((balance, row) => {
+			if (row.skip || row.externalCurrency || row.status === "waiting") return balance;
+			// Imported bank balances already include the debit. Only credit its cash leg.
+			if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id) return balance + row.peer.amount;
+			if (!row.manual || row.status !== "done") return balance;
+			if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
+			if (row.account !== account.id) return balance;
+			return balance + (row.kind === "income" || row.kind === "repayment" ? row.amount : -row.amount);
+		}, account.balance)
+	);
 }
 export const paymentRules = [
 	{ keyword: "LINE PAY", name: "LINE Pay" },
@@ -352,13 +359,15 @@ export function transactionStatus(row: Transaction) {
 }
 export function cashFlow(rows: Transaction[], accounts: Account[]) {
 	const kinds = new Map(accounts.map(account => [account.id, account.type]));
-	return rows.reduce((sum, row) => {
-		if (row.status !== "done" || row.skip || row.externalCurrency) return sum;
-		const amount = standardAmount(row, accounts);
-		if (row.kind === "settlement") return sum - amount;
-		if (row.kind === "transfer" || isFlowTransfer(row) || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資") return sum;
-		return sum + (row.kind === "income" || row.kind === "repayment" ? amount : -amount);
-	}, 0);
+	return tidyAmount(
+		rows.reduce((sum, row) => {
+			if (row.status !== "done" || row.skip || row.externalCurrency) return sum;
+			const amount = standardAmount(row, accounts);
+			if (row.kind === "settlement") return sum - amount;
+			if (row.kind === "transfer" || isFlowTransfer(row) || kinds.get(row.account) === "信用卡" || kinds.get(row.account) === "投資") return sum;
+			return sum + (row.kind === "income" || row.kind === "repayment" ? amount : -amount);
+		}, 0)
+	);
 }
 export function assetSummary(data: Workspace, advanceReceivable?: number) {
 	const tracked = data.accounts.map(account => ({
@@ -367,24 +376,25 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 	}));
 	const included = tracked.filter(({ account }) => !account.excludeFromAssets);
 	const known = included.filter(({ account }) => account.balanceKnown !== false);
-	const sum = (items: typeof tracked) => items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0);
+	const sum = (items: typeof tracked) => tidyAmount(items.reduce((total, { account, balance }) => total + balance * rates[account.currency], 0));
 	const cash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
 	const localCash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD"));
 	const investing = sum(known.filter(({ account }) => account.type === "投資"));
 	const investmentKnown = !included.some(({ account }) => account.type === "投資" && account.balanceKnown === false);
 	const debt = -sum(known.filter(({ account }) => account.type === "信用卡"));
-	const reserved = data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0);
+	const reserved = tidyAmount(data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0));
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
-	const receivable = advanceReceivable ?? advances.reduce((total, row) => total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts), 0);
+	const receivable = advanceReceivable ?? tidyAmount(advances.reduce((total, row) => total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts), 0));
 	const gains = known
 		.filter(({ account }) => account.type === "投資")
 		.reduce((total, { account, balance }) => total + (account.investment?.unrealizedPnl ?? balance - (account.cost ?? balance)) * rates[account.currency], 0);
+	const availableUsd = known
+		.filter(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type))
+		.reduce((total, { account, balance }) => total + (account.cashSnapshot ? Math.min(account.cashSnapshot.available, Math.max(0, balance)) : balance), 0);
 	return {
 		tracked,
 		included,
-		availableUsd: known
-			.filter(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type))
-			.reduce((total, { account, balance }) => total + (account.cashSnapshot ? Math.min(account.cashSnapshot.available, Math.max(0, balance)) : balance), 0),
+		availableUsd: tidyAmount(availableUsd),
 		usdKnown: !included.some(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type) && account.balanceKnown === false),
 		cash,
 		localCash,
@@ -393,9 +403,9 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 		debt,
 		reserved,
 		receivable,
-		gains,
-		available: cash - debt - reserved,
-		net: cash + investing + receivable - debt - reserved
+		gains: tidyAmount(gains),
+		available: tidyAmount(cash - debt - reserved),
+		net: tidyAmount(cash + investing + receivable - debt - reserved)
 	};
 }
 

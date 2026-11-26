@@ -4,10 +4,16 @@ import { z } from "zod";
 import type { Model } from "@em-money/core/ai";
 import { loadModelCatalog } from "./modelCatalog.ts";
 
-// Serves /api/ai/models from the Vite dev and preview servers so the settings page can list models without the Fastify backend.
-export function modelCatalog(): Plugin {
+// Stands in for the Fastify backend on the Vite dev and preview servers: reports that there is no ledger backend
+// (so the app runs its local demo) and lists AI models for the settings page.
+export function devBackend(): Plugin {
 	const requests = new Map<string, Promise<Model[]>>();
 	function install({ middlewares }: { middlewares: { use: (path: string, fn: (request: IncomingMessage, response: ServerResponse) => void) => void } }) {
+		// The Vite server has no ledger backend: say so explicitly, so the app runs its local demo.
+		middlewares.use("/api/session", (_request, response) => {
+			response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+			response.end(JSON.stringify({ backend: false }));
+		});
 		middlewares.use("/api/ai/models", async (request, response) => {
 			const send = (status: number, body: object) => {
 				response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -36,5 +42,5 @@ export function modelCatalog(): Plugin {
 			}
 		});
 	}
-	return { name: "em-money-model-catalog", configureServer: install, configurePreviewServer: install };
+	return { name: "em-money-dev-backend", configureServer: install, configurePreviewServer: install };
 }

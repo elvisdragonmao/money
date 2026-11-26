@@ -15,11 +15,17 @@ export class ApiError extends Error {
 	}
 }
 
+/**
+ * The session, or null for the local demo. Only the Vite dev/preview server answers `{ backend: false }`; a 404,
+ * an HTML page or any other failure is an unreachable backend, never a reason to switch to the demo and keep
+ * entries in this browser only.
+ */
 export async function getSession(signal?: AbortSignal) {
 	const response = await fetch("/api/session", { signal, cache: "no-store" });
-	if (response.status === 404 || (response.ok && response.headers.get("Content-Type")?.startsWith("text/html"))) return null;
-	if (!response.ok) throw new ApiError(response.status, "暫時無法連線至帳本服務");
-	return sessionSchema.parse(await response.json());
+	const body = response.ok && response.headers.get("Content-Type")?.includes("application/json") ? await response.json().catch(() => undefined) : undefined;
+	if (!body) throw new ApiError(response.status, "暫時無法連線至帳本服務");
+	if (body.backend === false) return null;
+	return sessionSchema.parse(body);
 }
 
 export async function api(path: string, method = "GET", data?: unknown, signal?: AbortSignal) {
