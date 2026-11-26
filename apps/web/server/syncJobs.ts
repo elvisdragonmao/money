@@ -3,10 +3,12 @@ import type { SyncChallenge, SyncJob, SyncStep, SyncStepReporter, SyncTrace } fr
 import type { BankId } from "./bankSync.ts";
 import type { BankCredentials } from "./vault.ts";
 
-export type VerificationPrompt = { kind: "sms"; expiresInMs?: number } | { kind: "app" | "email" | "email_code" | "passkey" } | { kind: "image"; image: Buffer };
+export type VerificationPrompt = { kind: "oauth"; url: string; completion: Promise<string | undefined> } | { kind: "sms"; expiresInMs?: number } | { kind: "app" | "email" | "email_code" | "passkey" | "totp" } | { kind: "image"; image: Buffer };
 export type Verification = {
 	signal: AbortSignal;
 	credentials?: () => BankCredentials | undefined;
+	saveCredentials?: (credentials: BankCredentials) => void;
+	oauthRedirectUrl?: string;
 	step?: SyncStepReporter;
 	ask: (prompt: VerificationPrompt) => Promise<string | undefined>;
 };
@@ -19,6 +21,8 @@ export type SyncScope = { source?: BankId; sources?: BankId[]; authorize?: boole
 type JobResult = { result: string; count: number; detail?: string; runId?: string };
 type TraceUpdate = (bank: BankId, event: SyncTrace[number]) => void;
 const waitingSteps: Record<VerificationPrompt["kind"], SyncStep> = {
+	oauth: "oauth_waiting",
+	totp: "totp_waiting",
 	sms: "sms_waiting",
 	image: "image_waiting",
 	app: "app_waiting",
@@ -26,7 +30,7 @@ const waitingSteps: Record<VerificationPrompt["kind"], SyncStep> = {
 	email_code: "email_code_waiting",
 	passkey: "passkey_waiting"
 };
-const lifetime = { sms: 120_000, image: 90_000, app: 120_000, email: 300_000, email_code: 180_000, passkey: 300_000 };
+const lifetime = { oauth: 600000, totp: 90000, sms: 120_000, image: 90_000, app: 120_000, email: 300_000, email_code: 180_000, passkey: 300_000 };
 
 export function createSyncJobs(run: (owner: string, scope: SyncScope, verification: (bank: BankId, step: SyncStepReporter) => Verification, update: TraceUpdate) => Promise<JobResult | undefined>) {
 	type Job = {
@@ -83,11 +87,12 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 					const cancel = () => finish(undefined, "answer_cancelled");
 					const timer = setTimeout(() => finish(undefined, "answer_timeout"), ttl);
 					job.pending.set(id, {
-						view: { id, source: bank, kind: prompt.kind, expiresAt: Date.now() + ttl },
+						view: { id, source: bank, kind: prompt.kind, expiresAt: Date.now() + ttl, ...(prompt.kind === "oauth" ? { authorizationUrl: prompt.url } : {}) },
 						image: prompt.kind === "image" ? prompt.image : undefined,
 						finish
 					});
 					signal.addEventListener("abort", cancel, { once: true });
+					if (prompt.kind === "oauth") void prompt.completion.then(code => finish(code), () => finish());
 				});
 			}
 		});
@@ -119,11 +124,12 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 		answer(owner: string, id: string, challenge: string, code?: string) {
 			const item = owned(owner, id)?.pending.get(challenge);
 			if (!item) return "missing";
+			if (item.view.kind === "oauth" && code !== undefined) return "invalid";
 			if (
 				code !== undefined &&
 				!(item.view.kind === "app" || item.view.kind === "email" || item.view.kind === "passkey"
 					? code === "approved"
-					: item.view.kind === "email_code"
+					: (item.view.kind === "email_code" || item.view.kind === "totp")
 						? /^\d{6}$/.test(code)
 						: item.view.kind === "sms"
 							? /^\d{4,10}$/.test(code)

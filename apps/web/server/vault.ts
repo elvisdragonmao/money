@@ -23,6 +23,7 @@ const passkeySchema = z.object({
 });
 
 const credentialSchema = z.object({
+	mcp: z.object({ client: z.record(z.string(), z.unknown()).optional(), tokens: z.record(z.string(), z.unknown()).optional() }).optional(),
 	passkey: passkeySchema.optional(),
 	identity: z.string().min(1).max(128).optional(),
 	username: z.string().min(1).max(256).optional(),

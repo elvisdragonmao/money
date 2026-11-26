@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const syncMethodsSchema = z.record(z.string(), z.enum(["browser", "report", "api", "external"]));
+export const syncMethodsSchema = z.record(z.string(), z.enum(["browser", "report", "api", "external", "mcp"]));
 export type SyncMethods = z.infer<typeof syncMethodsSchema>;
 
 export const syncSteps = {
@@ -21,6 +21,8 @@ export const syncSteps = {
 	sms_reported: ["銀行頁面顯示簡訊已送出", "success"],
 	sms_unconfirmed: ["銀行頁面未確認簡訊是否已送出", "waiting"],
 	sms_input_missing: ["沒有找到可用的簡訊驗證欄位", "error"],
+	oauth_waiting: ["等待完成官方 MCP 授權", "waiting"],
+	totp_waiting: ["等待輸入驗證器代碼", "waiting"],
 	sms_waiting: ["等待輸入簡訊驗證碼", "waiting"],
 	image_waiting: ["等待輸入圖形驗證碼", "waiting"],
 	image_ready: ["已核對圖形驗證欄位與圖片", "success"],
@@ -47,6 +49,7 @@ export const syncSteps = {
 	statement_verified: ["已核對銀行明細筆數", "success"],
 	statement_columns: ["已核對銀行明細欄位", "success"],
 	report_read: ["正在取得官方報表", "working"],
+	mcp_read: ["正在連接官方 MCP", "working"],
 	api_read: ["正在查詢公開 API", "working"],
 	external_read: ["正在向同步程式讀取明細", "working"],
 	statement_ready: ["已讀取可匯入的明細", "success"],
@@ -65,7 +68,8 @@ const jobTrace = z.array(z.object({ source: z.string(), events: syncTraceSchema 
 export const syncChallengeSchema = z.object({
 	id: z.string(),
 	source: z.string(),
-	kind: z.enum(["sms", "image", "app", "email", "email_code", "passkey"]),
+	kind: z.enum(["sms", "image", "app", "email", "email_code", "passkey", "totp", "oauth"]),
+	authorizationUrl: z.url().refine(value => new URL(value).origin === "https://mcp.ether.fi").optional(),
 	expiresAt: z.number()
 });
 export type SyncChallenge = z.infer<typeof syncChallengeSchema>;

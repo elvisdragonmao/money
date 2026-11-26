@@ -1,6 +1,7 @@
 import { access, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
+import { readEtherfiMcp } from "./etherfiMcp.ts";
 import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
 import { continueBankVerification, preparePostLogin, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
 import { bankStatement, bankUrls, type BankId, type BankOutcome, type BankReader } from "./bankSync.ts";
@@ -51,6 +52,7 @@ async function persistBrowserState(context: BrowserContext, path: string) {
 
 export function browserBankReader(directory: string, executablePath: string, configured: ReadonlySet<string>, external?: BankReader, wallet?: string): BankReader {
 	return async (bank, verification, progress, range) => {
+		if (bank === "etherfi" && configured.has(bank)) return readEtherfiMcp(directory, verification, progress);
 		if (!configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
 		const report = bank === "paypal" || bank === "wise" || bank === "etherfi";
 		const menuText = tableMenu[bank];

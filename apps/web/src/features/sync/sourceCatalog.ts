@@ -19,7 +19,7 @@ export const previewSyncMethods: SyncMethods = {
 	post: "browser",
 	paypal: "report",
 	wise: "report",
-	etherfi: "report",
+	etherfi: "mcp",
 	polymarket: "api"
 };
 
@@ -54,8 +54,8 @@ export const sourceDetails: Record<string, SourceDetails> = {
 	wise: { period: "過去 1 年 · 最多 10,000 筆", range: "已核對交易匯出頁：過去一年，最多 10,000 筆；較早歷史需手動匯入。", input: "從 Wise 網頁下載目前篩選結果的 CSV。登入可能要求簡訊及新裝置郵件核准，匯出時可能需要再次驗證。" },
 	etherfi: {
 		period: "上限待驗證",
-		range: "網頁可選 3 個月、6 個月或自訂報表區間，自訂上限待驗證。",
-		input: "使用設定的電子郵件登入 ether.fi Cash，並在驗證視窗輸入郵件中的六碼登入驗證碼，再下載交易 CSV。"
+		range: "MCP 的最早日期與分頁上限待完成帳戶授權後實測。",
+		input: "連接 https://mcp.ether.fi/mcp，以 OAuth 與 Passkey 在官方頁面授權交易讀取。授權有效 90 天。"
 	},
 	polymarket: { period: "完整歷史", range: "指定 start=1 查詢全部歷史，沿游標讀取至分頁結束；實際最早日期依錢包而異。", input: "使用公開錢包地址呼叫 Polymarket Data API，只同步入金與出金。" },
 	jkpay: { period: "約 2 年，待驗證", range: "App 的篩選說明標示近 2 年，實際上限待登入驗證。", input: "個人交易紀錄可在街口支付 App 查詢。目前沒有接入可讀取個人交易的同步程式。" },

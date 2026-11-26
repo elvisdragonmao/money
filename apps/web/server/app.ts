@@ -13,6 +13,7 @@ import { openWorkspace, preserveSyncedData } from "./database.ts";
 import { handleMcp } from "./mcp.ts";
 import { loadModelCatalog } from "./modelCatalog.ts";
 import { createSyncJobs, type SyncScope, type Verification } from "./syncJobs.ts";
+import { completeEtherfiAuthorization } from "./etherfiOAuth.ts";
 import { openVault } from "./vault.ts";
 import { importWallet, readWalletScreenshots, screenshotBody, validScreenshots, type ScreenshotReader } from "./walletImports.ts";
 
@@ -95,12 +96,13 @@ export async function createApp(config: {
 	app.addHook("onRequest", async (request, reply) => {
 		const endpoint = request.url.split("?")[0];
 		if (!endpoint.startsWith("/api/")) return;
+		if (endpoint === "/api/oauth/etherfi/callback" && request.method === "GET") return;
 		reply.header("Cache-Control", "no-store");
 		reply.header("X-Content-Type-Options", "nosniff");
 		if ((request.headers.origin && request.headers.origin !== config.origin) || request.headers["sec-fetch-site"] === "cross-site") {
 			return reply.code(403).send({ error: "請從帳本原本的網址開啟" });
 		}
-		if (endpoint === "/api/health" || endpoint === "/api/session") return;
+		if (endpoint === "/api/health" || endpoint === "/api/session" || endpoint === "/api/oauth/etherfi/callback") return;
 		if (endpoint.startsWith("/api/connector-result/")) {
 			const authorization = request.headers.authorization;
 			if (!config.workerToken || !authorization || !equal(authorization, `Bearer ${config.workerToken}`)) {
@@ -115,6 +117,11 @@ export async function createApp(config: {
 		if (error instanceof z.ZodError) return reply.code(400).send({ error: "資料格式有誤" });
 		if ((error as { statusCode?: number }).statusCode === 413) return reply.code(413).send({ error: "資料超過大小限制" });
 		return reply.code(500).send({ error: "服務處理失敗" });
+	});
+	app.get("/api/oauth/etherfi/callback", (request, reply) => {
+		const query = z.object({ state: z.string().min(32).max(256), code: z.string().min(1).max(4096).optional(), error: z.string().max(200).optional() }).parse(request.query);
+		if (!completeEtherfiAuthorization(query.state, query.error ? undefined : query.code)) return reply.code(400).send({ error: "這次 ether.fi 授權已失效，請從資料同步重新開始" });
+		return reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").type("text/plain; charset=utf-8").send(query.code && !query.error ? "已收到 ether.fi 授權，請返回帳本查看同步進度。可以關閉此頁。" : "ether.fi 授權未完成，請返回帳本查看。" );
 	});
 	app.get("/api/health", () => ({ ok: true }));
 	app.get("/api/session", request => {
@@ -215,6 +222,16 @@ export async function createApp(config: {
 		const id = z.object({ id: bankId }).parse(request.params).id;
 		const { status } = sourceBody.parse(request.body);
 		if (!available(id)) return reply.code(409).send({ error: "此來源尚未接入" });
+		if (id === "etherfi" && status === "off") {
+			const entry = unlocked.get(hash(request.cookies[cookieName]!));
+			if (entry) {
+				const credentials = vault.credentials(entry.key);
+				if (credentials.etherfi?.mcp) {
+					credentials.etherfi.mcp.tokens = undefined;
+					vault.store(entry.key, credentials);
+				}
+			}
+		}
 		const state = database.change(current => ({
 			...current,
 			sources: current.sources.map(source => (source.id === id ? { ...source, status } : source))
@@ -299,6 +316,14 @@ export async function createApp(config: {
 				update,
 				verify: (bank, step) => ({
 					...verification(bank, step),
+					oauthRedirectUrl: `${config.origin}/api/oauth/etherfi/callback`,
+					saveCredentials: credentials => {
+						const entry = unlocked.get(owner);
+						if (!entry || !active(owner)) throw new Error("帳本登入已失效");
+						if (database.read().data.sources.some(source => source.id === bank && source.status === "off")) throw new Error("來源已撤銷連線");
+						const current = vault.credentials(entry.key);
+						vault.store(entry.key, { ...current, [bank]: { ...current[bank], ...credentials } });
+					},
 					credentials: () => {
 						const entry = unlocked.get(owner);
 						return entry && active(owner) ? vault.credentials(entry.key)[bank] : undefined;

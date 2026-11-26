@@ -16,7 +16,9 @@
 
 國泰、中信、LINE Bank、台新與中華郵政共用「匯入期間」選擇，可選全部、本週、本月或自訂日期。LINE Bank 友善網銀提供最近 30 天，查詢時核對帳號、餘額、完整筆數與畫面金額。Richart 目前可經「看更多」載入當月及前 11 個月份，逐筆保存交易日期、帳務日期、摘要、備註與轉帳說明；使用銀行交易識別碼避免同日同額明細互相覆蓋。中華郵政可查近一年，依六個月單次上限分段查詢全部存簿帳戶，核對查詢條件與完整筆數，並保留備註、附言及續行內容。較早紀錄可手動匯入。
 
-瀏覽器讀取涵蓋網銀明細頁及可下載的 PayPal、Wise、ether.fi 官方 CSV 報表。Wise 可在驗證視窗完成簡訊與新裝置郵件核准；ether.fi 可輸入六碼電子郵件登入驗證碼。若平台另外要求 Passkey 或先產生報表，先在官方頁面完成授權或建立報表。Polymarket 使用 `EM_MONEY_POLYMARKET_WALLET` 指定公開錢包地址，僅查詢入出金。
+瀏覽器讀取涵蓋網銀明細頁及 PayPal、Wise 官方 CSV。Wise 支援記住的帳戶、密碼、簡訊與新裝置郵件核准；交易匯出頁限制為過去一年、最多 10,000 筆，匯入時保留交易對象、備註、原始欄位並計入帳戶側手續費。Polymarket 使用憑證庫的公開錢包地址（或 `EM_MONEY_POLYMARKET_WALLET`），指定 `start=1` 並讀取全部游標分頁，僅同步入出金。
+
+ether.fi 改用官方 `https://mcp.ether.fi/mcp`。在「資料同步 → ether.fi Cash → 重新授權」開啟官方 OAuth 頁面，只請求 `transactions:read`，以原帳戶的 Passkey 核准。回呼網址為網站 origin 加上 `/api/oauth/etherfi/callback`，採用一次性 state 與 PKCE；授權 token 與 OAuth client 資料存進登入密碼加密的 SQLite 憑證庫。連線有效期以 ether.fi 官方授權為準（目前 90 天），撤銷本機連線會刪除本機 token。交易工具的欄位與歷史分頁需在首次實際帳戶授權後核對，尚未完成匯入驗證時不會標成同步成功。
 
 ## Ubuntu Server 執行環境
 

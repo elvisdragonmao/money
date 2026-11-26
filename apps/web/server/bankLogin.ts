@@ -122,6 +122,25 @@ export async function continueBankVerification(page: Page, bank: BankId, verific
 	}
 	const content = page.locator("body");
 	const body = await content.innerText({ timeout: 4500 });
+	if (bank === "paypal" && /驗證應用程式|authenticator app/i.test(body)) {
+		const input = field(page, 'input[autocomplete="one-time-code"], input[name="security_code"], input[id="security_code"], input[type="tel"]');
+		await input.first().waitFor({ timeout: 10000 }).catch(() => {});
+		if ((await input.count()) !== 1 || !(await input.isEnabled())) {
+			await unexpectedBankScreen(page, verification.step, "PayPal 驗證應用程式的六碼代碼欄位");
+			return false;
+		}
+		const answer = await verification.ask({ kind: "totp" });
+		if (!answer || !trustedBankUrl(bank, page.url())) return false;
+		await input.fill(answer);
+		const submit = controls(page, /^(確認|確定|驗證|繼續|送出|Confirm|Verify|Continue|Submit)$/i);
+		if ((await submit.count()) !== 1) {
+			await unexpectedBankScreen(page, verification.step, "PayPal 驗證器代碼送出按鈕");
+			return false;
+		}
+		await submit.click();
+		verification.step?.("answer_forwarded", { expected: "驗證器代碼、送出驗證", observed: "已將驗證器代碼送給 PayPal" });
+		return input.waitFor({ state: "hidden", timeout: 20000 }).then(() => true, () => false);
+	}
 	const sms = smsContext.test(body);
 	const isCathayPage = bank === "cathay" && (await page.getByText(cathayVerification, { exact: true }).filter({ visible: true }).count()) === 1;
 	const primaryInput = field(page, otpSelector);

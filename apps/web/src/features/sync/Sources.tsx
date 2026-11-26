@@ -22,8 +22,9 @@ type Props = {
 	connect?: (source: string, status: "off" | "auth") => Promise<string | undefined>;
 };
 
-const methodNames = { browser: "瀏覽器自動讀取", report: "瀏覽器下載官方報表", api: "公開 API", external: "外部同步程式", screenshot: "截圖辨識與 MCP 匯入" };
+const methodNames = { mcp: "官方 MCP", browser: "瀏覽器自動讀取", report: "瀏覽器下載官方報表", api: "公開 API", external: "外部同步程式", screenshot: "截圖辨識與 MCP 匯入" };
 const methodNotes = {
+	mcp: "透過官方 MCP 查詢授權帳戶的交易紀錄。",
 	browser: "目前讀取網銀顯示的查詢結果。",
 	report: "同步範圍以取得的報表為準。",
 	api: "",

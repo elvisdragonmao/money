@@ -9,8 +9,9 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 	const [error, setError] = useState("");
 	const [imageError, setImageError] = useState(false);
 	const path = `/api/sync/jobs/${job}/challenges/${challenge.id}`;
-	const approval = challenge.kind === "app" || challenge.kind === "email" || challenge.kind === "passkey";
-	const label = { sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼", passkey: "通行密鑰驗證" }[challenge.kind];
+	const oauth = challenge.kind === "oauth";
+	const approval = oauth || challenge.kind === "app" || challenge.kind === "email" || challenge.kind === "passkey";
+	const label = { oauth: "MCP 授權", totp: "驗證器代碼", sms: "簡訊驗證碼", image: "圖形驗證碼", app: "App 驗證", email: "郵件核准新裝置", email_code: "電子郵件驗證碼", passkey: "通行密鑰驗證" }[challenge.kind];
 	const sent = events.some(event => event.step === "sms_reported");
 	async function respond(code?: string) {
 		if (sending) return;
@@ -29,6 +30,7 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 				className="dialog-form"
 				onSubmit={event => {
 					event.preventDefault();
+					if (oauth) return;
 					const code = approval ? "approved" : String(new FormData(event.currentTarget).get("code") ?? "");
 					void respond(code);
 				}}
@@ -39,6 +41,7 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 						{sent ? "銀行頁面顯示已送出簡訊。" : "銀行頁面尚未確認簡訊已送出。"} 驗證期限 {formatSyncTime(challenge.expiresAt)}。
 					</p>
 				)}
+				{challenge.kind === "totp" && <p className="sync-verification-note">請輸入驗證應用程式目前顯示的六碼代碼。</p>}
 				{challenge.kind === "email_code" && <p className="sync-verification-note">請輸入平台寄至電子郵件的六碼登入驗證碼。驗證期限 {formatSyncTime(challenge.expiresAt)}。</p>}
 				{challenge.kind === "image" && <img className="mx-auto max-h-36 max-w-full object-contain" src={`${path}/image`} alt={`${name}驗證圖片`} onError={() => setImageError(true)} />}
 				{imageError && (
@@ -46,7 +49,12 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 						無法顯示驗證圖片
 					</p>
 				)}
-				{approval ? (
+				{oauth ? (
+					<div>
+						<a className="btn control control-primary" href={challenge.authorizationUrl} target="_blank" rel="noopener noreferrer">開啟 ether.fi 官方授權</a>
+						<p>在官方頁面完成授權後，同步會自動繼續。</p>
+					</div>
+				) : approval ? (
 					<p>
 						{challenge.kind === "passkey"
 							? "請在平台開啟的驗證視窗完成通行密鑰認證，再回來繼續。"
@@ -60,11 +68,11 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 							className="input field-control"
 							name="code"
 							type="text"
-							inputMode={challenge.kind === "sms" || challenge.kind === "email_code" ? "numeric" : "text"}
-							autoComplete={challenge.kind === "sms" || challenge.kind === "email_code" ? "one-time-code" : "off"}
+							inputMode={challenge.kind === "sms" || challenge.kind === "email_code" || challenge.kind === "totp" ? "numeric" : "text"}
+							autoComplete={challenge.kind === "sms" || challenge.kind === "email_code" || challenge.kind === "totp" ? "one-time-code" : "off"}
 							autoCapitalize="none"
 							spellCheck={false}
-							maxLength={challenge.kind === "email_code" ? 6 : 16}
+							maxLength={challenge.kind === "email_code" || challenge.kind === "totp" ? 6 : 16}
 							autoFocus
 							required
 							disabled={sending}
@@ -86,9 +94,9 @@ export default function SyncVerification({ job, challenge, name, remaining, even
 					<Button variant="quiet" disabled={sending} onClick={() => void respond()}>
 						略過此來源
 					</Button>
-					<Button variant="primary" type="submit" disabled={sending || imageError}>
+					{!oauth && <Button variant="primary" type="submit" disabled={sending || imageError}>
 						{sending ? "處理中…" : approval ? "已核准，繼續" : "送出驗證碼"}
-					</Button>
+					</Button>}
 				</div>
 			</form>
 		</Dialog>

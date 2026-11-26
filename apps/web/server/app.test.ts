@@ -590,3 +590,67 @@ test("reads Wise transfer exports with account-side fees and original notes", as
 	assert.equal(result.transactions[1].memo, "Client · Invoice B · Final payment");
 	assert.equal(result.transactions[0].bankFields?.["source fee amount"], "1.13");
 });
+
+test("keeps authenticator codes separate from SMS and approval prompts", async () => {
+	const jobs = createSyncJobs(async (_owner, _scope, verification, update) => {
+		const answer = await verification("paypal", step => update("paypal", { step, at: Date.now() })).ask({ kind: "totp" });
+		assert.equal(answer, "123456");
+		return { result: "完成", count: 0 };
+	});
+	try {
+		const job = jobs.start("owner", { source: "paypal" });
+		assert.ok(job?.status === "running");
+		const prompt = job.challenges[0];
+		assert.equal(prompt.kind, "totp");
+		assert.equal(jobs.answer("other", job.id, prompt.id, "123456"), "missing");
+		assert.equal(jobs.answer("owner", job.id, prompt.id, "approved"), "invalid");
+		assert.equal(jobs.answer("owner", job.id, prompt.id, "12345"), "invalid");
+		assert.equal(jobs.answer("owner", job.id, prompt.id, "123456"), "ok");
+		await setTimeout(0);
+		const saved = jobs.read("owner", job.id);
+		assert.equal(saved?.status, "done");
+		assert.equal(saved?.trace[0].events[0].step, "totp_waiting");
+		assert.ok(!JSON.stringify(saved).includes("123456"));
+	} finally { await jobs.close(); }
+});
+
+test("binds official MCP authorization callbacks to a one-time state and hides authorization codes", async () => {
+	const { awaitEtherfiAuthorization, completeEtherfiAuthorization } = await import("./etherfiOAuth.ts");
+	const controller = new AbortController();
+	const authorization = awaitEtherfiAuthorization(controller.signal);
+	const jobs = createSyncJobs(async (_owner, _scope, verification, update) => {
+		const code = await verification("etherfi", step => update("etherfi", { step, at: Date.now() })).ask({ kind: "oauth", url: "https://mcp.ether.fi/oauth2/authorize?state=" + authorization.state, completion: authorization.completion });
+		assert.equal(code, "private-authorization-code");
+		return { result: "完成", count: 0 };
+	});
+	try {
+		const started = jobs.start("owner", { source: "etherfi" });
+		assert.ok(started?.status === "running");
+		assert.equal(started.challenges[0].kind, "oauth");
+		assert.equal(jobs.answer("owner", started.id, started.challenges[0].id, "approved"), "invalid");
+		assert.equal(completeEtherfiAuthorization("unrecognized-state", "private-authorization-code"), false);
+		assert.equal(completeEtherfiAuthorization(authorization.state, "private-authorization-code"), true);
+		assert.equal(completeEtherfiAuthorization(authorization.state, "private-authorization-code"), false);
+		await setTimeout(0);
+		const completed = jobs.read("owner", started.id);
+		assert.equal(completed?.status, "done");
+		assert.ok(!JSON.stringify(completed).includes("private-authorization-code"));
+	} finally { controller.abort(); await jobs.close(); }
+});
+
+test("accepts a valid cross-site OAuth callback while rejecting unknown and replayed states", async () => {
+	const { awaitEtherfiAuthorization } = await import("./etherfiOAuth.ts");
+	const controller = new AbortController();
+	const pending = awaitEtherfiAuthorization(controller.signal);
+	const app = await createApp({ path: ":memory:", password: () => "fixture-password-at-least-twelve", origin: "http://127.0.0.1:4317", configuredBanks: new Set(), readBank: async () => ({ status: "skipped", detail: "unused" }) });
+	try {
+		const url = `/api/oauth/etherfi/callback?state=${pending.state}&code=fixture-auth-code`;
+		const headers = { origin: "https://www.ether.fi", "sec-fetch-site": "cross-site" };
+		const response = await app.inject({ url, headers });
+		assert.equal(response.statusCode, 200);
+		assert.equal(await pending.completion, "fixture-auth-code");
+		assert.ok(!response.body.includes("fixture-auth-code"));
+		assert.equal((await app.inject({ url, headers })).statusCode, 400);
+		assert.equal((await app.inject({ url: "/api/workspace", headers })).statusCode, 403);
+	} finally { controller.abort(); await app.close(); }
+});

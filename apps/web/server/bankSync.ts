@@ -36,9 +36,10 @@ export const bankNames: Record<BankId, string> = {
 export const bankIds = Object.keys(bankUrls) as BankId[];
 
 export function bankSyncMethod(id: BankId): SyncMethods[string] {
+	if (id === "etherfi") return "mcp";
 	if (id === "polymarket") return "api";
 	if (id === "jkpay") return "external";
-	if (id === "paypal" || id === "wise" || id === "etherfi") return "report";
+	if (id === "paypal" || id === "wise") return "report";
 	return "browser";
 }
 
