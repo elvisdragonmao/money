@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { bankDisplay } from "./display.ts";
 import { chromium } from "playwright-core";
@@ -16,18 +17,21 @@ export function bankChromeArguments(directory: string, port: number, headless: b
 	];
 }
 
+/** The port Chrome chose for --remote-debugging-port=0, from the DevToolsActivePort file it writes into the profile. */
+async function activePort(directory: string) {
+	const contents = await readFile(join(directory, "DevToolsActivePort"), "utf8").catch(() => "");
+	const port = Number(contents.split("\n")[0]);
+	return Number.isInteger(port) && port > 0 ? port : undefined;
+}
+
+/**
+ * Starts a normal (non-automation) Chrome on the bank's profile and attaches over CDP. Chrome picks a free
+ * loopback port itself, so no other process can take a port reserved for it between reservation and launch.
+ */
 export async function openChromeProfile(directory: string, executablePath: string, headless = true) {
-	const reservation = createServer();
-	await new Promise<void>((resolve, reject) => {
-		reservation.once("error", reject);
-		reservation.listen(0, "127.0.0.1", resolve);
-	});
-	const address = reservation.address();
-	if (!address || typeof address === "string") throw new Error("無法配置銀行瀏覽器連線");
-	const port = address.port;
-	await new Promise<void>((resolve, reject) => reservation.close(error => (error ? reject(error) : resolve())));
+	await rm(join(directory, "DevToolsActivePort"), { force: true });
 	const display = await bankDisplay();
-	const chrome = spawn(executablePath, bankChromeArguments(directory, port, headless), { stdio: "ignore", env: display.env });
+	const chrome = spawn(executablePath, bankChromeArguments(directory, 0, headless), { stdio: "ignore", env: display.env });
 	chrome.once("exit", display.close);
 	let failure: Error | undefined;
 	chrome.once("error", error => {
@@ -37,7 +41,8 @@ export async function openChromeProfile(directory: string, executablePath: strin
 		for (let attempt = 0; attempt < 40; attempt++) {
 			if (failure) throw failure;
 			if (chrome.exitCode !== null || chrome.signalCode !== null) throw new Error("銀行專用 Chrome 未能啟動，請確認設定檔是否已開啟");
-			const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1000 }).catch(() => undefined);
+			const port = await activePort(directory);
+			const browser = port ? await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1000 }).catch(() => undefined) : undefined;
 			if (browser) {
 				const context = browser.contexts()[0];
 				if (!context) throw new Error("Chrome 未提供銀行工作階段");
