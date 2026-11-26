@@ -33,7 +33,7 @@ export default function MealEditor({
 	function persist(element: HTMLFormElement, confirm = false) {
 		setError("");
 		const form = new FormData(element);
-		const apply = confirm ? save : patch;
+		const apply = confirm || !patch ? save : patch;
 		if (!apply) return;
 		const amount = Number(form.get("amount"));
 		const counterparty = payable ? String(form.get("counterparty") ?? "").trim() : undefined;
@@ -95,7 +95,7 @@ export default function MealEditor({
 			id={`edit-${row.id}`}
 			onSubmit={event => {
 				event.preventDefault();
-				persist(event.currentTarget, true);
+				persist(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "confirm");
 			}}
 		>
 			<div className="inline-fields">
@@ -148,12 +148,17 @@ export default function MealEditor({
 			)}
 			<div className="form-actions">
 				<Button variant="quiet" onClick={cancel}>
-					完成
+					{patch ? "完成" : "取消"}
 				</Button>
 				{pending && !existing && <Button onClick={() => save({ ...row, status: "done", skip: true })}>這餐未用餐</Button>}
 				{!pending && !existing && reopen && <Button onClick={reopen}>移回待核對</Button>}
-				{pending && (
+				{!patch && (
 					<Button variant="primary" type="submit">
+						儲存
+					</Button>
+				)}
+				{pending && (
+					<Button value="confirm" variant="default" type="submit">
 						確認核對
 					</Button>
 				)}

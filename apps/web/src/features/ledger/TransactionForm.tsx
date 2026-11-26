@@ -120,7 +120,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const detectedMode = !existing && parsed.mode;
 		if (detectedMode) choose(detectedMode);
 		if (rule?.category || parsed.category) setCategory(rule?.category ?? parsed.category!);
-		if (rule?.subcategory || rule?.meal || parsed.meal) setMeal(rule?.subcategory ?? rule?.meal ?? parsed.meal);
+		if ((rule?.category !== "餐飲" && rule?.subcategory) || parsed.meal) setMeal(rule?.category !== "餐飲" ? (rule?.subcategory ?? parsed.meal) : parsed.meal);
 		if (parsed.person && !person) setPerson(parsed.person.trim());
 		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
 		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, rule?.meal ?? parsed.meal].filter(Boolean).join(" · "));

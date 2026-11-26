@@ -1,6 +1,5 @@
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@/data/funding";
-import { useAutoSave } from "@/ui/useAutoSave";
 import CategoryFields from "@/ui/CategoryFields";
 import { subcategories } from "@/data/categories";
 import { usePageSize } from "@/ui/usePageSize";
@@ -383,7 +382,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 															<button type="button" className="row-name review-name" aria-expanded={isOpen} aria-controls={isOpen ? `edit-${row.id}` : undefined} onClick={() => toggleRow(row.id)}>
 																{row.name}
 															</button>
-															<span className="row-sub">{row.raw ?? row.memo ?? (row.review === "meal" ? "餐費分析" : "手動記錄")}</span>
+
 															<span className="narrow-row-meta">
 																{shortDate(row.date)} · {pendingMeal(row) ? "—" : row.externalCurrency ? "他人代墊" : (account?.name ?? "—")}
 															</span>
@@ -446,7 +445,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 																className="inline-editor"
 																cancel={() => toggleRow(row.id)}
 																reopen={() => replaceRows([{ ...row, status: "pending", skip: false }], "已移回待核對")}
-																patch={(next, flow) => replaceRows([next], "", undefined, flow, true)}
+
 																save={(next, flow) => replaceRows([next], next.skip ? "已標記未用餐" : flow ? `已記錄餐費 · ${flow.id}` : "已記錄餐費", undefined, flow)}
 															/>
 														) : (
@@ -457,7 +456,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 																repay={repay}
 																onClose={() => toggleRow(row.id)}
 																onDelete={() => removeDraft(row)}
-																onPatch={(next, rule, flow) => replaceRows([next], "", rule, flow, true)}
+
 																onSave={(next, text, rule, flow) => replaceRows([next], text, rule, flow)}
 															/>
 														)}
@@ -533,8 +532,7 @@ function ReviewEditor({
 	repay,
 	onClose,
 	onDelete,
-	onSave,
-	onPatch
+	onSave
 }: {
 	row: Transaction;
 	accounts: Account[];
@@ -543,7 +541,6 @@ function ReviewEditor({
 	onClose: () => void;
 	onDelete: () => void;
 	onSave: (row: Transaction, message: string, rule?: Rule, flow?: FundFlow) => void;
-	onPatch: (row: Transaction, rule?: Rule, flow?: FundFlow) => void;
 }) {
 	const [categoryValue, setCategoryValue] = useState(row.category);
 	const [subcategoryValue, setSubcategoryValue] = useState(row.subcategory ?? row.meal);
@@ -556,7 +553,7 @@ function ReviewEditor({
 	const linked = row.flowLink && linkOf(row, flowsFor(data));
 	const merchant = !row.investmentAction && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
 	const payment = getPayment(row, accounts, data.rules);
-	const existingRule = matchKeyword(row.raw ?? row.name, data.rules, "merchant");
+	const existingRule = matchKeyword([row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" "), data.rules, "merchant");
 	const ownCurrency = accounts.find(account => account.id === row.account)?.currency;
 	function persist(form: HTMLFormElement, confirm = false) {
 		const fields = new FormData(form);
@@ -603,7 +600,7 @@ function ReviewEditor({
 			return;
 		}
 		const keyword = String(fields.get("keyword") ?? "").trim();
-		if (confirm && remember && !keyword) {
+		if (remember && !keyword) {
 			setError("請填寫符合備註的關鍵字。");
 			return;
 		}
@@ -616,34 +613,28 @@ function ReviewEditor({
 						keyword,
 						name: parsed.data.name,
 						category: parsed.data.category ?? "其他",
-						meal: parsed.data.meal,
-						subcategory: parsed.data.subcategory
+						meal: undefined,
+						subcategory: parsed.data.category === "餐飲" ? undefined : parsed.data.subcategory
 					}
 				: undefined;
 		const funding = fundingChange(parsed.data, fields, data);
 		setError(funding.error ?? "");
-		if (confirm && funding.error) return;
+		if (funding.error) return;
 		if (confirm && recognitionGaps({ ...funding.row, status: "pending" }, [...flowsFor(data).filter(item => item.id !== funding.flow?.id), ...(funding.flow ? [funding.flow] : [])]).length) {
 			setError("請先補齊未辨識欄位。");
 			return;
 		}
 		if (confirm) onSave(funding.row, `已核對「${funding.row.name}」`, rule, funding.flow);
-		else if (
-			JSON.stringify(funding.row) !== JSON.stringify(row) ||
-			rule ||
-			(funding.flow && JSON.stringify(funding.flow) !== JSON.stringify(data.flowCases?.find(item => item.id === funding.flow?.id)))
-		)
-			onPatch(funding.row, rule, funding.flow);
+		else onSave(funding.row, "已儲存修改", rule, funding.flow);
 	}
-	const autoSave = useAutoSave(form => persist(form));
+
 	return (
 		<form
-			{...autoSave}
 			className="inline-editor"
 			id={`edit-${row.id}`}
 			onSubmit={event => {
 				event.preventDefault();
-				persist(event.currentTarget, true);
+				persist(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "confirm");
 			}}
 		>
 			{advance && row.status === "done" && <EntryDetail row={row} data={data} repay={repay} />}
@@ -768,7 +759,7 @@ function ReviewEditor({
 				<div className="remember-rule">
 					<label className="check-label">
 						<Checkbox checked={remember} onChange={event => setRemember(event.target.checked)} />
-						儲存商家關鍵字
+						記住商家名稱與分類
 					</label>
 					{remember && (
 						<Field label="符合備註的關鍵字">
@@ -777,6 +768,7 @@ function ReviewEditor({
 					)}
 				</div>
 			)}
+			{remember && <p className="inline-context">關鍵字符合交易名稱或原始備註時，套用商家名稱與分類{categoryValue === "餐飲" ? "；餐次依每筆交易判斷，不寫入商家規則。" : "，並套用所選子分類。"}</p>}
 			{error && (
 				<p className="form-error" role="alert">
 					{error}
@@ -785,7 +777,7 @@ function ReviewEditor({
 			{confirmDelete && <p className="inline-context">刪除這筆尚未入帳的暫存？</p>}
 			<div className="form-actions">
 				<Button variant="quiet" onClick={confirmDelete ? () => setConfirmDelete(false) : onClose}>
-					完成
+					取消
 				</Button>
 				{row.status === "waiting" && (
 					<Button variant="danger" onClick={confirmDelete ? onDelete : () => setConfirmDelete(true)}>
@@ -795,8 +787,11 @@ function ReviewEditor({
 
 				{pending && transfer && <Button onClick={() => onSave({ ...row, kind: "expense", review: "category", category: undefined, peer: undefined }, "已退回分類核對")}>取消配對建議</Button>}
 				{row.status === "done" && <Button onClick={() => onSave({ ...row, status: "pending", skip: false }, "已移回待核對")}>移回待核對</Button>}
+				<Button variant="primary" type="submit" disabled={confirmDelete}>
+					儲存
+				</Button>
 				{pending && (
-					<Button variant="primary" type="submit" disabled={confirmDelete}>
+					<Button value="confirm" variant="default" type="submit" disabled={confirmDelete}>
 						確認核對
 					</Button>
 				)}

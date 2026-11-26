@@ -34,8 +34,8 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 			keyword,
 			name,
 			category: (fields.get("category") as Category) || "其他",
-			subcategory: String(fields.get("subcategory") ?? "") || undefined,
-			meal: fields.get("category") === "餐飲" ? (fields.get("subcategory") as Rule["meal"]) || undefined : undefined
+			subcategory: fields.get("category") === "餐飲" ? undefined : String(fields.get("subcategory") ?? "") || undefined,
+			meal: undefined
 		};
 		save(initial ? data.rules.map(item => (item.id === rule.id ? rule : item)) : [...data.rules, rule]);
 		if (!initial) event.currentTarget.reset();
@@ -137,17 +137,20 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 											<Select
 												form={form}
 												name="subcategory"
+												disabled={(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲"}
 												aria-label="子分類"
 												key={editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"}
 												defaultValue={rule?.subcategory ?? rule?.meal ?? ""}
 											>
-												<option value="">未指定</option>
+												<option value="">{(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲" ? "依每筆交易判斷" : "未指定"}</option>
 												{(subcategories[editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"] ?? []).map(item => (
 													<option key={item}>{item}</option>
 												))}
 											</Select>
+										) : rule.category === "餐飲" ? (
+											"依每筆交易判斷"
 										) : (
-											(rule.subcategory ?? rule.meal ?? "—")
+											(rule.subcategory ?? "—")
 										)}
 									</td>
 									<td className="end-col">
