@@ -30,7 +30,9 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 			setError("對方已付金額不可高於預計付款。");
 			return;
 		}
+		// Start from the existing flow so fields this form does not edit (automatic, matchReason, number) survive.
 		const parsed = fundFlowSchema.safeParse({
+			...initial,
 			id: initial?.id ?? `F-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
 			origin: initial?.origin,
 			name: field("name"),

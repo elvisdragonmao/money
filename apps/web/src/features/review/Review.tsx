@@ -157,9 +157,11 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	}
 	function replaceRows(next: Transaction[], feedback: string, rule?: Rule, flow?: FundFlow, silent = false, addedFlows: FundFlow[] = []) {
 		const edits = new Map(next.map(row => [row.id, row]));
+		// The server marks saved synced rows `manual: false`, so that flag is not part of "unchanged since this edit".
+		const comparable = (row: Transaction) => JSON.stringify({ ...transactionSchema.parse(row), manual: undefined });
 		function matchesEdit(row: Transaction) {
 			const expected = edits.get(row.id);
-			return row === expected || (!!expected && JSON.stringify(transactionSchema.parse(row)) === JSON.stringify(transactionSchema.parse(expected)));
+			return row === expected || (!!expected && comparable(row) === comparable(expected));
 		}
 		const previous = new Map(transactions.filter(row => edits.has(row.id)).map(row => [row.id, row]));
 		const previousRule = rule && data.rules.find(item => item.id === rule.id);
@@ -188,7 +190,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 				});
 				return {
 					...current,
-					rules: rule && current.rules.some(item => item === rule) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
+					rules: rule && current.rules.some(item => item.id === rule.id && JSON.stringify(item) === JSON.stringify(rule)) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
 					transactions: restoredRows,
 					flowCases: (undoFlow ? [...(current.flowCases ?? []).filter(item => item.id !== flow!.id), ...(previousFlow ? [previousFlow] : [])] : current.flowCases)?.filter(
 						item => !addedFlows.some(added => added.id === item.id) || restoredRows.some(row => row.flowLink?.id === item.id)

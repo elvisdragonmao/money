@@ -60,8 +60,8 @@ export function InvoiceDetail({ row }: { row: Transaction }) {
 				</div>
 			</dl>
 			<dl className="amount-list">
-				{invoice.items.map(item => (
-					<div key={item.name}>
+				{invoice.items.map((item, index) => (
+					<div key={`${index}-${item.name}`}>
 						<dt>{item.name}</dt>
 						<dd>{money(item.amount)}</dd>
 					</div>
@@ -142,8 +142,8 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 			{row.invoice && <InvoiceDetail row={row} />}
 			{row.details && (
 				<dl className="amount-list">
-					{row.details.map(detail => (
-						<div key={detail.name}>
+					{row.details.map((detail, index) => (
+						<div key={`${index}-${detail.name}`}>
 							<dt>{detail.name}</dt>
 							<dd>{money(detail.amount, account?.currency)}</dd>
 						</div>

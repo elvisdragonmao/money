@@ -4,7 +4,7 @@ import { investmentLabels } from "@em-money/core/investments";
 import { flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, transactionStatus, type Transaction, type Workspace } from "@em-money/core/model";
+import { getPayment, isFlowTransfer, isMealReimbursement, transactionCurrency, kindLabels, money, shortDate, standardAmount, transactionStatus, type Transaction, type Workspace } from "@em-money/core/model";
 import EntryDetail from "@/features/ledger/EntryDetail";
 import { exportCsv } from "@/features/ledger/exportCsv";
 import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle } from "@/ui/components";
@@ -90,7 +90,7 @@ export default function Ledger({
 		})
 		.toSorted((a, b) => {
 			const value = (item: typeof a) =>
-				sort.key === "date" ? `${dateOf(item.row)}${item.row.time ?? ""}` : sort.key === "name" ? item.row.name : sort.key === "amount" ? item.row.amount : item[sort.key];
+				sort.key === "date" ? `${dateOf(item.row)}${item.row.time ?? ""}` : sort.key === "name" ? item.row.name : sort.key === "amount" ? standardAmount(item.row, data.accounts) : item[sort.key];
 			const left = value(a);
 			const right = value(b);
 			const result = typeof left === "number" ? left - Number(right) : left.localeCompare(String(right), "zh-TW", { numeric: sort.key === "flowId" });

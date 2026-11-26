@@ -77,9 +77,23 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		setWriteError(undefined);
 		pending.current = pending.current.then(async () => {
 			if (epoch !== generation.current) return;
+			let base = current;
+			let next = data;
 			try {
-				const committed = stateSchema.parse(await api("/api/workspace", "PUT", { revision: current.revision, data }));
-				if (queryClient.getQueryData<ServerState>(liveKey)?.revision === committed.revision) queryClient.setQueryData(liveKey, committed);
+				for (let attempt = 0; ; attempt++) {
+					try {
+						const committed = stateSchema.parse(await api("/api/workspace", "PUT", { revision: base.revision, data: next }));
+						if (queryClient.getQueryData<ServerState>(liveKey)?.revision === committed.revision) queryClient.setQueryData(liveKey, committed);
+						return;
+					} catch (error) {
+						// The ledger changed elsewhere (scheduled sync, MCP, another tab). Edits are pure functions of the
+						// current state, so re-apply this one to the latest version instead of dropping it.
+						if (!(error instanceof ApiError && error.status === 409) || attempt >= 2) throw error;
+						base = await fetchWorkspace();
+						next = allocateAdvanceExpenses(update(base.data));
+						queryClient.setQueryData(liveKey, { revision: base.revision + 1, data: next });
+					}
+				}
 			} catch (error) {
 				generation.current++;
 				setWriteError(error instanceof Error ? error : new Error("未能儲存修改"));
@@ -96,15 +110,30 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 	async function sync(source: string | string[] | undefined, authorize: boolean, progress: (job: SyncJob) => void, signal: AbortSignal, range?: SyncRange) {
 		await pending.current;
 		let job = syncJobSchema.parse(await api("/api/sync/jobs", "POST", { ...(Array.isArray(source) ? { sources: source } : { source }), authorize, range }, signal));
-		while (job.status === "running") {
+		try {
+			let failedPolls = 0;
+			while (job.status === "running") {
+				progress(job);
+				await new Promise(resolve => setTimeout(resolve, 750 * (failedPolls + 1)));
+				try {
+					job = syncJobSchema.parse(await api(`/api/sync/jobs/${job.id}`, "GET", undefined, signal));
+					failedPolls = 0;
+				} catch (error) {
+					// A network blip during a long verification should not stop tracking a job that keeps running on the server.
+					const transient = !(error instanceof ApiError) || error.status >= 500;
+					if (signal.aborted || !transient || ++failedPolls > 4) throw error;
+				}
+			}
 			progress(job);
-			await new Promise(resolve => setTimeout(resolve, 750));
-			job = syncJobSchema.parse(await api(`/api/sync/jobs/${job.id}`, "GET", undefined, signal));
+			if (job.status === "failed") throw new Error("未能完成同步");
+			return job;
+		} finally {
+			// Even a failed job may have committed source status changes; refresh so the next edit uses the latest revision.
+			if (!signal.aborted) {
+				const latest = await fetchWorkspace(signal).catch(() => undefined);
+				if (latest) reconcile(latest);
+			}
 		}
-		progress(job);
-		if (job.status === "failed") throw new Error("未能完成同步");
-		reconcile(await fetchWorkspace(signal));
-		return job;
 	}
 	async function setConnection(source: string, status: "off" | "auth") {
 		await pending.current;

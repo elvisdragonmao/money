@@ -10,6 +10,7 @@ import Review from "@/features/review/Review";
 import { previewSyncMethods } from "@/features/sync/sourceCatalog";
 import SyncVerification from "@/features/sync/SyncVerification";
 import { Button } from "@/ui/components";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { PeriodProvider } from "@/ui/Period";
 import { Login } from "./Login";
 import { useHashRoute } from "./navigation";
@@ -226,55 +227,59 @@ export function App() {
 						)}
 						<AnimatePresence initial={false} mode="wait">
 							<motion.div key={route} initial={false} animate={{ opacity: 1 }} exit={{ opacity: reducedMotion ? 1 : 0 }} transition={{ duration: reducedMotion ? 0 : 0.14 }}>
-								<Suspense
-									fallback={
-										<div className="loading-state" role="status">
-											載入頁面中…
-										</div>
-									}
-								>
-									<RouteContent reducedMotion={reducedMotion}>{screen}</RouteContent>
-								</Suspense>
+								<ErrorBoundary key={route}>
+									<Suspense
+										fallback={
+											<div className="loading-state" role="status">
+												載入頁面中…
+											</div>
+										}
+									>
+										<RouteContent reducedMotion={reducedMotion}>{screen}</RouteContent>
+									</Suspense>
+								</ErrorBoundary>
 							</motion.div>
 						</AnimatePresence>
 					</main>
 				</div>
 
-				<Suspense fallback={null}>
-					{editor && (
-						<TransactionForm
-							data={data}
-							existing={editor.existing}
-							advance={editor.advance}
-							close={() => setEditor(undefined)}
-							onPatch={(row, flow) => {
-								update(current => ({
-									...(flow ? saveFlow(flow)(current) : current),
-									transactions: current.transactions.map(item => (item.id === row.id ? row : item))
-								}));
-								setEditor(current => (current?.existing?.id === row.id ? { ...current, existing: row } : current));
-							}}
-							onSave={(row?: Transaction, flow?: FundFlow) => {
-								commit(
-									current => {
-										const wallet = row && walletSources.map(id => walletAccount(current, id)).find(account => account.id === row.account);
-										return {
-											...(flow ? saveFlow(flow)(current) : current),
-											accounts: wallet && !current.accounts.some(account => account.id === wallet.id) ? [...current.accounts, wallet] : current.accounts,
-											transactions: row
-												? current.transactions.some(item => item.id === row.id)
-													? current.transactions.map(item => (item.id === row.id ? row : item))
-													: [row, ...current.transactions]
-												: current.transactions
-										};
-									},
-									flow ? "已儲存資金流向" : "已儲存記錄"
-								);
-								setEditor(undefined);
-							}}
-						/>
-					)}
-				</Suspense>
+				<ErrorBoundary>
+					<Suspense fallback={null}>
+						{editor && (
+							<TransactionForm
+								data={data}
+								existing={editor.existing}
+								advance={editor.advance}
+								close={() => setEditor(undefined)}
+								onPatch={(row, flow) => {
+									update(current => ({
+										...(flow ? saveFlow(flow)(current) : current),
+										transactions: current.transactions.map(item => (item.id === row.id ? row : item))
+									}));
+									setEditor(current => (current?.existing?.id === row.id ? { ...current, existing: row } : current));
+								}}
+								onSave={(row?: Transaction, flow?: FundFlow) => {
+									commit(
+										current => {
+											const wallet = row && walletSources.map(id => walletAccount(current, id)).find(account => account.id === row.account);
+											return {
+												...(flow ? saveFlow(flow)(current) : current),
+												accounts: wallet && !current.accounts.some(account => account.id === wallet.id) ? [...current.accounts, wallet] : current.accounts,
+												transactions: row
+													? current.transactions.some(item => item.id === row.id)
+														? current.transactions.map(item => (item.id === row.id ? row : item))
+														: [row, ...current.transactions]
+													: current.transactions
+											};
+										},
+										flow ? "已儲存資金流向" : "已儲存記錄"
+									);
+									setEditor(undefined);
+								}}
+							/>
+						)}
+					</Suspense>
+				</ErrorBoundary>
 				{syncJob && challenge && (
 					<SyncVerification
 						key={challenge.id}
