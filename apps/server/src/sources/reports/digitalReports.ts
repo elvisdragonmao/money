@@ -58,10 +58,12 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 		if (!sign) throw new Error("報表缺少可以驗證的收支方向");
 		let amountMinor = Math.round(Math.abs(Number(minorText)) * 100) * sign;
 		if (wiseExport) {
+			// "Amount (after fees)" is net of the fee. Outgoing: the account is debited the net amount plus the source fee.
+			// Incoming: the target amount after fees is what arrived, so the target fee is already deducted.
 			const feeText = normalize(get(incoming ? "target fee amount" : "source fee amount") || "0");
 			const feeCurrency = get(incoming ? "target fee currency" : "source fee currency").toUpperCase();
 			if (!/^\d+(?:\.\d+)?$/.test(feeText) || (Number(feeText) && feeCurrency !== currencyText)) throw new Error("Wise 手續費幣別或金額無法核對");
-			amountMinor -= Math.round(Number(feeText) * 100);
+			if (!incoming) amountMinor -= Math.round(Number(feeText) * 100);
 		}
 		if (!amountMinor) continue;
 		const date = rowDate(get("date", "date/time", "created on", "created", "transaction date", "日期", "時間"), provider === "wise");
