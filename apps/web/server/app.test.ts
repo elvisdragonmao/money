@@ -1339,3 +1339,60 @@ test("imports ether.fi asset value and cash availability without treating credit
 	assert.throws(() => withEtherfiBalances(statement, { structuredContent: { ...account, totalBalance: "Infinity" } }));
 	assert.throws(() => withEtherfiBalances(statement, { structuredContent: { hasVault: true, accountLabel: "Personal account" } }));
 });
+
+test("reapplies saved rules to all pending transactions without approving or changing bank facts", async () => {
+	const { reapplyRules } = await import("../src/features/review/reapplyRules.ts");
+	const { emptyWorkspace } = await import("./bankSync.ts");
+	const data = emptyWorkspace();
+	data.rules = [
+		{ id: "rail", kind: "merchant", keyword: "台鐵", name: "台灣鐵路", category: "交通", subcategory: "火車" },
+		{ id: "food", kind: "merchant", keyword: "FAMILY", name: "全家便利商店", category: "餐飲", meal: "早餐" },
+		{ id: "payment", kind: "payment", keyword: "LINE PAY", name: "LINE Pay", category: "其他" }
+	];
+	const row = {
+		id: "old",
+		date: "2020-01-01",
+		name: "轉帳付款",
+		raw: "台鐵 LINE PAY",
+		kind: "expense" as const,
+		status: "pending" as const,
+		review: "category" as const,
+		account: "cash",
+		amount: 350,
+		externalKey: "bank-id",
+		flowLink: { id: "F-EXISTING", side: "purchase" as const },
+		memo: "保留手動備註"
+	};
+	data.transactions = [
+		row,
+		{ ...row, id: "done", status: "done" },
+		{ ...row, id: "waiting", status: "waiting" },
+		{ ...row, id: "food", name: "FAMILY", raw: "FAMILY", category: "餐飲", meal: "晚餐" },
+		{ ...row, id: "no-match", name: "未知", raw: "未知" },
+		{ ...row, id: "meal", review: "meal", amount: 0 },
+		{ ...row, id: "investment", investmentAction: "buy" }
+	];
+	const result = reapplyRules(data);
+	assert.equal(result.checked, 5);
+	assert.equal(result.matched, 2);
+	assert.equal(result.changed, 2);
+	assert.equal(result.transactions[0].name, "台灣鐵路");
+	assert.equal(result.transactions[0].category, "交通");
+	assert.equal(result.transactions[0].subcategory, "火車");
+	assert.equal(result.transactions[0].payment, "LINE Pay");
+	assert.equal(result.transactions[0].status, "pending");
+	assert.equal(result.transactions[0].date, row.date);
+	assert.equal(result.transactions[0].amount, row.amount);
+	assert.equal(result.transactions[0].externalKey, row.externalKey);
+	assert.equal(result.transactions[0].memo, row.memo);
+	assert.deepEqual(result.transactions[0].flowLink, row.flowLink);
+	assert.equal(result.transactions[1], data.transactions[1]);
+	assert.equal(result.transactions[2], data.transactions[2]);
+	assert.equal(result.transactions[4], data.transactions[4]);
+	assert.equal(result.transactions[5], data.transactions[5]);
+	assert.equal(result.transactions[6], data.transactions[6]);
+	assert.equal(result.transactions[3].meal, "晚餐");
+	assert.equal(result.transactions[3].subcategory, "晚餐");
+	assert.equal(reapplyRules({ ...data, transactions: result.transactions }).changed, 0);
+	assert.equal(data.transactions[0].name, "轉帳付款");
+});

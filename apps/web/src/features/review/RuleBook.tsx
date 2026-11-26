@@ -6,7 +6,7 @@ import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
 type Group = keyof typeof groups;
 
-export default function RuleBook({ data, save }: { data: Workspace; save: (rules: Rule[]) => void }) {
+export default function RuleBook({ data, save, reapply, canReapply }: { data: Workspace; save: (rules: Rule[]) => void; reapply: () => void; canReapply: boolean }) {
 	const [kind, setKind] = useState<Group>("merchant");
 	const [editCategories, setEditCategories] = useState<Record<string, Category>>({});
 	const [editing, setEditing] = useState<string>();
@@ -38,7 +38,14 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 			meal: undefined
 		};
 		save(initial ? data.rules.map(item => (item.id === rule.id ? rule : item)) : [...data.rules, rule]);
-		if (!initial) event.currentTarget.reset();
+		if (!initial) {
+			event.currentTarget.reset();
+			setEditCategories(current => {
+				const next = { ...current };
+				delete next.new;
+				return next;
+			});
+		}
 		setEditing(undefined);
 		setError(undefined);
 	}
@@ -61,30 +68,39 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 		<section className="panel later-panel" id="recognition-rules">
 			<PanelTitle
 				actions={
-					<div className="tabs tabs-box" aria-label="規則類型">
-						{(Object.entries(groups) as [Group, string][]).map(([key, label]) => (
-							<button
-								className={`tab ${key === kind ? "tab-active" : ""}`}
-								type="button"
-								key={key}
-								aria-pressed={kind === key}
-								onClick={() => {
-									setKind(key);
-									setEditing(undefined);
-									setConfirm(undefined);
-									setError(undefined);
-								}}
-							>
-								{label}
-							</button>
-						))}
+					<div className="flex flex-wrap items-center justify-end gap-2">
+						<Button
+							title={!canReapply ? "請先儲存或取消交易編輯" : editing ? "請先更新或取消規則編輯" : "以已儲存規則重新辨識所有日期的未核對交易"}
+							onClick={reapply}
+							disabled={!canReapply || !!editing || !data.rules.length || !data.transactions.some(row => row.status === "pending")}
+						>
+							重新辨識未核對交易
+						</Button>
+						<div className="tabs tabs-box" aria-label="規則類型">
+							{(Object.entries(groups) as [Group, string][]).map(([key, label]) => (
+								<button
+									className={`tab ${key === kind ? "tab-active" : ""}`}
+									type="button"
+									key={key}
+									aria-pressed={kind === key}
+									onClick={() => {
+										setKind(key);
+										setEditing(undefined);
+										setConfirm(undefined);
+										setError(undefined);
+									}}
+								>
+									{label}
+								</button>
+							))}
+						</div>
 					</div>
 				}
 			>
 				關鍵字辨識規則
 			</PanelTitle>
 			<div className="overflow-x-auto">
-				<table className="table table-sm data-table recognition-table">
+				<table className="table data-table recognition-table">
 					<thead>
 						<tr>
 							<th scope="col">備註包含</th>
@@ -105,12 +121,12 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 								<tr key={id} className={!rule ? "rule-new" : undefined}>
 									<td>
 										{active ? (
-											<input form={form} name="keyword" aria-label="備註包含" className="input input-sm field-control" required maxLength={75} defaultValue={rule?.keyword} />
+											<input form={form} name="keyword" aria-label="備註包含" className="input field-control" required maxLength={75} defaultValue={rule?.keyword} />
 										) : (
 											<code>{rule.keyword}</code>
 										)}
 									</td>
-									<td>{active ? <input form={form} name="name" aria-label="辨識結果" className="input input-sm field-control" required maxLength={60} defaultValue={rule?.name} /> : rule.name}</td>
+									<td>{active ? <input form={form} name="name" aria-label="辨識結果" className="input field-control" required maxLength={60} defaultValue={rule?.name} /> : rule.name}</td>
 									<td>
 										{kind === "payment" ? (
 											"—"

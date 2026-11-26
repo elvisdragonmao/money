@@ -1,3 +1,4 @@
+import { reapplyRules } from "./reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@/data/funding";
 import CategoryFields from "@/ui/CategoryFields";
@@ -154,6 +155,10 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	}
 	function replaceRows(next: Transaction[], feedback: string, rule?: Rule, flow?: FundFlow, silent = false) {
 		const edits = new Map(next.map(row => [row.id, row]));
+		function matchesEdit(row: Transaction) {
+			const expected = edits.get(row.id);
+			return row === expected || (!!expected && JSON.stringify(transactionSchema.parse(row)) === JSON.stringify(transactionSchema.parse(expected)));
+		}
 		const previous = new Map(transactions.filter(row => edits.has(row.id)).map(row => [row.id, row]));
 		const previousRule = rule && data.rules.find(item => item.id === rule.id);
 		const previousFlow = flow && data.flowCases?.find(item => item.id === flow.id);
@@ -172,7 +177,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 				const undoFlow =
 					flow &&
 					origin &&
-					JSON.stringify(origin) === JSON.stringify(edits.get(origin.id)) &&
+					matchesEdit(origin) &&
 					current.flowCases?.some(item => item.id === flow.id && JSON.stringify(item) === JSON.stringify(flow)) &&
 					(previousFlow || !current.transactions.some(row => row.id !== origin.id && row.flowLink?.id === flow.id));
 				return {
@@ -180,7 +185,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 					rules: rule && current.rules.some(item => item === rule) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
 					transactions: current.transactions.map(row => {
 						if (flow && row.id === flow.origin && !undoFlow) return row;
-						return row === edits.get(row.id) || JSON.stringify(row) === JSON.stringify(edits.get(row.id)) ? (previous.get(row.id) ?? row) : row;
+						return matchesEdit(row) ? (previous.get(row.id) ?? row) : row;
 					}),
 					flowCases: undoFlow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), ...(previousFlow ? [previousFlow] : [])] : current.flowCases
 				};
@@ -516,6 +521,17 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 			</div>
 			<RuleBook
 				data={data}
+				canReapply={!open.length}
+				reapply={() => {
+					const result = reapplyRules(data);
+					const message = `已檢查 ${result.checked} 筆未核對交易，符合規則 ${result.matched} 筆，更新 ${result.changed} 筆`;
+					if (result.changed)
+						replaceRows(
+							result.transactions.filter((row, index) => row !== data.transactions[index]),
+							message
+						);
+					else notify(message);
+				}}
 				save={rules => {
 					update(current => ({ ...current, rules }));
 					notify("已更新辨識規則");
