@@ -1299,3 +1299,43 @@ test("keeps excluded account history while omitting its balance from personal as
 	assert.equal(rail.subcategory, "火車");
 	assert.equal(rail.meal, undefined);
 });
+
+test("imports ether.fi asset value and cash availability without treating credit as assets", async () => {
+	const { withEtherfiBalances } = await import("./etherfiBalances.ts");
+	const { assetSummary } = await import("../src/data/model.ts");
+	const { emptyWorkspace, importStatement } = await import("./bankSync.ts");
+	const statement = bankStatement({ accounts: [{ key: "USD", name: "ether.fi Cash USD", currency: "USD", type: "電子支付" }], transactions: [] });
+	const account = {
+		hasVault: true,
+		accountLabel: "Personal account",
+		currency: "USD",
+		totalBalance: "88.598086",
+		availableBalance: "69.021918",
+		creditLimit: "75.823042",
+		borrowed: "0",
+		tradingPositionsIncluded: true
+	};
+	const imported = importStatement(emptyWorkspace(), "etherfi", withEtherfiBalances(statement, { structuredContent: account })).data;
+	const cash = imported.accounts.find(item => item.source === "etherfi")!;
+	assert.equal(cash.balance, 88.598086);
+	assert.equal(cash.balanceKnown, true);
+	assert.equal(cash.cashSnapshot?.creditLimit, 75.823042);
+	assert.equal(assetSummary(imported).availableUsd, 69.021918);
+	assert.equal(assetSummary(imported).net, 88.598086 * 32.96);
+	const debt = importStatement(
+		emptyWorkspace(),
+		"etherfi",
+		withEtherfiBalances(statement, { content: [{ type: "text", text: JSON.stringify({ ...account, totalBalance: "50", borrowed: "100", availableBalance: "500" }) }] })
+	).data;
+	assert.equal(debt.accounts.find(item => item.source === "etherfi")!.balance, -50);
+	assert.equal(assetSummary(debt).availableUsd, 0);
+	const partial = importStatement(emptyWorkspace(), "etherfi", withEtherfiBalances(statement, { structuredContent: { ...account, tradingPositionsIncluded: false } })).data;
+	assert.equal(partial.accounts.find(item => item.source === "etherfi")!.balanceKnown, false);
+	assert.equal(assetSummary(partial).usdKnown, false);
+	const zero = withEtherfiBalances(statement, { structuredContent: { hasVault: false, accountLabel: "Personal account" } });
+	assert.equal(zero.accounts[0].balanceExact, 0);
+	assert.equal(zero.accounts[0].cashSnapshot?.complete, true);
+	assert.throws(() => withEtherfiBalances(statement, { isError: true }));
+	assert.throws(() => withEtherfiBalances(statement, { structuredContent: { ...account, totalBalance: "Infinity" } }));
+	assert.throws(() => withEtherfiBalances(statement, { structuredContent: { hasVault: true, accountLabel: "Personal account" } }));
+});

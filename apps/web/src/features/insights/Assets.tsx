@@ -26,7 +26,15 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 				<div>
 					<span>手頭可用美金</span>
 					<strong>{money(value.availableUsd, "USD")}</strong>
-					{!value.usdKnown && <p>尚有帳戶未取得餘額</p>}
+					{!value.usdKnown && (
+						<p>
+							未取得餘額：
+							{value.included
+								.filter(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type) && account.balanceKnown === false)
+								.map(({ account }) => account.name)
+								.join("、")}
+						</p>
+					)}
 				</div>
 			</div>
 			<div className="account-available account-positions">
@@ -78,7 +86,12 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 										<td>
 											<Badge>{account.currency}</Badge>
 										</td>
-										<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance, account.currency)}</td>
+										<td className="numeric-col">
+											{account.balanceKnown === false ? "—" : money(balance, account.currency)}
+											{account.cashSnapshot && (
+												<span className="block text-base text-base-content/70">可用 {money(Math.min(account.cashSnapshot.available, Math.max(0, balance)), account.currency)}</span>
+											)}
+										</td>
 										<td className="numeric-col">{account.balanceKnown === false ? "—" : money(balance * rates[account.currency])}</td>
 										<td>
 											<div className="inline-actions">

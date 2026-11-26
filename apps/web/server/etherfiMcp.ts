@@ -1,3 +1,4 @@
+import { withEtherfiBalances } from "./etherfiBalances.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -23,13 +24,34 @@ export async function readEtherfiMcp(directory: string, verification?: Verificat
 	const save = () => verification.saveCredentials!(credentials);
 	const provider: OAuthClientProvider = {
 		redirectUrl: verification.oauthRedirectUrl,
-		clientMetadata: { client_name: "em$", redirect_uris: [verification.oauthRedirectUrl], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", scope: scopes },
+		clientMetadata: {
+			client_name: "em$",
+			redirect_uris: [verification.oauthRedirectUrl],
+			grant_types: ["authorization_code", "refresh_token"],
+			response_types: ["code"],
+			token_endpoint_auth_method: "none",
+			scope: scopes
+		},
 		state: () => authorization.state,
-		clientInformation: () => credentials.mcp?.client ? OAuthClientInformationSchema.passthrough().parse(credentials.mcp.client) : undefined,
-		saveClientInformation: client => { credentials = { ...credentials, mcp: { ...credentials.mcp, client } }; save(); },
-		tokens: () => credentials.mcp?.tokens && String(credentials.mcp.tokens.scope ?? "").split(" ").includes("balances:read") ? OAuthTokensSchema.passthrough().parse(credentials.mcp.tokens) : undefined,
-		saveTokens: tokens => { credentials = { ...credentials, mcp: { ...credentials.mcp, tokens } }; save(); },
-		saveCodeVerifier: value => { verifier = value; },
+		clientInformation: () => (credentials.mcp?.client ? OAuthClientInformationSchema.passthrough().parse(credentials.mcp.client) : undefined),
+		saveClientInformation: client => {
+			credentials = { ...credentials, mcp: { ...credentials.mcp, client } };
+			save();
+		},
+		tokens: () =>
+			credentials.mcp?.tokens &&
+			String(credentials.mcp.tokens.scope ?? "")
+				.split(" ")
+				.includes("balances:read")
+				? OAuthTokensSchema.passthrough().parse(credentials.mcp.tokens)
+				: undefined,
+		saveTokens: tokens => {
+			credentials = { ...credentials, mcp: { ...credentials.mcp, tokens } };
+			save();
+		},
+		saveCodeVerifier: value => {
+			verifier = value;
+		},
 		codeVerifier: () => verifier,
 		redirectToAuthorization: url => {
 			if (url.origin !== endpoint.origin || url.pathname !== "/oauth2/authorize") throw new Error("MCP 授權網址不符");
@@ -49,8 +71,9 @@ export async function readEtherfiMcp(directory: string, verification?: Verificat
 	verification.signal.addEventListener("abort", abort, { once: true });
 	try {
 		progress?.("mcp_read", { expected: "ether.fi 官方 MCP、交易與餘額讀取權限", observed: "https://mcp.ether.fi/mcp" });
-		try { await client.connect(transport); }
-		catch (error) {
+		try {
+			await client.connect(transport);
+		} catch (error) {
 			if (!(error instanceof UnauthorizedError) || !redirect) throw error;
 			await client.close().catch(() => {});
 			const code = await verification.ask({ kind: "oauth", url: redirect.href, completion: authorization.completion });
@@ -61,11 +84,19 @@ export async function readEtherfiMcp(directory: string, verification?: Verificat
 			await client.connect(transport);
 		}
 		const result = await client.listTools();
-		progress?.("login_ready", { expected: "MCP 授權成功、交易查詢工具", observed: `已連接官方 MCP，取得 ${result.tools.length} 個工具定義` });
+		progress?.("login_ready", { expected: "MCP 授權成功、交易與餘額查詢工具", observed: `已連接官方 MCP，取得 ${result.tools.length} 個工具定義` });
 		await mkdir(join(directory, "etherfi"), { recursive: true, mode: 0o700 });
 		await writeFile(join(directory, "etherfi", "mcp-tools.json"), JSON.stringify(result.tools, null, 2), { mode: 0o600 });
 		if (!result.tools.some(tool => tool.name === "list_transactions")) throw new Error("MCP 未提供 list_transactions");
-		return { statement: await readEtherfiTransactions(args => client.callTool({ name: "list_transactions", arguments: args }), range, progress, verification.signal) };
+		if (!result.tools.some(tool => tool.name === "get_main_account")) return { status: "error", detail: "ether.fi 尚未授權餘額讀取，請重新授權並勾選餘額", requiresAuthorization: true };
+		const statement = await readEtherfiTransactions(args => client.callTool({ name: "list_transactions", arguments: args }), range, progress, verification.signal);
+		const combined = withEtherfiBalances(statement, await client.callTool({ name: "get_main_account", arguments: {} }));
+		const cash = combined.accounts.find(account => account.key === "USD")!.cashSnapshot!;
+		progress?.("statement_verified", {
+			expected: "資產估值、可用金額、借款與完整性",
+			observed: `資產 USD ${cash.assets}、可用 USD ${cash.available}、借款 USD ${cash.borrowed}；${cash.complete ? "資產估值完整" : "資產估值不完整，保留未知狀態"}。授信額度不計入資產。`
+		});
+		return { statement: combined };
 	} catch (error) {
 		const reason = error instanceof Error ? error.name.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 60) : "UnknownError";
 		const code = error instanceof Error ? error.message.match(/invalid_grant|invalid_client|invalid_scope|access_denied|insufficient_scope/i)?.[0] : undefined;

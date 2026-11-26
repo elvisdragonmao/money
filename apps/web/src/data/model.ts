@@ -1,3 +1,4 @@
+import { cashSnapshotSchema } from "./cash.ts";
 import { z } from "zod";
 import { investmentActionSchema, investmentSnapshotSchema } from "./investments.ts";
 import { aiProviderSchema } from "./ai.ts";
@@ -36,6 +37,7 @@ export const accountSchema = z.object({
 	balanceKnown: z.boolean().optional(),
 	excludeFromAssets: z.boolean().optional(),
 	investment: investmentSnapshotSchema.optional(),
+	cashSnapshot: cashSnapshotSchema.optional(),
 	cost: z.number().nonnegative().optional(),
 	due: z.iso.date().optional(),
 	paymentAccount: z.string().optional(),
@@ -346,7 +348,9 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 	return {
 		tracked,
 		included,
-		availableUsd: known.filter(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type)).reduce((total, { balance }) => total + balance, 0),
+		availableUsd: known
+			.filter(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type))
+			.reduce((total, { account, balance }) => total + (account.cashSnapshot ? Math.min(account.cashSnapshot.available, Math.max(0, balance)) : balance), 0),
 		usdKnown: !included.some(({ account }) => ["USD", "USDC"].includes(account.currency) && !["投資", "信用卡"].includes(account.type) && account.balanceKnown === false),
 		cash,
 		localCash,

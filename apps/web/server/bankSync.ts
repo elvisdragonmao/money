@@ -1,3 +1,4 @@
+import { cashSnapshotSchema } from "../src/data/cash.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
@@ -58,6 +59,7 @@ const stmtSchema = z
 					type: accountKind.default("銀行帳戶"),
 					currency: z.enum(currencies),
 					investment: investmentSnapshotSchema.optional(),
+					cashSnapshot: cashSnapshotSchema.optional(),
 					balanceExact: z.number().optional(),
 					balanceMinor: z.number().int().optional()
 				})
@@ -185,7 +187,8 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			source: bank,
 			tone: existing?.tone ?? "blue",
 			balance: item.balanceExact ?? (item.balanceMinor === undefined ? (existing?.balance ?? 0) : item.balanceMinor / 100),
-			balanceKnown: item.balanceMinor !== undefined || existing?.balanceKnown === true,
+			balanceKnown: (item.balanceExact !== undefined || item.balanceMinor !== undefined || existing?.balanceKnown === true) && item.cashSnapshot?.complete !== false,
+			cashSnapshot: item.cashSnapshot ?? existing?.cashSnapshot,
 			investment: item.investment ?? existing?.investment,
 			excludeFromAssets: existing?.excludeFromAssets,
 			cost: existing?.cost,
