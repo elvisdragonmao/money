@@ -14,6 +14,7 @@ import { readTaishinStatement } from "../banks/taishin.ts";
 import { readLineStatement } from "../banks/line.ts";
 import { readChinatrustStatement } from "../banks/chinatrust.ts";
 import { readCathayStatement } from "../banks/cathay.ts";
+import { readCathayCards } from "../banks/cathayCards.ts";
 import { prepareCathayNotices } from "../banks/cathayNotices.ts";
 import { parseDepositTable, readDepositTables } from "./depositTables.ts";
 
@@ -69,7 +70,10 @@ export function browserBankReader(directory: string, executablePath: string, con
 		if (!menuText && !report) return { status: "skipped", detail: "此來源需設定專用讀取方式" };
 		let unexpected = false;
 		const reportStep = progress;
-		progress = (step, evidence) => { if (step === "screen_unexpected") unexpected = true; reportStep?.(step, evidence); };
+		progress = (step, evidence) => {
+			if (step === "screen_unexpected") unexpected = true;
+			reportStep?.(step, evidence);
+		};
 		let context: BrowserContext | undefined;
 		let browser;
 		let removePasskey: (() => Promise<void>) | undefined;
@@ -249,7 +253,18 @@ export function browserBankReader(directory: string, executablePath: string, con
 			}
 			if (hasAccountPage) progress?.("login_ready", { expected: accountPageTitle, observed: bank === "line" ? accountPageTitle : (await ready(portal).innerText()).trim() });
 			if (bank !== "line" && bank !== "chinatrust" && bank !== "taishin" && bank !== "post" && hasAccountPage) await ready(portal).click({ timeout: 4000 });
-			if (bank === "cathay") return await readCathayStatement(portal, progress, range);
+			if (bank === "cathay") {
+				const deposits = await readCathayStatement(portal, progress, range);
+				if (!("statement" in deposits)) return deposits;
+				// Cards are separate accounts: a card page this reader cannot verify yet (for example a foreign-currency
+				// bill) must not discard the complete deposit statement. The timeline shows that the cards were skipped.
+				const cards = await readCathayCards(portal, progress, range).catch((error: unknown) => {
+					progress?.("part_skipped", { expected: "國泰信用卡帳單、未出帳與授權明細", observed: (error instanceof Error ? error.message : "信用卡讀取失敗").slice(0, 300) });
+					return undefined;
+				});
+				if (!cards) return deposits;
+				return { statement: { accounts: [...deposits.statement.accounts, ...cards.accounts], transactions: [...deposits.statement.transactions, ...cards.transactions] } };
+			}
 			if (bank === "chinatrust") return await readChinatrustStatement(portal, progress, range);
 			if (bank === "line") return await readLineStatement(portal, progress, range);
 			if (bank === "taishin") return await readTaishinStatement(portal, progress, range);
@@ -300,11 +315,22 @@ export function browserBankReader(directory: string, executablePath: string, con
 				const page = context.pages().find(tab => trustedBankUrl(bank, tab.url()));
 				if (page) {
 					await page.screenshot({ path: join(directory, bank, "last-error.png"), timeout: 5000 }).catch(() => {});
-					const frames = await Promise.all(page.frames().map(frame => frame.locator("body").evaluate(el => ({
-						headings: [...el.querySelectorAll("h1,h2,h3")].filter(e => e.getClientRects().length).map(e => e.textContent?.trim()),
-						inputs: [...el.querySelectorAll("input")].filter(e => e.getClientRects().length).map(e => ({ id: e.id, name: e.name, type: e.type, placeholder: e.placeholder })),
-						actions: [...el.querySelectorAll("button,a")].filter(e => e.getClientRects().length).map(e => e.textContent?.trim()).filter(Boolean).slice(0, 80)
-					})).catch(() => undefined)));
+					const frames = await Promise.all(
+						page.frames().map(frame =>
+							frame
+								.locator("body")
+								.evaluate(el => ({
+									headings: [...el.querySelectorAll("h1,h2,h3")].filter(e => e.getClientRects().length).map(e => e.textContent?.trim()),
+									inputs: [...el.querySelectorAll("input")].filter(e => e.getClientRects().length).map(e => ({ id: e.id, name: e.name, type: e.type, placeholder: e.placeholder })),
+									actions: [...el.querySelectorAll("button,a")]
+										.filter(e => e.getClientRects().length)
+										.map(e => e.textContent?.trim())
+										.filter(Boolean)
+										.slice(0, 80)
+								}))
+								.catch(() => undefined)
+						)
+					);
 					await writeFile(join(directory, bank, "last-error-controls.json"), JSON.stringify({ at: Date.now(), frames }), { mode: 0o600 }).catch(() => {});
 					await chmod(join(directory, bank, "last-error.png"), 0o600).catch(() => {});
 				}
@@ -331,8 +357,9 @@ export function browserBankReader(directory: string, executablePath: string, con
 					}
 				}
 			}
-			try { await removePasskey?.(); }
-			finally {
+			try {
+				await removePasskey?.();
+			} finally {
 				await context?.close().catch(() => {});
 				await browser?.close().catch(() => {});
 			}

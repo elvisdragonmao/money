@@ -3,6 +3,7 @@ import { recognizeOwnTransfers } from "@em-money/core/ownTransfers";
 import type { SyncTrace } from "@em-money/core/syncJob";
 import { createHash } from "node:crypto";
 import { bankNames, type BankId } from "../sources/registry.ts";
+import { reconcileCathayCard } from "./reconcileCathayCard.ts";
 import { recoverAccountNumbers } from "../workspace/accountNumbers.ts";
 import type { BankOutcome, BankStatement } from "./statement.ts";
 
@@ -34,11 +35,19 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			investment: item.investment ?? existing?.investment,
 			excludeFromAssets: existing?.excludeFromAssets,
 			cost: existing?.cost,
-			due: existing?.due,
+			due: item.due ?? existing?.due,
 			paymentAccount: existing?.paymentAccount
 		});
 	}
 	const rows = new Map(data.transactions.map(row => [row.id, row]));
+	// A full authorization snapshot replaces only the source's provisional card rows.
+	const completeCardAccounts = new Set(statement.accounts.filter(a => a.authorizationsComplete).map(a => aliases.get(a.key)));
+	for (const [id, row] of rows) {
+		if (bank === "cathay" && completeCardAccounts.has(row.account) && row.status === "waiting" && row.bankFields?.["交易類型"] === "授權未請款") {
+			const stillPresent = statement.transactions.some(t => t.status === "waiting" && t.id && `tx-${keyOf(bank, row.account, t.id)}` === id);
+			if (!stillPresent) rows.delete(id);
+		}
+	}
 	const occurrences = new Map<string, number>();
 	let added = 0;
 	let duplicates = 0;
@@ -100,7 +109,8 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			posted: entry.posted,
 			amount,
 			kind,
-			status: "pending",
+			status: entry.status ?? "pending",
+			reserved: entry.reserved,
 			review: kind === "transfer" ? "transfer" : "category",
 			investmentAction: entry.investmentAction,
 			externalKey: id
@@ -108,7 +118,9 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		rows.set(id, applyRule(row, data.rules));
 		added++;
 	}
-	return { data: recognizeOwnTransfers(recoverAccountNumbers({ ...data, accounts: [...accounts.values()], transactions: [...rows.values()] })), added, duplicates, updated };
+	const imported = recognizeOwnTransfers(recoverAccountNumbers({ ...data, accounts: [...accounts.values()], transactions: [...rows.values()] }));
+	const reconciled = bank === "cathay" ? reconcileCathayCard(data, imported).data : imported;
+	return { data: reconciled, added, duplicates, updated };
 }
 export function applySync(data: Workspace, results: { bank: BankId; outcome: BankOutcome; trace?: SyncTrace }[], trigger: "manual" | "scheduled") {
 	let updated = data;

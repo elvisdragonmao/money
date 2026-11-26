@@ -26,6 +26,8 @@ export const stmtSchema = z
 					investment: investmentSnapshotSchema.optional(),
 					cashSnapshot: cashSnapshotSchema.optional(),
 					balanceExact: z.number().optional(),
+					due: z.iso.date().optional(),
+					authorizationsComplete: z.boolean().optional(),
 					balanceMinor: z.number().int().optional()
 				})
 			)
@@ -43,6 +45,8 @@ export const stmtSchema = z
 						.optional(),
 					posted: z.iso.date().optional(),
 					kind: z.enum(["income", "expense", "transfer"]).optional(),
+					status: z.enum(["pending", "waiting"]).optional(),
+					reserved: z.boolean().optional(),
 					memo: z.string().trim().min(1).max(500),
 					bankFields: z.record(z.string().min(1).max(40), z.string().max(2000)).optional(),
 					amountExact: z.number().optional(),

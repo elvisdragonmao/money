@@ -61,6 +61,7 @@ export const syncSteps = {
 	cash_verified: ["已核對鏈上錢包餘額", "success"],
 	api_read: ["正在查詢公開 API", "working"],
 	external_read: ["正在向同步程式讀取明細", "working"],
+	part_skipped: ["部分項目未能讀取，其餘已匯入", "error"],
 	statement_ready: ["已讀取可匯入的明細", "success"],
 	commit: ["明細已寫入帳本", "success"],
 	failed: ["來源未完成同步", "error"],
