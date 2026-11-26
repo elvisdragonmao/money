@@ -15,6 +15,14 @@ export function recognitionGaps(row: Transaction, flows: FundFlow[]) {
 	if (row.status !== "pending" || row.review === "meal") return [];
 	const link = linkOf(row, flows);
 	const gaps: string[] = [];
+	const draft = row.fundingDraft;
+	if (
+		draft?.enabled &&
+		(!link ||
+			(draft.mode === "new" && (!draft.person.trim() || !draft.merchant.trim() || !draft.expected.trim() || !Number.isFinite(Number(draft.expected)) || Number(draft.expected) < 0)) ||
+			(draft.mode === "existing" && draft.flowId !== link?.id))
+	)
+		gaps.push("代墊資訊");
 	if (row.flowLink && !link) gaps.push("對應的資金流向");
 	if (row.investmentAction && !["deposit", "withdrawal", "tip_in", "tip_out"].includes(row.investmentAction)) return gaps;
 	if (row.kind === "transfer" || row.review === "transfer") {

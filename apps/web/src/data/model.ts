@@ -77,6 +77,7 @@ export const transactionSchema = z.object({
 	kind: z.enum(["expense", "income", "transfer", "advance", "repayment", "settlement", "split"]),
 	status: z.enum(["pending", "waiting", "done"]),
 	category: z.enum(categories).optional(),
+	subcategory: z.string().trim().min(1).max(64).optional(),
 	meal: z.enum(meals).optional(),
 	review: z.enum(["category", "transfer", "advance", "meal", "match", "invoice"]).optional(),
 	raw: z.string().optional(),
@@ -101,6 +102,19 @@ export const transactionSchema = z.object({
 	counterparty: z.string().optional(),
 	externalCurrency: z.enum(currencies).optional(),
 	externalKey: z.string().optional(),
+	fundingDraft: z
+		.object({
+			id: z.string(),
+			enabled: z.boolean(),
+			mode: z.enum(["new", "existing"]),
+			person: z.string(),
+			merchant: z.string(),
+			expected: z.string(),
+			flowId: z.string(),
+			side: z.enum(["receive", "purchase", "out", "in", "pair"]).optional(),
+			originalKind: z.enum(["expense", "income", "transfer", "advance", "repayment", "settlement", "split"])
+		})
+		.optional(),
 	flowLink: fundLinkSchema.optional(),
 	unlinkedFlow: z.boolean().optional(),
 	invoice: z
@@ -155,6 +169,7 @@ const ruleSchema = z.object({
 	name: z.string().trim().min(1),
 	category: z.enum(categories),
 	kind: z.enum(["merchant", "payment"]).optional(),
+	subcategory: z.string().trim().min(1).max(64).optional(),
 	meal: z.enum(meals).optional()
 });
 export const workspaceSchema = z.object({
@@ -280,7 +295,15 @@ export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] 
 }
 export function applyRule(row: Transaction, rules: Rule[]) {
 	const match = matchKeyword(row.raw ?? row.name, rules, "merchant");
-	return match ? { ...row, name: match.name, category: match.category, meal: match.meal ?? row.meal } : row;
+	return match
+		? {
+				...row,
+				name: match.name,
+				category: match.category,
+				subcategory: match.subcategory ?? match.meal ?? (match.category === row.category ? row.subcategory : undefined),
+				meal: match.category === "餐飲" ? (match.meal ?? row.meal) : undefined
+			}
+		: row;
 }
 export function transactionStatus(row: Transaction) {
 	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";
@@ -314,7 +337,9 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 	const reserved = data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0);
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
 	const receivable = advanceReceivable ?? advances.reduce((total, row) => total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts), 0);
-	const gains = known.filter(({ account }) => account.type === "投資").reduce((total, { account, balance }) => total + (account.investment?.unrealizedPnl ?? (balance - (account.cost ?? balance))) * rates[account.currency], 0);
+	const gains = known
+		.filter(({ account }) => account.type === "投資")
+		.reduce((total, { account, balance }) => total + (account.investment?.unrealizedPnl ?? balance - (account.cost ?? balance)) * rates[account.currency], 0);
 	return {
 		tracked,
 		cash,

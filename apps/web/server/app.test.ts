@@ -543,29 +543,44 @@ test("reauthorizes only selected sources together and persists their requested p
 });
 
 test("requests all Polymarket activity and portfolio pages and rejects incomplete cursors", async () => {
- const {readPolymarket}=await import("./polymarket.ts");
- const saved=globalThis.fetch;const requests:URL[]=[];const address="0x"+"1".repeat(40);
- try {
-  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",12.34)],[polyActivity("YIELD",0.123456,{transaction_hash:"second"})]],{onActivity:url=>requests.push(url)});
-  const result=await readPolymarket(address);
-  assert.ok("statement" in result);if(!("statement"in result))throw Error("Polymarket fixture did not produce a statement");
-  assert.equal(requests[0].searchParams.get("start"),"1");
-  assert.equal(requests[0].searchParams.get("exclude_deposits_withdrawals"),"false");
-  assert.ok(requests[0].searchParams.get("type")?.includes("TRADE"));
-  assert.ok(requests[0].searchParams.get("type")?.includes("TIP"));
-  assert.equal(requests[1].searchParams.get("cursor"),"page-1");
-  assert.equal(result.statement.transactions.length,2);
-  assert.equal(result.statement.accounts[0].investment?.cash,6.123456);
-  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",12.34)]],{brokenCursor:true});
-  const incomplete=await readPolymarket(address);
-  assert.ok("status"in incomplete&&incomplete.status==="error");
- }finally{globalThis.fetch=saved;}
+	const { readPolymarket } = await import("./polymarket.ts");
+	const saved = globalThis.fetch;
+	const requests: URL[] = [];
+	const address = "0x" + "1".repeat(40);
+	try {
+		globalThis.fetch = polymarketFixture([[polyActivity("DEPOSIT", 12.34)], [polyActivity("YIELD", 0.123456, { transaction_hash: "second" })]], { onActivity: url => requests.push(url) });
+		const result = await readPolymarket(address);
+		assert.ok("statement" in result);
+		if (!("statement" in result)) throw Error("Polymarket fixture did not produce a statement");
+		assert.equal(requests[0].searchParams.get("start"), "1");
+		assert.equal(requests[0].searchParams.get("exclude_deposits_withdrawals"), "false");
+		assert.ok(requests[0].searchParams.get("type")?.includes("TRADE"));
+		assert.ok(requests[0].searchParams.get("type")?.includes("TIP"));
+		assert.equal(requests[1].searchParams.get("cursor"), "page-1");
+		assert.equal(result.statement.transactions.length, 2);
+		assert.equal(result.statement.accounts[0].investment?.cash, 6.123456);
+		globalThis.fetch = polymarketFixture([[polyActivity("DEPOSIT", 12.34)]], { brokenCursor: true });
+		const incomplete = await readPolymarket(address);
+		assert.ok("status" in incomplete && incomplete.status === "error");
+	} finally {
+		globalThis.fetch = saved;
+	}
 });
 
 test("imports an existing ether.fi passkey into the encrypted vault without exposing key material", async () => {
 	const { generateKeyPairSync } = await import("node:crypto");
 	const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-	const passkey = { credentialId: "d548826e-79b4-db40-a3d8-11116f7e8349", keyType: "public-key", keyAlgorithm: "ECDSA", keyCurve: "P-256", keyValue: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url"), rpId: "ether.fi", counter: "0", discoverable: "true", userHandle: Buffer.from("test-user").toString("base64url") };
+	const passkey = {
+		credentialId: "d548826e-79b4-db40-a3d8-11116f7e8349",
+		keyType: "public-key",
+		keyAlgorithm: "ECDSA",
+		keyCurve: "P-256",
+		keyValue: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url"),
+		rpId: "ether.fi",
+		counter: "0",
+		discoverable: "true",
+		userHandle: Buffer.from("test-user").toString("base64url")
+	};
 	const credentials = parseCredentials(`ether.fi Username: test@example.invalid\n密碼: test-password\n\netherfi:\n${JSON.stringify(passkey, null, 2).replace(/\n}/, "\n          }")}`);
 	assert.equal(credentials.etherfi?.passkey?.rpId, "ether.fi");
 	assert.equal(credentials.etherfi?.passkey?.discoverable, true);
@@ -581,15 +596,27 @@ test("imports an existing ether.fi passkey into the encrypted vault without expo
 	await vault.initialize(() => "test-ledger-password");
 	const key = await vault.unlock("test-ledger-password");
 	assert.ok(key);
-	try { vault.store(key, credentials); assert.deepEqual(vault.credentials(key), credentials); }
-	finally { key.fill(0); vault.close(); }
+	try {
+		vault.store(key, credentials);
+		assert.deepEqual(vault.credentials(key), credentials);
+	} finally {
+		key.fill(0);
+		vault.close();
+	}
 });
 
 test("reads Wise transfer exports with account-side fees and original notes", async () => {
 	const { parseReport } = await import("./digitalSources.ts");
-	const csv = 'ID,Status,Direction,Created on,Source fee amount,Source fee currency,Target fee amount,Target fee currency,Source name,Source amount (after fees),Source currency,Target name,Target amount (after fees),Target currency,Reference,Note\ntransfer-out,COMPLETED,OUT,2026-06-07 02:34:58,1.13,USD,0,USD,Me,563.87,USD,Friend,563.87,USD,Invoice A,Website\ntransfer-in,COMPLETED,IN,2026-06-06 19:42:06,0,EUR,0,USD,Client,500,EUR,Me,560,USD,Invoice B,Final payment';
+	const csv =
+		"ID,Status,Direction,Created on,Source fee amount,Source fee currency,Target fee amount,Target fee currency,Source name,Source amount (after fees),Source currency,Target name,Target amount (after fees),Target currency,Reference,Note\ntransfer-out,COMPLETED,OUT,2026-06-07 02:34:58,1.13,USD,0,USD,Me,563.87,USD,Friend,563.87,USD,Invoice A,Website\ntransfer-in,COMPLETED,IN,2026-06-06 19:42:06,0,EUR,0,USD,Client,500,EUR,Me,560,USD,Invoice B,Final payment";
 	const result = parseReport("wise", csv);
-	assert.deepEqual(result.transactions.map(row => [row.account, row.amountMinor]), [["USD", -56500], ["USD", 56000]]);
+	assert.deepEqual(
+		result.transactions.map(row => [row.account, row.amountMinor]),
+		[
+			["USD", -56500],
+			["USD", 56000]
+		]
+	);
 	assert.equal(result.transactions[0].memo, "Friend · Invoice A · Website");
 	assert.equal(result.transactions[1].memo, "Client · Invoice B · Final payment");
 	assert.equal(result.transactions[0].bankFields?.["source fee amount"], "1.13");
@@ -615,7 +642,9 @@ test("keeps authenticator codes separate from SMS and approval prompts", async (
 		assert.equal(saved?.status, "done");
 		assert.equal(saved?.trace[0].events[0].step, "totp_waiting");
 		assert.ok(!JSON.stringify(saved).includes("123456"));
-	} finally { await jobs.close(); }
+	} finally {
+		await jobs.close();
+	}
 });
 
 test("binds official MCP authorization callbacks to a one-time state and hides authorization codes", async () => {
@@ -623,7 +652,11 @@ test("binds official MCP authorization callbacks to a one-time state and hides a
 	const controller = new AbortController();
 	const authorization = awaitEtherfiAuthorization(controller.signal);
 	const jobs = createSyncJobs(async (_owner, _scope, verification, update) => {
-		const code = await verification("etherfi", step => update("etherfi", { step, at: Date.now() })).ask({ kind: "oauth", url: "https://mcp.ether.fi/oauth2/authorize?state=" + authorization.state, completion: authorization.completion });
+		const code = await verification("etherfi", step => update("etherfi", { step, at: Date.now() })).ask({
+			kind: "oauth",
+			url: "https://mcp.ether.fi/oauth2/authorize?state=" + authorization.state,
+			completion: authorization.completion
+		});
 		assert.equal(code, "private-authorization-code");
 		return { result: "完成", count: 0 };
 	});
@@ -639,14 +672,23 @@ test("binds official MCP authorization callbacks to a one-time state and hides a
 		const completed = jobs.read("owner", started.id);
 		assert.equal(completed?.status, "done");
 		assert.ok(!JSON.stringify(completed).includes("private-authorization-code"));
-	} finally { controller.abort(); await jobs.close(); }
+	} finally {
+		controller.abort();
+		await jobs.close();
+	}
 });
 
 test("accepts a valid cross-site OAuth callback while rejecting unknown and replayed states", async () => {
 	const { awaitEtherfiAuthorization } = await import("./etherfiOAuth.ts");
 	const controller = new AbortController();
 	const pending = awaitEtherfiAuthorization(controller.signal);
-	const app = await createApp({ path: ":memory:", password: () => "fixture-password-at-least-twelve", origin: "http://127.0.0.1:4317", configuredBanks: new Set(), readBank: async () => ({ status: "skipped", detail: "unused" }) });
+	const app = await createApp({
+		path: ":memory:",
+		password: () => "fixture-password-at-least-twelve",
+		origin: "http://127.0.0.1:4317",
+		configuredBanks: new Set(),
+		readBank: async () => ({ status: "skipped", detail: "unused" })
+	});
 	try {
 		const url = `/api/oauth/etherfi/callback?state=${pending.state}&code=fixture-auth-code`;
 		const headers = { origin: "https://www.ether.fi", "sec-fetch-site": "cross-site" };
@@ -656,18 +698,52 @@ test("accepts a valid cross-site OAuth callback while rejecting unknown and repl
 		assert.ok(!response.body.includes("fixture-auth-code"));
 		assert.equal((await app.inject({ url, headers })).statusCode, 400);
 		assert.equal((await app.inject({ url: "/api/workspace", headers })).statusCode, 403);
-	} finally { controller.abort(); await app.close(); }
+	} finally {
+		controller.abort();
+		await app.close();
+	}
 });
 
 test("reads every ether.fi MCP page and preserves refunds, notes and Taiwan dates", async () => {
 	const { readEtherfiTransactions } = await import("./etherfiTransactions.ts");
 	const requests: Record<string, unknown>[] = [];
-	const base = { date: "2026-11-24T22:30:00Z", type: "rain_transaction", direction: "out", amount: "10.00", currency: "USD", status: "CLEARED", merchant: "Merchant", localAmount: "320", localCurrency: "TWD" };
+	const base = {
+		date: "2026-11-24T22:30:00Z",
+		type: "rain_transaction",
+		direction: "out",
+		amount: "10.00",
+		currency: "USD",
+		status: "CLEARED",
+		merchant: "Merchant",
+		localAmount: "320",
+		localCurrency: "TWD"
+	};
 	const pages = [
-		{ accountLabel: "Personal account", transactions: [{ ...base, id: "purchase" }, { ...base, id: "pending", status: "PENDING" }], returned: 2, nextPage: 2, incomplete: false },
-		{ accountLabel: "Personal account", transactions: [{ ...base, id: "refund", amount: "-4.50" }, { ...base, id: "funding", type: "due_on_ramp", direction: "in", amount: "100", currency: "usd", date: "2026-08-13T19:15:07.727" }], returned: 2, nextPage: null, incomplete: false }
+		{
+			accountLabel: "Personal account",
+			transactions: [
+				{ ...base, id: "purchase" },
+				{ ...base, id: "pending", status: "PENDING" }
+			],
+			returned: 2,
+			nextPage: 2,
+			incomplete: false
+		},
+		{
+			accountLabel: "Personal account",
+			transactions: [
+				{ ...base, id: "refund", amount: "-4.50" },
+				{ ...base, id: "funding", type: "due_on_ramp", direction: "in", amount: "100", currency: "usd", date: "2026-08-13T19:15:07.727" }
+			],
+			returned: 2,
+			nextPage: null,
+			incomplete: false
+		}
 	];
-	const result = await readEtherfiTransactions(async args => { requests.push(args); return { structuredContent: pages[Number(args.page) - 1] }; });
+	const result = await readEtherfiTransactions(async args => {
+		requests.push(args);
+		return { structuredContent: pages[Number(args.page) - 1] };
+	});
 	assert.equal(requests.length, 2);
 	assert.equal(requests[0].from, "1970-01-01T00:00:00Z");
 	assert.equal(result.transactions.length, 3);
@@ -684,11 +760,23 @@ test("reads every ether.fi MCP page and preserves refunds, notes and Taiwan date
 	assert.equal(duplicate.added, 0);
 	assert.equal(duplicate.duplicates, 3);
 	const scoped: Record<string, unknown>[] = [];
-	await readEtherfiTransactions(async args => { scoped.push(args); return { structuredContent: { accountLabel: "Personal account", transactions: [], returned: 0, nextPage: null, incomplete: false } }; }, { mode: "custom", start: "2026-04-01", end: "2026-04-30" });
+	await readEtherfiTransactions(
+		async args => {
+			scoped.push(args);
+			return { structuredContent: { accountLabel: "Personal account", transactions: [], returned: 0, nextPage: null, incomplete: false } };
+		},
+		{ mode: "custom", start: "2026-04-01", end: "2026-04-30" }
+	);
 	assert.equal(scoped[0].from, "2026-04-01T00:00:00+08:00");
 	assert.equal(scoped[0].to, "2026-04-30T23:59:59.999+08:00");
-	await assert.rejects(readEtherfiTransactions(async () => ({ structuredContent: { ...pages[0], incomplete: true } })), /不完整/);
-	await assert.rejects(readEtherfiTransactions(async () => ({ structuredContent: { ...pages[0], nextPage: 1 } })), /分頁未完成/);
+	await assert.rejects(
+		readEtherfiTransactions(async () => ({ structuredContent: { ...pages[0], incomplete: true } })),
+		/不完整/
+	);
+	await assert.rejects(
+		readEtherfiTransactions(async () => ({ structuredContent: { ...pages[0], nextPage: 1 } })),
+		/分頁未完成/
+	);
 });
 
 test("unlocks saved MCP credentials for unattended sync and preserves refreshed tokens", async () => {
@@ -700,17 +788,27 @@ test("unlocks saved MCP credentials for unattended sync and preserves refreshed 
 	await vault.initialize(() => password);
 	const key = await vault.unlock(password);
 	assert.ok(key);
-	try { vault.store(key, { etherfi: { mcp: { tokens: { access_token: "fixture-token", token_type: "Bearer" } } } }); }
-	finally { key.fill(0); vault.close(); }
+	try {
+		vault.store(key, { etherfi: { mcp: { tokens: { access_token: "fixture-token", token_type: "Bearer" } } } });
+	} finally {
+		key.fill(0);
+		vault.close();
+	}
 	const initial = emptyWorkspace();
-	initial.sources = initial.sources.map(source => source.id === "etherfi" ? { ...source, status: "ready" } : source);
-	const db = openWorkspace(path, initial); db.close();
+	initial.sources = initial.sources.map(source => (source.id === "etherfi" ? { ...source, status: "ready" } : source));
+	const db = openWorkspace(path, initial);
+	db.close();
 	let readToken = "";
-	const app = await createApp({ path, origin: "http://127.0.0.1:4317", configuredBanks: new Set(["etherfi"]), readBank: async (_bank, verification) => {
-		readToken = String(verification?.credentials?.()?.mcp?.tokens?.access_token ?? "");
-		verification?.saveCredentials?.({ mcp: { tokens: { access_token: "refreshed-fixture-token", token_type: "Bearer" } } });
-		return { statement: bankStatement({ accounts: [{ key: "USD", name: "Cash", currency: "USD" }], transactions: [] }) };
-	} });
+	const app = await createApp({
+		path,
+		origin: "http://127.0.0.1:4317",
+		configuredBanks: new Set(["etherfi"]),
+		readBank: async (_bank, verification) => {
+			readToken = String(verification?.credentials?.()?.mcp?.tokens?.access_token ?? "");
+			verification?.saveCredentials?.({ mcp: { tokens: { access_token: "refreshed-fixture-token", token_type: "Bearer" } } });
+			return { statement: bankStatement({ accounts: [{ key: "USD", name: "Cash", currency: "USD" }], transactions: [] }) };
+		}
+	});
 	try {
 		const login = await app.inject({ method: "POST", url: "/api/session", payload: { password } });
 		const cookie = String(login.headers["set-cookie"]).split(";")[0];
@@ -720,12 +818,23 @@ test("unlocks saved MCP credentials for unattended sync and preserves refreshed 
 		assert.equal(readToken, "fixture-token");
 		await app.inject({ method: "POST", url: "/api/sync", headers, payload: { source: "etherfi" } });
 		assert.equal(readToken, "refreshed-fixture-token");
-	} finally { await app.close(); await rm(directory, { recursive: true, force: true }); }
+	} finally {
+		await app.close();
+		await rm(directory, { recursive: true, force: true });
+	}
 });
 
 test("preserves a real sub-cent funding record while rejecting unexplained zero amounts", async () => {
 	const { readEtherfiTransactions } = await import("./etherfiTransactions.ts");
-	const result = await readEtherfiTransactions(async () => ({ structuredContent: { accountLabel: "Cash", transactions: [{ id: "dust-deposit", date: "2026-04-14T02:01:07Z", type: "topup", direction: "in", amount: "0.000113", currency: "USD", status: "CLEARED" }], returned: 1, nextPage: null, incomplete: false } }));
+	const result = await readEtherfiTransactions(async () => ({
+		structuredContent: {
+			accountLabel: "Cash",
+			transactions: [{ id: "dust-deposit", date: "2026-04-14T02:01:07Z", type: "topup", direction: "in", amount: "0.000113", currency: "USD", status: "CLEARED" }],
+			returned: 1,
+			nextPage: null,
+			incomplete: false
+		}
+	}));
 	assert.equal(result.transactions.length, 1);
 	assert.equal(result.transactions[0].amountMinor, 0);
 	assert.equal(result.transactions[0].bankFields?.["原始金額"], "0.000113");
@@ -737,7 +846,15 @@ test("generates TOTP using RFC 6238 vectors and keeps provider OTPauth values in
 	const { generateTotp, validOtpauth } = await import("./totp.ts");
 	const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 	const uri = `otpauth://totp/PayPal:fixture?secret=${secret}&issuer=PayPal&digits=8`;
-	for (const [seconds, expected] of [[59, "94287082"], [1111111109, "07081804"], [1111111111, "14050471"], [1234567890, "89005924"], [2000000000, "69279037"], [20000000000, "65353130"]] as const) assert.equal(generateTotp(uri, seconds * 1000).code, expected);
+	for (const [seconds, expected] of [
+		[59, "94287082"],
+		[1111111109, "07081804"],
+		[1111111111, "14050471"],
+		[1234567890, "89005924"],
+		[2000000000, "69279037"],
+		[20000000000, "65353130"]
+	] as const)
+		assert.equal(generateTotp(uri, seconds * 1000).code, expected);
 	assert.equal(generateTotp(uri.replace("digits=8", "digits=6"), 59000).code, "287082");
 	assert.equal(generateTotp(uri, 59000).validUntil, 60000);
 	assert.equal(validOtpauth(uri.replace("totp/", "hotp/")), false);
@@ -752,8 +869,13 @@ test("generates TOTP using RFC 6238 vectors and keeps provider OTPauth values in
 	await vault.initialize(() => "fixture-ledger-password");
 	const key = await vault.unlock("fixture-ledger-password");
 	assert.ok(key);
-	try { vault.store(key, parsed); assert.deepEqual(vault.credentials(key), parsed); }
-	finally { key.fill(0); vault.close(); }
+	try {
+		vault.store(key, parsed);
+		assert.deepEqual(vault.credentials(key), parsed);
+	} finally {
+		key.fill(0);
+		vault.close();
+	}
 });
 
 test("reads PayPal net amounts, funding transfers, notes and stable transaction IDs", async () => {
@@ -799,143 +921,343 @@ test("limits PayPal reports to its accepted seven-year window and twelve-month s
 });
 
 test("preserves PayPal EUR and JPY, ignores refused funding and identifies card withdrawals", async () => {
- const {parsePaypalReport}=await import("./paypalReports.ts");
- const {money}=await import("../src/data/model.ts");
- const result=parsePaypalReport('日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,餘額\n2026/02/06,21:00:07,Shop,付款,已完成,EUR,-19.19,eur-1,-19.19\n2026/02/06,21:00:07,,一般貨幣轉換,已完成,EUR,19.19,fx-1,0\n2026/03/01,09:00:00,Shop,付款,已完成,JPY,-300,jpy-1,0\n2026/06/01,12:00:00,,一般卡片提領,已完成,USD,-5,withdrawal-1,0\n2026/06/07,14:45:03,,一般卡片存款,被拒絕,USD,9.70,refused-1,0')!;
- assert.deepEqual(result.transactions.map(row=>[row.account,row.amountMinor,row.kind]),[["EUR",-1919,undefined],["EUR",1919,"transfer"],["JPY",-30000,undefined],["USD",-500,"transfer"]]);
- assert.equal(money(300,"JPY"),"JP¥ 300");
- assert.equal(money(19.19,"EUR"),"€ 19.19");
+	const { parsePaypalReport } = await import("./paypalReports.ts");
+	const { money } = await import("../src/data/model.ts");
+	const result = parsePaypalReport(
+		"日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,餘額\n2026/02/06,21:00:07,Shop,付款,已完成,EUR,-19.19,eur-1,-19.19\n2026/02/06,21:00:07,,一般貨幣轉換,已完成,EUR,19.19,fx-1,0\n2026/03/01,09:00:00,Shop,付款,已完成,JPY,-300,jpy-1,0\n2026/06/01,12:00:00,,一般卡片提領,已完成,USD,-5,withdrawal-1,0\n2026/06/07,14:45:03,,一般卡片存款,被拒絕,USD,9.70,refused-1,0"
+	)!;
+	assert.deepEqual(
+		result.transactions.map(row => [row.account, row.amountMinor, row.kind]),
+		[
+			["EUR", -1919, undefined],
+			["EUR", 1919, "transfer"],
+			["JPY", -30000, undefined],
+			["USD", -500, "transfer"]
+		]
+	);
+	assert.equal(money(300, "JPY"), "JP¥ 300");
+	assert.equal(money(19.19, "EUR"), "€ 19.19");
 });
 
 test("merges PayPal status updates by native ID without moving the original payment date", async () => {
- const {parsePaypalReport}=await import("./paypalReports.ts");
- const header='日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,餘額\n';
- const original='2026/05/30,20:00:00,Shop,付款,已完成,USD,-5,same-id,0';
- const reversed='2026/06/01,23:36:00,Shop,付款,已撤銷,USD,-5,same-id,0';
- const first=parsePaypalReport(header+original+'\n'+reversed)!;
- const second=parsePaypalReport(header+reversed+'\n'+original)!;
- assert.deepEqual(first.transactions,second.transactions);
- assert.equal(first.transactions.length,1);
- assert.equal(first.transactions[0].date,'2026-05-30');
- assert.equal(first.transactions[0].bankFields?.['狀態更新日期'],'2026-06-01');
- assert.equal(first.transactions[0].bankFields?.['狀態'],'已撤銷');
- const initial=importStatement(emptyWorkspace(),'paypal',first);
- assert.equal(importStatement(initial.data,'paypal',second).duplicates,1);
- assert.throws(()=>parsePaypalReport(header+original+'\n'+reversed.replace('USD,-5','USD,-6')),/金額或類型不一致/);
+	const { parsePaypalReport } = await import("./paypalReports.ts");
+	const header = "日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,餘額\n";
+	const original = "2026/05/30,20:00:00,Shop,付款,已完成,USD,-5,same-id,0";
+	const reversed = "2026/06/01,23:36:00,Shop,付款,已撤銷,USD,-5,same-id,0";
+	const first = parsePaypalReport(header + original + "\n" + reversed)!;
+	const second = parsePaypalReport(header + reversed + "\n" + original)!;
+	assert.deepEqual(first.transactions, second.transactions);
+	assert.equal(first.transactions.length, 1);
+	assert.equal(first.transactions[0].date, "2026-05-30");
+	assert.equal(first.transactions[0].bankFields?.["狀態更新日期"], "2026-06-01");
+	assert.equal(first.transactions[0].bankFields?.["狀態"], "已撤銷");
+	const initial = importStatement(emptyWorkspace(), "paypal", first);
+	assert.equal(importStatement(initial.data, "paypal", second).duplicates, 1);
+	assert.throws(() => parsePaypalReport(header + original + "\n" + reversed.replace("USD,-5", "USD,-6")), /金額或類型不一致/);
 });
 
 test("recognizes Cathay informational announcements without dismissing authentication failures", async () => {
- const {isCathayInformationalNotice}=await import("./cathayNotices.ts");
- assert.equal(isCathayInformationalNotice("系統維護公告","2026/11/29(日)00:00~04:00進行系統維護作業，屆時CUBE網銀將暫停所有服務。"),true);
- assert.equal(isCathayInformationalNotice("重要通知","服務功能調整公告，請參閱說明。"),true);
- assert.equal(isCathayInformationalNotice("貼心提醒","密碼錯誤，剩餘 2 次。"),false);
- assert.equal(isCathayInformationalNotice("重要通知","帳戶已鎖定，請聯繫客服。"),false);
- assert.equal(isCathayInformationalNotice("登入兩步驟驗證","請輸入簡訊驗證碼。"),false);
- assert.equal(isCathayInformationalNotice("確認轉帳","確認本次轉帳。"),false);
+	const { isCathayInformationalNotice } = await import("./cathayNotices.ts");
+	assert.equal(isCathayInformationalNotice("系統維護公告", "2026/11/29(日)00:00~04:00進行系統維護作業，屆時CUBE網銀將暫停所有服務。"), true);
+	assert.equal(isCathayInformationalNotice("重要通知", "服務功能調整公告，請參閱說明。"), true);
+	assert.equal(isCathayInformationalNotice("貼心提醒", "密碼錯誤，剩餘 2 次。"), false);
+	assert.equal(isCathayInformationalNotice("重要通知", "帳戶已鎖定，請聯繫客服。"), false);
+	assert.equal(isCathayInformationalNotice("登入兩步驟驗證", "請輸入簡訊驗證碼。"), false);
+	assert.equal(isCathayInformationalNotice("確認轉帳", "確認本次轉帳。"), false);
 });
 
 test("deletes downloaded reports after successful reads and read or format failures", async () => {
- const {writeFile,access}=await import("node:fs/promises");
- const {readDownloadedCsv}=await import("./downloads.ts");
- const dir=await mkdtemp(join(tmpdir(),"money-report-cleanup-"));
- try {
-  for(const mode of ["valid","wrong-format","read-failure","download-failure"] as const){
-   const path=join(dir,mode);await writeFile(path,"date,net\n2026-11-26,10");let deleted=false;
-   const file={suggestedFilename:()=>mode==="wrong-format"?"report.pdf":"report.CSV",failure:async()=>mode==="download-failure"?"cancelled":null,path:async()=>mode==="read-failure"?path+"-missing":path,delete:async()=>{await rm(path,{force:true});deleted=true;}};
-   if(mode==="valid")assert.equal(await readDownloadedCsv(file),"date,net\n2026-11-26,10");else await assert.rejects(readDownloadedCsv(file));
-   assert.equal(deleted,true);await assert.rejects(access(path));
-  }
- }finally{await rm(dir,{recursive:true,force:true});}
+	const { writeFile, access } = await import("node:fs/promises");
+	const { readDownloadedCsv } = await import("./downloads.ts");
+	const dir = await mkdtemp(join(tmpdir(), "money-report-cleanup-"));
+	try {
+		for (const mode of ["valid", "wrong-format", "read-failure", "download-failure"] as const) {
+			const path = join(dir, mode);
+			await writeFile(path, "date,net\n2026-11-26,10");
+			let deleted = false;
+			const file = {
+				suggestedFilename: () => (mode === "wrong-format" ? "report.pdf" : "report.CSV"),
+				failure: async () => (mode === "download-failure" ? "cancelled" : null),
+				path: async () => (mode === "read-failure" ? path + "-missing" : path),
+				delete: async () => {
+					await rm(path, { force: true });
+					deleted = true;
+				}
+			};
+			if (mode === "valid") assert.equal(await readDownloadedCsv(file), "date,net\n2026-11-26,10");
+			else await assert.rejects(readDownloadedCsv(file));
+			assert.equal(deleted, true);
+			await assert.rejects(access(path));
+		}
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
 
 test("clears CAPTCHA image bytes on answer, cancellation and timeout", async t => {
- t.mock.timers.enable({apis:["setTimeout","Date"]});
- for(const mode of ["answer","cancel","timeout"]){
-  const image=Buffer.from("fixture-image");
-  const jobs=createSyncJobs(async(_owner,_scope,verification)=>{await verification("post",()=>{}).ask({kind:"image",image});return {count:0,result:"完成"};});
-  const job=jobs.start("owner",{source:"post"})!;assert.equal(job.status,"running");if(job.status!=="running")throw Error("Missing challenge");const challenge=job.challenges[0].id;
-  assert.equal(jobs.image("owner",job.id,challenge),image);
-  if(mode==="answer")assert.equal(jobs.answer("owner",job.id,challenge,"1234"),"ok");else if(mode==="cancel")jobs.cancel("owner");else t.mock.timers.tick(90000);
-  await jobs.close();assert.equal(image.every(value=>value===0),true);assert.equal(jobs.image("owner",job.id,challenge),undefined);
- }
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	for (const mode of ["answer", "cancel", "timeout"]) {
+		const image = Buffer.from("fixture-image");
+		const jobs = createSyncJobs(async (_owner, _scope, verification) => {
+			await verification("post", () => {}).ask({ kind: "image", image });
+			return { count: 0, result: "完成" };
+		});
+		const job = jobs.start("owner", { source: "post" })!;
+		assert.equal(job.status, "running");
+		if (job.status !== "running") throw Error("Missing challenge");
+		const challenge = job.challenges[0].id;
+		assert.equal(jobs.image("owner", job.id, challenge), image);
+		if (mode === "answer") assert.equal(jobs.answer("owner", job.id, challenge, "1234"), "ok");
+		else if (mode === "cancel") jobs.cancel("owner");
+		else t.mock.timers.tick(90000);
+		await jobs.close();
+		assert.equal(
+			image.every(value => value === 0),
+			true
+		);
+		assert.equal(jobs.image("owner", job.id, challenge), undefined);
+	}
 });
 
 test("keeps Ubuntu bank Chrome on a virtual display and local sync in background mode", async () => {
- const {bankChromeArguments}=await import("./bankChrome.ts");
- assert.equal(bankChromeArguments("/fixture/profile",9222,true,"darwin").includes("--headless=new"),true);
- assert.equal(bankChromeArguments("/fixture/profile",9222,false,"darwin").includes("--headless=new"),false);
- assert.equal(bankChromeArguments("/fixture/profile",9222,true,"linux").some(arg=>arg.startsWith("--headless")),false);
- assert.ok(bankChromeArguments("/fixture/profile",9222,true,"linux").includes("--remote-debugging-address=127.0.0.1"));
+	const { bankChromeArguments } = await import("./bankChrome.ts");
+	assert.equal(bankChromeArguments("/fixture/profile", 9222, true, "darwin").includes("--headless=new"), true);
+	assert.equal(bankChromeArguments("/fixture/profile", 9222, false, "darwin").includes("--headless=new"), false);
+	assert.equal(
+		bankChromeArguments("/fixture/profile", 9222, true, "linux").some(arg => arg.startsWith("--headless")),
+		false
+	);
+	assert.ok(bankChromeArguments("/fixture/profile", 9222, true, "linux").includes("--remote-debugging-address=127.0.0.1"));
 });
 
-function polyActivity(type:string,amount:number,extra:Record<string,unknown>={}) {
- return {type,usdc_size:amount,size:amount,timestamp:1778736284,transaction_hash:"fixture-hash",token_id:"token-1",condition_id:"condition-1",side:"",price:0,title:"Fixture market",outcome:"No",...extra};
+function polyActivity(type: string, amount: number, extra: Record<string, unknown> = {}) {
+	return {
+		type,
+		usdc_size: amount,
+		size: amount,
+		timestamp: 1778736284,
+		transaction_hash: "fixture-hash",
+		token_id: "token-1",
+		condition_id: "condition-1",
+		side: "",
+		price: 0,
+		title: "Fixture market",
+		outcome: "No",
+		...extra
+	};
 }
-function polymarketFixture(batches:Record<string,unknown>[][],options:{onActivity?:(url:URL)=>void;brokenCursor?:boolean;rpcFail?:boolean;open?:Record<string,unknown>[]}={}) {
- return (async(input:RequestInfo|URL,init?:RequestInit)=>{
-  const url=new URL(String(input));const response=(data:unknown)=>new Response(JSON.stringify(data));
-  if(init?.method==="POST") {
-   const rpc=JSON.parse(String(init.body));
-   if(options.rpcFail)return response({error:{code:-1,message:"Fixture unavailable"}});
-   const result=rpc.method==="eth_chainId"?"0x89":rpc.method==="eth_blockNumber"?"0x12345":rpc.params[0].to.toLowerCase().startsWith("0xc011")?"0x5d6fc0":"0x0";
-   return response({jsonrpc:"2.0",id:1,result});
-  }
-  const page=(rows:unknown[],has_more=false,next_cursor:string|null=null)=>response({data:rows,pagination:{has_more,next_cursor}});
-  if(url.pathname==="/v2/activity") {
-   options.onActivity?.(url);const index=Number(url.searchParams.get("cursor")?.split("-")[1]??0);
-   return page(batches[index]??[],options.brokenCursor||index<batches.length-1,options.brokenCursor?null:index<batches.length-1?`page-${index+1}`:null);
-  }
-  if(url.pathname==="/v2/trades")return page(batches.flat().filter(row=>row.type==="TRADE"));
-  if(url.pathname==="/v2/positions")return page(url.searchParams.get("status")==="OPEN"?options.open??[{token_id:"position-fixture",condition_id:"condition-1",current_size:200,avg_price:0.485,entry_cost_usdc:97,current_price:0.500617,current_value:100.1234,realized_pnl:0,unrealized_pnl:3.1234,status:"OPEN",redeemable:false,title:"Fixture market",outcome:"No",last_event_at:1778736284}]:[]);
-  if(url.pathname==="/v2/positions/combos"||url.pathname==="/v2/activity/combos")return page([]);
-  if(url.pathname==="/v2/value")return response({data:{proxy_wallet:url.searchParams.get("user"),value:100.1234}});
-  if(url.pathname==="/v2/user-stats")return response({data:{all_time_pnl:{timestamp:1778736284,realized_pnl:0,yield_income:1.123456}}});
-  throw Error("Unexpected fixture path "+url.pathname);
- }) as typeof fetch;
+function polymarketFixture(batches: Record<string, unknown>[][], options: { onActivity?: (url: URL) => void; brokenCursor?: boolean; rpcFail?: boolean; open?: Record<string, unknown>[] } = {}) {
+	return (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = new URL(String(input));
+		const response = (data: unknown) => new Response(JSON.stringify(data));
+		if (init?.method === "POST") {
+			const rpc = JSON.parse(String(init.body));
+			if (options.rpcFail) return response({ error: { code: -1, message: "Fixture unavailable" } });
+			const result = rpc.method === "eth_chainId" ? "0x89" : rpc.method === "eth_blockNumber" ? "0x12345" : rpc.params[0].to.toLowerCase().startsWith("0xc011") ? "0x5d6fc0" : "0x0";
+			return response({ jsonrpc: "2.0", id: 1, result });
+		}
+		const page = (rows: unknown[], has_more = false, next_cursor: string | null = null) => response({ data: rows, pagination: { has_more, next_cursor } });
+		if (url.pathname === "/v2/activity") {
+			options.onActivity?.(url);
+			const index = Number(url.searchParams.get("cursor")?.split("-")[1] ?? 0);
+			return page(batches[index] ?? [], options.brokenCursor || index < batches.length - 1, options.brokenCursor ? null : index < batches.length - 1 ? `page-${index + 1}` : null);
+		}
+		if (url.pathname === "/v2/trades") return page(batches.flat().filter(row => row.type === "TRADE"));
+		if (url.pathname === "/v2/positions")
+			return page(
+				url.searchParams.get("status") === "OPEN"
+					? (options.open ?? [
+							{
+								token_id: "position-fixture",
+								condition_id: "condition-1",
+								current_size: 200,
+								avg_price: 0.485,
+								entry_cost_usdc: 97,
+								current_price: 0.500617,
+								current_value: 100.1234,
+								realized_pnl: 0,
+								unrealized_pnl: 3.1234,
+								status: "OPEN",
+								redeemable: false,
+								title: "Fixture market",
+								outcome: "No",
+								last_event_at: 1778736284
+							}
+						])
+					: []
+			);
+		if (url.pathname === "/v2/positions/combos" || url.pathname === "/v2/activity/combos") return page([]);
+		if (url.pathname === "/v2/value") return response({ data: { proxy_wallet: url.searchParams.get("user"), value: 100.1234 } });
+		if (url.pathname === "/v2/user-stats") return response({ data: { all_time_pnl: { timestamp: 1778736284, realized_pnl: 0, yield_income: 1.123456 } } });
+		throw Error("Unexpected fixture path " + url.pathname);
+	}) as typeof fetch;
 }
 
-test("keeps all Polymarket fills, exact amounts, cash and original market details",async()=>{
- const {readPolymarket}=await import("./polymarket.ts");const saved=globalThis.fetch;const address="0x"+"1".repeat(40);
- const buy=polyActivity("TRADE",6.119989,{side:"BUY",size:6.652162,price:0.92});
- try {
-  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",10),buy,buy,{...buy,token_id:"token-2"},polyActivity("YIELD",0.000113),polyActivity("SPLIT",0)]]);
-  const result=await readPolymarket(address);assert.ok("statement"in result);if(!("statement"in result))throw Error("Polymarket fixture did not produce a statement");
-  const rows=result.statement.transactions;assert.equal(rows.length,6);assert.equal(new Set(rows.map(row=>row.id)).size,6);
-  assert.equal(rows[1].kind,"transfer");assert.equal(rows[1].investmentAction,"buy");assert.equal(rows[1].amountExact,-6.119989);assert.equal(rows[1].bankFields?.["市場"],"Fixture market");
-  assert.equal(rows[4].kind,"income");assert.equal(rows[4].amountExact,0.000113);assert.equal(rows[5].amountExact,0);
-  const first=importStatement(emptyWorkspace(),"polymarket",result.statement);assert.equal(first.added,6);assert.equal(first.data.transactions[1].amount,6.119989);assert.equal(first.data.transactions[4].amount,0.000113);
-  assert.equal(first.data.accounts.find(a=>a.source==="polymarket")?.balance,106.246856);
-  assert.equal(importStatement(first.data,"polymarket",result.statement).duplicates,6);
-  globalThis.fetch=polymarketFixture([[polyActivity("UNRECOGNIZED_TYPE",1)]]);
-  const unknown=await readPolymarket(address);assert.ok("status"in unknown&&unknown.status==="error");
-  globalThis.fetch=polymarketFixture([[polyActivity("YIELD",1)]],{rpcFail:true});
-  const missingBalance=await readPolymarket(address);assert.ok("status"in missingBalance&&missingBalance.status==="error");
- }finally{globalThis.fetch=saved;}
+test("keeps all Polymarket fills, exact amounts, cash and original market details", async () => {
+	const { readPolymarket } = await import("./polymarket.ts");
+	const saved = globalThis.fetch;
+	const address = "0x" + "1".repeat(40);
+	const buy = polyActivity("TRADE", 6.119989, { side: "BUY", size: 6.652162, price: 0.92 });
+	try {
+		globalThis.fetch = polymarketFixture([[polyActivity("DEPOSIT", 10), buy, buy, { ...buy, token_id: "token-2" }, polyActivity("YIELD", 0.000113), polyActivity("SPLIT", 0)]]);
+		const result = await readPolymarket(address);
+		assert.ok("statement" in result);
+		if (!("statement" in result)) throw Error("Polymarket fixture did not produce a statement");
+		const rows = result.statement.transactions;
+		assert.equal(rows.length, 6);
+		assert.equal(new Set(rows.map(row => row.id)).size, 6);
+		assert.equal(rows[1].kind, "transfer");
+		assert.equal(rows[1].investmentAction, "buy");
+		assert.equal(rows[1].amountExact, -6.119989);
+		assert.equal(rows[1].bankFields?.["市場"], "Fixture market");
+		assert.equal(rows[4].kind, "income");
+		assert.equal(rows[4].amountExact, 0.000113);
+		assert.equal(rows[5].amountExact, 0);
+		const first = importStatement(emptyWorkspace(), "polymarket", result.statement);
+		assert.equal(first.added, 6);
+		assert.equal(first.data.transactions[1].amount, 6.119989);
+		assert.equal(first.data.transactions[4].amount, 0.000113);
+		assert.equal(first.data.accounts.find(a => a.source === "polymarket")?.balance, 106.246856);
+		assert.equal(importStatement(first.data, "polymarket", result.statement).duplicates, 6);
+		globalThis.fetch = polymarketFixture([[polyActivity("UNRECOGNIZED_TYPE", 1)]]);
+		const unknown = await readPolymarket(address);
+		assert.ok("status" in unknown && unknown.status === "error");
+		globalThis.fetch = polymarketFixture([[polyActivity("YIELD", 1)]], { rpcFail: true });
+		const missingBalance = await readPolymarket(address);
+		assert.ok("status" in missingBalance && missingBalance.status === "error");
+	} finally {
+		globalThis.fetch = saved;
+	}
 });
 
-test("does not label unknown investment assets as zero and uses the served unrealized PnL",async()=>{
- const {assetSummary}=await import("../src/data/model.ts");const data=emptyWorkspace();data.accounts.push({id:"fixture-investment",name:"Investment",type:"投資",currency:"USDC",balance:0,balanceKnown:false,tone:"blue"});
- assert.equal(assetSummary(data).investmentKnown,false);
- const updated=importStatement(data,"polymarket",bankStatement({accounts:[{key:"one",name:"Portfolio",currency:"USDC",type:"投資",balanceMinor:10625,balanceExact:106.246856,investment:{at:"2026-11-26T00:00:00Z",cash:6.123456,holdingsValue:100.1234,unrealizedPnl:3.1,block:"0x12345",cashTokens:[],positions:[],activityCount:0}}],transactions:[]})).data;
- assert.ok(Math.abs(assetSummary(updated).gains-3.1*32.96)<0.000001);
+test("does not label unknown investment assets as zero and uses the served unrealized PnL", async () => {
+	const { assetSummary } = await import("../src/data/model.ts");
+	const data = emptyWorkspace();
+	data.accounts.push({ id: "fixture-investment", name: "Investment", type: "投資", currency: "USDC", balance: 0, balanceKnown: false, tone: "blue" });
+	assert.equal(assetSummary(data).investmentKnown, false);
+	const updated = importStatement(
+		data,
+		"polymarket",
+		bankStatement({
+			accounts: [
+				{
+					key: "one",
+					name: "Portfolio",
+					currency: "USDC",
+					type: "投資",
+					balanceMinor: 10625,
+					balanceExact: 106.246856,
+					investment: { at: "2026-11-26T00:00:00Z", cash: 6.123456, holdingsValue: 100.1234, unrealizedPnl: 3.1, block: "0x12345", cashTokens: [], positions: [], activityCount: 0 }
+				}
+			],
+			transactions: []
+		})
+	).data;
+	assert.ok(Math.abs(assetSummary(updated).gains - 3.1 * 32.96) < 0.000001);
 });
 
-test("routes recognized investment activity to audit without inventing another bank account",async()=>{
- const {recognitionGaps,reviewGroup}=await import("../src/features/review/reviewQueue.ts");
- const row={id:"fixture-buy",account:"fixture-account",name:"Buy",date:"2026-11-26",amount:6.119989,kind:"transfer" as const,status:"pending" as const,investmentAction:"buy" as const};
- assert.deepEqual(recognitionGaps(row,[]),[]);assert.equal(reviewGroup(row,recognitionGaps(row,[])),"audit");
- assert.deepEqual(recognitionGaps({...row,kind:"income",investmentAction:"yield"},[]),[]);
- assert.ok(recognitionGaps({...row,investmentAction:"deposit"},[]).includes("轉入帳戶與對應交易"));
+test("routes recognized investment activity to audit without inventing another bank account", async () => {
+	const { recognitionGaps, reviewGroup } = await import("../src/features/review/reviewQueue.ts");
+	const row = {
+		id: "fixture-buy",
+		account: "fixture-account",
+		name: "Buy",
+		date: "2026-11-26",
+		amount: 6.119989,
+		kind: "transfer" as const,
+		status: "pending" as const,
+		investmentAction: "buy" as const
+	};
+	assert.deepEqual(recognitionGaps(row, []), []);
+	assert.equal(reviewGroup(row, recognitionGaps(row, [])), "audit");
+	assert.deepEqual(recognitionGaps({ ...row, kind: "income", investmentAction: "yield" }, []), []);
+	assert.ok(recognitionGaps({ ...row, investmentAction: "deposit" }, []).includes("轉入帳戶與對應交易"));
 });
 
-test("preserves distinct Polymarket deposits in one settlement and rejects unknown amounts",async()=>{
- const {readPolymarket}=await import("./polymarket.ts");const saved=globalThis.fetch;
- try{
-  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",1),polyActivity("DEPOSIT",2),polyActivity("DEPOSIT",2)]]);
-  const result=await readPolymarket("0x"+"1".repeat(40));if(!("statement"in result))throw Error("Missing statement");
-  assert.deepEqual(result.statement.transactions.map(row=>row.id),["fixture-hash:DEPOSIT","fixture-hash:DEPOSIT:2","fixture-hash:DEPOSIT:3"]);
-  const imported=importStatement(emptyWorkspace(),"polymarket",result.statement);assert.equal(imported.added,3);assert.equal(importStatement(imported.data,"polymarket",result.statement).duplicates,3);
-  globalThis.fetch=polymarketFixture([[{...polyActivity("YIELD",1),usdc_size:null}]]);
-  const unknown=await readPolymarket("0x"+"1".repeat(40));assert.ok("status"in unknown&&unknown.status==="error");
- }finally{globalThis.fetch=saved;}
+test("preserves distinct Polymarket deposits in one settlement and rejects unknown amounts", async () => {
+	const { readPolymarket } = await import("./polymarket.ts");
+	const saved = globalThis.fetch;
+	try {
+		globalThis.fetch = polymarketFixture([[polyActivity("DEPOSIT", 1), polyActivity("DEPOSIT", 2), polyActivity("DEPOSIT", 2)]]);
+		const result = await readPolymarket("0x" + "1".repeat(40));
+		if (!("statement" in result)) throw Error("Missing statement");
+		assert.deepEqual(
+			result.statement.transactions.map(row => row.id),
+			["fixture-hash:DEPOSIT", "fixture-hash:DEPOSIT:2", "fixture-hash:DEPOSIT:3"]
+		);
+		const imported = importStatement(emptyWorkspace(), "polymarket", result.statement);
+		assert.equal(imported.added, 3);
+		assert.equal(importStatement(imported.data, "polymarket", result.statement).duplicates, 3);
+		globalThis.fetch = polymarketFixture([[{ ...polyActivity("YIELD", 1), usdc_size: null }]]);
+		const unknown = await readPolymarket("0x" + "1".repeat(40));
+		assert.ok("status" in unknown && unknown.status === "error");
+	} finally {
+		globalThis.fetch = saved;
+	}
+});
+
+test("autosaves subcategories and advance links without approving the transaction", async () => {
+	const { fundingChange } = await import("../src/data/funding.ts");
+	const { recognitionGaps } = await import("../src/features/review/reviewQueue.ts");
+	const app = await createApp({
+		password: "fixture-only-password",
+		path: ":memory:",
+		origin: "http://localhost:4317",
+		configuredBanks: new Set(),
+		readBank: async () => ({ status: "skipped", detail: "not configured" })
+	});
+	try {
+		const login = await app.inject({ method: "POST", url: "/api/session", payload: { password: "fixture-only-password" } });
+		const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+		let state = (await app.inject({ url: "/api/workspace", headers })).json();
+		state.data.accounts.push({ id: "cash", name: "現金", type: "現金", currency: "TWD", balance: 1000, tone: "amber" });
+		const row = {
+			id: "advance-fixture",
+			date: "2026-11-26",
+			name: "車票",
+			account: "cash",
+			amount: 350,
+			kind: "expense" as const,
+			category: "交通" as const,
+			subcategory: "火車",
+			status: "pending" as const,
+			manual: true
+		};
+		const form = new FormData();
+		for (const [key, value] of Object.entries({ fundingId: "F-TEST", fundingEnabled: "on", fundingMode: "new", fundingPerson: "朋友", fundingMerchant: "車站", fundingExpected: "340" }))
+			form.set(key, value);
+		const result = fundingChange(row, form, state.data);
+		assert.equal(result.error, undefined);
+		assert.equal(result.row.status, "pending");
+		assert.equal(result.row.own, 10);
+		state.data.transactions.push(result.row);
+		state.data.flowCases = [result.flow];
+		let response = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: state });
+		assert.equal(response.statusCode, 200, response.body);
+		state = (await app.inject({ url: "/api/workspace", headers })).json();
+		assert.equal(state.data.transactions[0].subcategory, "火車");
+		assert.equal(state.data.transactions[0].status, "pending");
+		assert.equal(state.data.transactions[0].flowLink.id, "F-TEST");
+		const repeated = fundingChange(state.data.transactions[0], form, state.data);
+		assert.equal(repeated.flow?.id, "F-TEST");
+		form.set("fundingExpected", "330");
+		assert.equal(fundingChange(repeated.row, form, state.data).row.own, 20);
+		form.set("fundingMode", "existing");
+		form.set("fundingFlow", "F-TEST");
+		form.set("fundingSide", "purchase");
+		const linked = fundingChange(row, form, state.data);
+		assert.equal(linked.row.flowLink?.id, "F-TEST");
+		assert.equal(linked.flow, undefined);
+		form.set("fundingFlow", "");
+		const partial = fundingChange(linked.row, form, state.data);
+		assert.ok(partial.error);
+		assert.ok(recognitionGaps(partial.row, state.data.flowCases).includes("代墊資訊"));
+		form.delete("fundingEnabled");
+		const removed = fundingChange(repeated.row, form, state.data);
+		assert.equal(removed.row.flowLink, undefined);
+		assert.equal(removed.row.kind, "expense");
+		assert.equal(state.data.flowCases.length, 1);
+	} finally {
+		await app.close();
+	}
 });
