@@ -215,7 +215,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 					</div>
 					<div>
 						<dt>分類</dt>
-						<dd>{row.investmentAction ? investmentLabels[row.investmentAction] : [row.category ?? kindLabels[row.kind], row.subcategory ?? row.meal].filter(Boolean).join(" / ")}</dd>
+						<dd>{row.investmentAction && !row.category ? investmentLabels[row.investmentAction] : [row.category ?? kindLabels[row.kind], row.subcategory ?? row.meal].filter(Boolean).join(" / ")}</dd>
 					</div>
 					<div>
 						<dt>狀態</dt>

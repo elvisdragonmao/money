@@ -105,7 +105,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 						<tr>
 							<th scope="col">備註包含</th>
 							<th scope="col">辨識結果</th>
-							<th scope="col">支出分類</th>
+							<th scope="col">分類</th>
 							<th scope="col">子分類</th>
 							<th scope="col" className="end-col">
 								操作
@@ -134,7 +134,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 											<Select
 												form={form}
 												name="category"
-												aria-label="支出分類"
+												aria-label="分類"
 												defaultValue={rule?.category ?? "其他"}
 												onChange={event => setEditCategories(current => ({ ...current, [rule?.id ?? "new"]: event.target.value as Category }))}
 											>
@@ -260,7 +260,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 						<dd>{result.merchant}</dd>
 					</div>
 					<div>
-						<dt>支出分類</dt>
+						<dt>分類</dt>
 						<dd>{result.category}</dd>
 					</div>
 					<div>

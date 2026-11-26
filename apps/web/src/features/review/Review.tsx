@@ -67,7 +67,7 @@ const categoryIcons = { 餐飲: CoffeeIcon, 交通: TrainIcon, 日用: ReceiptIc
 function detailText(row: Transaction, accounts: Account[]) {
 	if (row.skip) return "已標記未用餐";
 	if (row.kind === "transfer" && row.peer) return `本人互轉 → ${accounts.find(account => account.id === row.peer?.account)?.name ?? "另一帳戶"}`;
-	if (row.investmentAction) return investmentLabels[row.investmentAction];
+	if (row.investmentAction && !row.category) return investmentLabels[row.investmentAction];
 	if (isFlowTransfer(row)) return "本人互轉";
 	if (row.kind === "advance") return `應收 ${money(row.amount - (row.own ?? 0), accounts.find(account => account.id === row.account)?.currency)}`;
 	if (row.category) return [row.category, row.subcategory ?? row.meal].filter(Boolean).join(" / ");
@@ -567,7 +567,7 @@ function ReviewEditor({
 	const transfer = row.kind === "transfer" && (!row.investmentAction || ["deposit", "withdrawal"].includes(row.investmentAction));
 	const advance = row.kind === "advance" || row.kind === "split";
 	const linked = row.flowLink && linkOf(row, flowsFor(data));
-	const merchant = !row.investmentAction && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
+	const merchant = (!row.investmentAction || row.kind === "income") && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
 	const payment = getPayment(row, accounts, data.rules);
 	const existingRule = matchKeyword([row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" "), data.rules, "merchant");
 	const ownCurrency = accounts.find(account => account.id === row.account)?.currency;
@@ -710,7 +710,7 @@ function ReviewEditor({
 				</p>
 			)}
 			<div className="inline-fields">
-				<Field label={merchant ? "商店名稱" : "交易名稱"}>
+				<Field label={merchant && !row.investmentAction ? "商店名稱" : "交易名稱"}>
 					<input name="name" className="input field-control" defaultValue={row.name} required />
 				</Field>
 				{transfer && (!linked || row.peer) ? (
@@ -745,7 +745,7 @@ function ReviewEditor({
 						</Field>
 					</>
 				) : null}
-				{!transfer && !row.investmentAction && (
+				{!transfer && (!row.investmentAction || row.kind === "income") && (
 					<CategoryFields
 						category={categoryValue}
 						subcategory={subcategoryValue}

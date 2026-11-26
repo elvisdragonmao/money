@@ -7,8 +7,8 @@ export function reapplyRules(data: Workspace) {
 	const transactions = data.transactions.map(row => {
 		if (row.status !== "pending") return row;
 		checked++;
-		// Missing-meal placeholders and investment events have their own recognition flow.
-		if (row.review === "meal" || row.investmentAction) return row;
+		// Missing meals and investment principal movements keep their existing recognition flow.
+		if (row.review === "meal" || (row.investmentAction && row.kind !== "income")) return row;
 		const text = [row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" ");
 		const merchant = matchKeyword(text, data.rules, "merchant");
 		const payment = matchKeyword(text, data.rules, "payment");

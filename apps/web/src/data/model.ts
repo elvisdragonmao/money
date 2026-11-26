@@ -6,7 +6,7 @@ import { syncTraceSchema } from "./syncJob.ts";
 
 export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
-export const categories = ["餐飲", "交通", "日用", "訂閱", "學習", "購物", "工作收入", "信用卡回饋", "其他"] as const;
+export const categories = ["餐飲", "交通", "日用", "訂閱", "學習", "購物", "工作收入", "信用卡回饋", "投資", "其他"] as const;
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
 export const currencies = ["TWD", "USD", "USDC", "EUR", "JPY"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };

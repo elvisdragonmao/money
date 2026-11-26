@@ -6,7 +6,7 @@ import { expenseRows, groupRows } from "@/features/insights/FinancialPanels";
 import { Empty, PageHead, PanelTitle } from "@/ui/components";
 import { dateOffset, duration, inRange, PeriodPicker, usePeriod } from "@/ui/Period";
 
-const colors = ["#386355", "#3f6382", "#826247", "#675775", "#7b574b", "#536a40", "#577177", "#695775", "#627078"];
+const colors = ["#386355", "#3f6382", "#826247", "#675775", "#7b574b", "#536a40", "#577177", "#695775", "#627078", "#7c8795"];
 const categoryOf = (row: { category?: string }) => row.category ?? "其他";
 const colorOf = (name: string) => colors[categories.findIndex(category => category === name)] ?? colors.at(-1);
 function percentage(part: number, total: number) {

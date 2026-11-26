@@ -1396,3 +1396,46 @@ test("reapplies saved rules to all pending transactions without approving or cha
 	assert.equal(reapplyRules({ ...data, transactions: result.transactions }).changed, 0);
 	assert.equal(data.transactions[0].name, "轉帳付款");
 });
+
+test("classifies investment yield and interest while preserving source investment actions", async () => {
+	const { reapplyRules } = await import("../src/features/review/reapplyRules.ts");
+	const { emptyWorkspace } = await import("./bankSync.ts");
+	const { workspaceSchema } = await import("../src/data/model.ts");
+	const data = emptyWorkspace();
+	const row = {
+		id: "yield",
+		date: "2026-11-26",
+		name: "Polymarket 持倉收益",
+		raw: "原始 ID",
+		bankFields: { 說明: "Polymarket 持倉收益" },
+		account: "cash",
+		amount: 0.138395,
+		investmentAction: "yield" as const,
+		kind: "income" as const,
+		status: "pending" as const
+	};
+	data.transactions = [
+		row,
+		{ ...row, id: "interest", name: "存款利息", bankFields: { 說明: "存款利息" }, investmentAction: undefined, amount: 12 },
+		{ ...row, id: "buy", kind: "expense", investmentAction: "buy" },
+		{ ...row, id: "done", status: "done" }
+	];
+	data.rules = [
+		{ id: "yield-rule", keyword: "持倉收益", name: "Polymarket 持倉收益", category: "投資", subcategory: "持倉收益" },
+		{ id: "interest-rule", keyword: "存款利息", name: "存款利息", category: "投資", subcategory: "利息" }
+	];
+	const result = reapplyRules(data);
+	assert.equal(result.changed, 2);
+	const parsed = workspaceSchema.parse({ ...data, transactions: result.transactions });
+	assert.equal(parsed.transactions[0].category, "投資");
+	assert.equal(parsed.transactions[0].subcategory, "持倉收益");
+	assert.equal(parsed.transactions[0].investmentAction, "yield");
+	assert.equal(parsed.transactions[0].kind, "income");
+	assert.equal(parsed.transactions[0].status, "pending");
+	assert.equal(parsed.transactions[0].amount, row.amount);
+	assert.equal(parsed.transactions[1].category, "投資");
+	assert.equal(parsed.transactions[1].subcategory, "利息");
+	assert.deepEqual(result.transactions[2], data.transactions[2]);
+	assert.deepEqual(result.transactions[3], data.transactions[3]);
+	assert.equal(reapplyRules(parsed).changed, 0);
+});

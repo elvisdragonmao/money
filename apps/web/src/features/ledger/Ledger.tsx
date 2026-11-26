@@ -61,7 +61,7 @@ export default function Ledger({
 			flowId: linkOf(row, flows)?.id ?? "",
 			payment: getPayment(row, accounts, data.rules).channel,
 			status: transactionStatus(row),
-			category: row.investmentAction ? investmentLabels[row.investmentAction] : isFlowTransfer(row) ? "本人互轉" : (row.category ?? kindLabels[row.kind]),
+			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? (row.investmentAction ? investmentLabels[row.investmentAction] : kindLabels[row.kind])),
 			account: row.externalCurrency ? "他人代墊" : (findAccount(row.account)?.name ?? "—")
 		}));
 	const values = <T extends string>(rows: T[]) => [...new Set(rows)].sort((a, b) => a.localeCompare(b, "zh-TW"));

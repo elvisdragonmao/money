@@ -7,5 +7,6 @@ export const subcategories: Record<string, readonly string[]> = {
 	購物: ["衣物", "電子產品", "居家用品"],
 	工作收入: ["薪資", "接案", "獎金"],
 	信用卡回饋: ["現金回饋", "紅利"],
+	投資: ["持倉收益", "利息"],
 	其他: ["其他"]
 };
