@@ -11,6 +11,7 @@ import { readEtherfiTransactions } from "./etherfiTransactions.ts";
 import type { SyncRange } from "../src/data/syncRange.ts";
 import { awaitEtherfiAuthorization } from "./etherfiOAuth.ts";
 
+const scopes = "transactions:read balances:read";
 const endpoint = new URL("https://mcp.ether.fi/mcp");
 export async function readEtherfiMcp(directory: string, verification?: Verification, progress?: SyncStepReporter, range?: SyncRange): Promise<BankOutcome> {
 	if (!verification?.oauthRedirectUrl || !verification.saveCredentials) return { status: "error", detail: "需從資料同步完成 ether.fi MCP 授權", requiresAuthorization: true };
@@ -22,17 +23,17 @@ export async function readEtherfiMcp(directory: string, verification?: Verificat
 	const save = () => verification.saveCredentials!(credentials);
 	const provider: OAuthClientProvider = {
 		redirectUrl: verification.oauthRedirectUrl,
-		clientMetadata: { client_name: "em$", redirect_uris: [verification.oauthRedirectUrl], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", scope: "transactions:read" },
+		clientMetadata: { client_name: "em$", redirect_uris: [verification.oauthRedirectUrl], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", scope: scopes },
 		state: () => authorization.state,
 		clientInformation: () => credentials.mcp?.client ? OAuthClientInformationSchema.passthrough().parse(credentials.mcp.client) : undefined,
 		saveClientInformation: client => { credentials = { ...credentials, mcp: { ...credentials.mcp, client } }; save(); },
-		tokens: () => credentials.mcp?.tokens ? OAuthTokensSchema.passthrough().parse(credentials.mcp.tokens) : undefined,
+		tokens: () => credentials.mcp?.tokens && String(credentials.mcp.tokens.scope ?? "").split(" ").includes("balances:read") ? OAuthTokensSchema.passthrough().parse(credentials.mcp.tokens) : undefined,
 		saveTokens: tokens => { credentials = { ...credentials, mcp: { ...credentials.mcp, tokens } }; save(); },
 		saveCodeVerifier: value => { verifier = value; },
 		codeVerifier: () => verifier,
 		redirectToAuthorization: url => {
 			if (url.origin !== endpoint.origin || url.pathname !== "/oauth2/authorize") throw new Error("MCP 授權網址不符");
-			url.searchParams.set("scope", "transactions:read");
+			url.searchParams.set("scope", scopes);
 			redirect = url;
 		},
 		invalidateCredentials: scope => {
@@ -47,7 +48,7 @@ export async function readEtherfiMcp(directory: string, verification?: Verificat
 	const abort = () => void client.close().catch(() => {});
 	verification.signal.addEventListener("abort", abort, { once: true });
 	try {
-		progress?.("mcp_read", { expected: "ether.fi 官方 MCP、transactions:read", observed: "https://mcp.ether.fi/mcp" });
+		progress?.("mcp_read", { expected: "ether.fi 官方 MCP、交易與餘額讀取權限", observed: "https://mcp.ether.fi/mcp" });
 		try { await client.connect(transport); }
 		catch (error) {
 			if (!(error instanceof UnauthorizedError) || !redirect) throw error;
