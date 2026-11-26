@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { investmentActionSchema, investmentSnapshotSchema } from "../src/data/investments.ts";
 import { applyRule, currencies, localTimestamp, type Source, type SyncRun, type Transaction, type Workspace } from "../src/data/model.ts";
 import type { SyncMethods, SyncStepReporter, SyncTrace } from "../src/data/syncJob.ts";
 
@@ -56,6 +57,8 @@ const stmtSchema = z
 					name: z.string().trim().min(1).max(80),
 					type: accountKind.default("銀行帳戶"),
 					currency: z.enum(currencies),
+					investment: investmentSnapshotSchema.optional(),
+					balanceExact: z.number().optional(),
 					balanceMinor: z.number().int().optional()
 				})
 			)
@@ -75,14 +78,21 @@ const stmtSchema = z
 					kind: z.enum(["income", "expense", "transfer"]).optional(),
 					memo: z.string().trim().min(1).max(500),
 					bankFields: z.record(z.string().min(1).max(40), z.string().max(2000)).optional(),
+					amountExact: z.number().optional(),
+					investmentAction: investmentActionSchema.optional(),
 					amountMinor: z.number().int()
 				})
 			)
 			.max(25_000)
 	})
 	.superRefine((batch, context) => {
+		for (const [index, account] of batch.accounts.entries()) {
+			if (account.balanceExact !== undefined && Math.sign(account.balanceExact) * Math.round(Math.abs(account.balanceExact) * 100) !== account.balanceMinor) context.addIssue({code:"custom",message:"Exact balance does not match cents",path:["accounts",index,"balanceExact"]});
+		}
 		for (const [index, transaction] of batch.transactions.entries()) {
+			if (transaction.amountExact !== undefined && Math.sign(transaction.amountExact) * Math.round(Math.abs(transaction.amountExact) * 100) !== transaction.amountMinor) context.addIssue({code:"custom",message:"Exact source amount does not match cents",path:["transactions",index,"amountExact"]});
 			if (transaction.amountMinor !== 0) continue;
+			if (transaction.amountExact === 0 && transaction.kind === "transfer" && transaction.investmentAction && transaction.bankFields?.["非現金活動"] === "true" && transaction.bankFields?.["原始金額"] === "0") continue;
 			const original = transaction.bankFields?.["原始金額"];
 			if (!original || !/^-?\d+(?:\.\d+)?$/.test(original) || Math.abs(Number(original)) >= 0.005 || Number(original) === 0) context.addIssue({ code: "custom", message: "Zero amount requires a verifiable sub-cent source amount", path: ["transactions", index, "amountMinor"] });
 		}
@@ -164,8 +174,9 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			currency: item.currency,
 			source: bank,
 			tone: existing?.tone ?? "blue",
-			balance: item.balanceMinor === undefined ? (existing?.balance ?? 0) : item.balanceMinor / 100,
+			balance: item.balanceExact ?? (item.balanceMinor === undefined ? (existing?.balance ?? 0) : item.balanceMinor / 100),
 			balanceKnown: item.balanceMinor !== undefined || existing?.balanceKnown === true,
+			investment: item.investment ?? existing?.investment,
 			cost: existing?.cost,
 			due: existing?.due,
 			paymentAccount: existing?.paymentAccount
@@ -183,7 +194,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		occurrences.set(signature, occurrence);
 		const id = `tx-${entry.id ? keyOf(bank, account, entry.id) : keyOf(bank, signature, occurrence)}`;
 		const existing = rows.get(id);
-		const amount = Math.abs(entry.amountMinor) / 100;
+		const amount = entry.amountExact === undefined ? Math.abs(entry.amountMinor) / 100 : Math.abs(entry.amountExact);
 		const fields = entry.bankFields ?? existing?.bankFields;
 		const raw = fields
 			? Object.entries(fields)
@@ -195,6 +206,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		if (existing) {
 			if (
 				existing.amount === amount &&
+				existing.investmentAction === entry.investmentAction &&
 				existing.posted === entry.posted &&
 				existing.raw === raw &&
 				JSON.stringify(existing.bankFields) === JSON.stringify(fields) &&
@@ -215,6 +227,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 				time: entry.time,
 				raw,
 				bankFields: fields,
+				investmentAction: entry.investmentAction,
 				amount,
 				status: changedAmount ? "pending" : existing.status
 			});
@@ -233,6 +246,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			kind,
 			status: "pending",
 			review: kind === "transfer" ? "transfer" : "category",
+			investmentAction: entry.investmentAction,
 			externalKey: id
 		};
 		rows.set(id, applyRule(row, data.rules));

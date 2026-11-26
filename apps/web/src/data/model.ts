@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { investmentActionSchema, investmentSnapshotSchema } from "./investments.ts";
 import { aiProviderSchema } from "./ai.ts";
 import { syncTraceSchema } from "./syncJob.ts";
 
@@ -33,6 +34,7 @@ export const accountSchema = z.object({
 	currency: z.enum(currencies),
 	balance: z.number(),
 	balanceKnown: z.boolean().optional(),
+	investment: investmentSnapshotSchema.optional(),
 	cost: z.number().nonnegative().optional(),
 	due: z.iso.date().optional(),
 	paymentAccount: z.string().optional(),
@@ -71,6 +73,7 @@ export const transactionSchema = z.object({
 	name: z.string().trim().min(1),
 	account: z.string(),
 	amount: z.number().nonnegative(),
+	investmentAction: investmentActionSchema.optional(),
 	kind: z.enum(["expense", "income", "transfer", "advance", "repayment", "settlement", "split"]),
 	status: z.enum(["pending", "waiting", "done"]),
 	category: z.enum(categories).optional(),
@@ -196,6 +199,7 @@ export type Kind = Transaction["kind"];
 export type Category = (typeof categories)[number];
 
 const integer = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
+const precise = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 6 });
 const decimal = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
 // Valuation snapshot: Bank of Taiwan spot buy/sell midpoint, not transaction FX.
 // https://rate.bot.com.tw/xrt?Lang=zh-TW (2026-11-26 13:56 Asia/Taipei)
@@ -204,7 +208,7 @@ export const rates = { TWD: 1, USD: 32.96, USDC: 32.96, EUR: 36.13, JPY: 0.2071 
 export const numeric = (amount: number) => decimal.format(amount);
 export function money(amount: number, currency: Account["currency"] = "TWD") {
 	const symbol = { TWD: "NT$", USD: "US$", USDC: "USDC", EUR: "€", JPY: "JP¥" }[currency];
-	return `${amount < 0 ? "−" : ""}${symbol} ${currency === "TWD" || currency === "JPY" ? integer.format(Math.abs(amount)) : decimal.format(Math.abs(amount))}`;
+	return `${amount < 0 ? "−" : ""}${symbol} ${currency === "TWD" || currency === "JPY" ? integer.format(Math.abs(amount)) : currency === "USDC" ? precise.format(Math.abs(amount)) : decimal.format(Math.abs(amount))}`;
 }
 export const shortDate = (date: string) => date.slice(5).replace("-", "/");
 export const localTimestamp = () =>
@@ -305,16 +309,18 @@ export function assetSummary(data: Workspace, advanceReceivable?: number) {
 	const cash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type)));
 	const localCash = sum(known.filter(({ account }) => !["信用卡", "投資"].includes(account.type) && account.currency === "TWD"));
 	const investing = sum(known.filter(({ account }) => account.type === "投資"));
+	const investmentKnown = !tracked.some(({ account }) => account.type === "投資" && account.balanceKnown === false);
 	const debt = -sum(known.filter(({ account }) => account.type === "信用卡"));
 	const reserved = data.transactions.filter(row => row.status === "waiting" && row.reserved).reduce((total, row) => total + standardAmount(row, data.accounts), 0);
 	const advances = data.transactions.filter(row => row.kind === "advance" && row.status === "done");
 	const receivable = advanceReceivable ?? advances.reduce((total, row) => total + standardAmount({ ...row, amount: outstanding(data.transactions, row) }, data.accounts), 0);
-	const gains = known.filter(({ account }) => account.type === "投資").reduce((total, { account, balance }) => total + (balance - (account.cost ?? balance)) * rates[account.currency], 0);
+	const gains = known.filter(({ account }) => account.type === "投資").reduce((total, { account, balance }) => total + (account.investment?.unrealizedPnl ?? (balance - (account.cost ?? balance))) * rates[account.currency], 0);
 	return {
 		tracked,
 		cash,
 		localCash,
 		investing,
+		investmentKnown,
 		debt,
 		reserved,
 		receivable,

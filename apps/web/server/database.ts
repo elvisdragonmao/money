@@ -85,6 +85,7 @@ export function preserveSyncedData(current: Workspace, draft: Workspace): Worksp
 				? {
 						...edit,
 						externalKey: row.externalKey,
+						investmentAction: row.investmentAction,
 						account: row.account,
 						amount: row.amount,
 						date: row.date,

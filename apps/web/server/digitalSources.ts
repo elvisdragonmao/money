@@ -11,53 +11,7 @@ import { bankNames, bankStatement, type BankOutcome, type BankStatement } from "
 import type { Verification } from "./syncJobs.ts";
 
 export type ReportProvider = "paypal" | "wise" | "etherfi";
-const dateFormatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
-const activity = z.object({
-	data: z.array(z.object({ type: z.string(), usdc_size: z.coerce.number(), timestamp: z.number(), transaction_hash: z.string() })),
-	pagination: z.object({ has_more: z.boolean(), next_cursor: z.string().nullish() })
-});
-export async function readPolymarket(address: string | undefined, signal?: AbortSignal, progress?: SyncStepReporter, range: SyncRange = { mode: "all" }): Promise<BankOutcome> {
-	if (!address) return { status: "error", detail: "尚未設定 Polymarket 公開錢包地址", requiresAuthorization: true };
-	const url = new URL("https://data-api.polymarket.com/v2/activity");
-	const selected = range.mode === "all" ? undefined : cathayQueryRanges(range);
-	const start = selected ? Math.floor(Date.parse(selected[0].start + "T00:00:00+08:00") / 1000) : 1;
-	const end = Math.min(Math.floor(Date.now() / 1000) + 1, selected ? Math.floor(Date.parse(selected.at(-1)!.end + "T23:59:59+08:00") / 1000) : Infinity);
-	url.search = new URLSearchParams({ user: address, type: "DEPOSIT,WITHDRAWAL", exclude_deposits_withdrawals: "false", limit: "200", start: String(start), end: String(end) }).toString();
-	progress?.("statement_query", { expected: "全部入金與出金、完整分頁", observed: `${selected ? selected[0].start : "全部歷史"} ～ ${dateFormatter.format(new Date(end * 1000))}` });
-	const timeout = AbortSignal.timeout(20_000);
-	const transactions: BankStatement["transactions"] = [];
-	for (let page = 0; page < 25; page++) {
-		const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, redirect: "error" });
-		if (!response.ok) return { status: "error", detail: "Polymarket 公開活動查詢失敗" };
-		const result = activity.parse(await response.json());
-		for (const row of result.data) {
-			if (row.type !== "DEPOSIT" && row.type !== "WITHDRAWAL") continue;
-			const amount = Math.round(Math.abs(row.usdc_size) * 100);
-			if (amount <= 0) continue;
-			transactions.push({
-				account: address.toLowerCase(),
-				id: `${row.transaction_hash}:${row.type}`,
-				date: dateFormatter.format(new Date(row.timestamp * 1000)),
-				memo: row.type === "DEPOSIT" ? "Polymarket 入金" : "Polymarket 出金",
-				amountMinor: row.type === "DEPOSIT" ? amount : -amount,
-				kind: "transfer"
-			});
-		}
-		progress?.("statement_loaded", { expected: "依游標讀取完整分頁", observed: `第 ${page + 1} 頁 ${result.data.length} 筆，累計 ${transactions.length} 筆入出金` });
-		if (!result.pagination.has_more) {
-			const dates = transactions.map(row => row.date).sort();
-			progress?.("statement_verified", {
-				expected: "分頁完成、交易日期範圍",
-				observed: transactions.length ? `${transactions.length} 筆 · ${dates[0]} ～ ${dates.at(-1)}` : "查詢期間沒有入出金，分頁已完成"
-			});
-			return { statement: bankStatement({ accounts: [{ key: address.toLowerCase(), name: "Polymarket 資金", currency: "USDC", type: "投資" }], transactions }) };
-		}
-		const cursor = result.pagination.next_cursor;
-		if (!cursor || cursor === url.searchParams.get("cursor")) break;
-		url.searchParams.set("cursor", cursor);
-	}
-	return { status: "error", detail: "Polymarket 回傳的查詢分頁未完成" };
-}
+export { readPolymarket } from "./polymarket.ts";
 
 const accountCurrency = z.enum(currencies);
 function rowDate(raw: string, dayFirst: boolean) {

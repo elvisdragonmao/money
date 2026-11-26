@@ -542,25 +542,24 @@ test("reauthorizes only selected sources together and persists their requested p
 	}
 });
 
-test("requests all Polymarket history and rejects incomplete cursor pagination", async () => {
-	const { readPolymarket } = await import("./digitalSources.ts");
-	const original = globalThis.fetch;
-	const requests: URL[] = [];
-	const events: string[] = [];
-	globalThis.fetch = (async input => {
-		requests.push(new URL(String(input)));
-		return new Response(JSON.stringify({ data: [{ type: "DEPOSIT", usdc_size: "12.34", timestamp: 1714521600, transaction_hash: "transaction-test" }], pagination: requests.length === 1 ? { has_more: true, next_cursor: "page-2" } : { has_more: false } }));
-	}) as typeof fetch;
-	try {
-		const result = await readPolymarket("0x" + "1".repeat(40), undefined, step => events.push(step));
-		assert.equal(requests[0].searchParams.get("start"), "1");
-		assert.equal(requests[1].searchParams.get("cursor"), "page-2");
-		assert.ok("statement" in result);
-		assert.ok(events.includes("statement_verified"));
-		globalThis.fetch = (async () => new Response(JSON.stringify({ data: [], pagination: { has_more: true } }))) as typeof fetch;
-		const incomplete = await readPolymarket("0x" + "1".repeat(40));
-		assert.ok("status" in incomplete && incomplete.status === "error");
-	} finally { globalThis.fetch = original; }
+test("requests all Polymarket activity and portfolio pages and rejects incomplete cursors", async () => {
+ const {readPolymarket}=await import("./polymarket.ts");
+ const saved=globalThis.fetch;const requests:URL[]=[];const address="0x"+"1".repeat(40);
+ try {
+  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",12.34)],[polyActivity("YIELD",0.123456,{transaction_hash:"second"})]],{onActivity:url=>requests.push(url)});
+  const result=await readPolymarket(address);
+  assert.ok("statement" in result);if(!("statement"in result))throw Error("Polymarket fixture did not produce a statement");
+  assert.equal(requests[0].searchParams.get("start"),"1");
+  assert.equal(requests[0].searchParams.get("exclude_deposits_withdrawals"),"false");
+  assert.ok(requests[0].searchParams.get("type")?.includes("TRADE"));
+  assert.ok(requests[0].searchParams.get("type")?.includes("TIP"));
+  assert.equal(requests[1].searchParams.get("cursor"),"page-1");
+  assert.equal(result.statement.transactions.length,2);
+  assert.equal(result.statement.accounts[0].investment?.cash,6.123456);
+  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",12.34)]],{brokenCursor:true});
+  const incomplete=await readPolymarket(address);
+  assert.ok("status"in incomplete&&incomplete.status==="error");
+ }finally{globalThis.fetch=saved;}
 });
 
 test("imports an existing ether.fi passkey into the encrypted vault without exposing key material", async () => {
@@ -867,4 +866,56 @@ test("keeps Ubuntu bank Chrome on a virtual display and local sync in background
  assert.equal(bankChromeArguments("/fixture/profile",9222,false,"darwin").includes("--headless=new"),false);
  assert.equal(bankChromeArguments("/fixture/profile",9222,true,"linux").some(arg=>arg.startsWith("--headless")),false);
  assert.ok(bankChromeArguments("/fixture/profile",9222,true,"linux").includes("--remote-debugging-address=127.0.0.1"));
+});
+
+function polyActivity(type:string,amount:number,extra:Record<string,unknown>={}) {
+ return {type,usdc_size:amount,size:amount,timestamp:1778736284,transaction_hash:"fixture-hash",token_id:"token-1",condition_id:"condition-1",side:"",price:0,title:"Fixture market",outcome:"No",...extra};
+}
+function polymarketFixture(batches:Record<string,unknown>[][],options:{onActivity?:(url:URL)=>void;brokenCursor?:boolean;rpcFail?:boolean;open?:Record<string,unknown>[]}={}) {
+ return (async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const url=new URL(String(input));const response=(data:unknown)=>new Response(JSON.stringify(data));
+  if(init?.method==="POST") {
+   const rpc=JSON.parse(String(init.body));
+   if(options.rpcFail)return response({error:{code:-1,message:"Fixture unavailable"}});
+   const result=rpc.method==="eth_chainId"?"0x89":rpc.method==="eth_blockNumber"?"0x12345":rpc.params[0].to.toLowerCase().startsWith("0xc011")?"0x5d6fc0":"0x0";
+   return response({jsonrpc:"2.0",id:1,result});
+  }
+  const page=(rows:unknown[],has_more=false,next_cursor:string|null=null)=>response({data:rows,pagination:{has_more,next_cursor}});
+  if(url.pathname==="/v2/activity") {
+   options.onActivity?.(url);const index=Number(url.searchParams.get("cursor")?.split("-")[1]??0);
+   return page(batches[index]??[],options.brokenCursor||index<batches.length-1,options.brokenCursor?null:index<batches.length-1?`page-${index+1}`:null);
+  }
+  if(url.pathname==="/v2/trades")return page(batches.flat().filter(row=>row.type==="TRADE"));
+  if(url.pathname==="/v2/positions")return page(url.searchParams.get("status")==="OPEN"?options.open??[]:[]);
+  if(url.pathname==="/v2/positions/combos"||url.pathname==="/v2/activity/combos")return page([]);
+  if(url.pathname==="/v2/value")return response({data:{proxy_wallet:url.searchParams.get("user"),value:100.1234}});
+  if(url.pathname==="/v2/user-stats")return response({data:{all_time_pnl:{timestamp:1778736284,realized_pnl:0,yield_income:1.123456}}});
+  throw Error("Unexpected fixture path "+url.pathname);
+ }) as typeof fetch;
+}
+
+test("keeps all Polymarket fills, exact amounts, cash and original market details",async()=>{
+ const {readPolymarket}=await import("./polymarket.ts");const saved=globalThis.fetch;const address="0x"+"1".repeat(40);
+ const buy=polyActivity("TRADE",6.119989,{side:"BUY",size:6.652162,price:0.92});
+ try {
+  globalThis.fetch=polymarketFixture([[polyActivity("DEPOSIT",10),buy,buy,{...buy,token_id:"token-2"},polyActivity("YIELD",0.000113),polyActivity("SPLIT",0)]]);
+  const result=await readPolymarket(address);assert.ok("statement"in result);if(!("statement"in result))throw Error("Polymarket fixture did not produce a statement");
+  const rows=result.statement.transactions;assert.equal(rows.length,6);assert.equal(new Set(rows.map(row=>row.id)).size,6);
+  assert.equal(rows[1].kind,"transfer");assert.equal(rows[1].investmentAction,"buy");assert.equal(rows[1].amountExact,-6.119989);assert.equal(rows[1].bankFields?.["市場"],"Fixture market");
+  assert.equal(rows[4].kind,"income");assert.equal(rows[4].amountExact,0.000113);assert.equal(rows[5].amountExact,0);
+  const first=importStatement(emptyWorkspace(),"polymarket",result.statement);assert.equal(first.added,6);assert.equal(first.data.transactions[1].amount,6.119989);assert.equal(first.data.transactions[4].amount,0.000113);
+  assert.equal(first.data.accounts.find(a=>a.source==="polymarket")?.balance,106.246856);
+  assert.equal(importStatement(first.data,"polymarket",result.statement).duplicates,6);
+  globalThis.fetch=polymarketFixture([[polyActivity("UNRECOGNIZED_TYPE",1)]]);
+  const unknown=await readPolymarket(address);assert.ok("status"in unknown&&unknown.status==="error");
+  globalThis.fetch=polymarketFixture([[polyActivity("YIELD",1)]],{rpcFail:true});
+  const missingBalance=await readPolymarket(address);assert.ok("status"in missingBalance&&missingBalance.status==="error");
+ }finally{globalThis.fetch=saved;}
+});
+
+test("does not label unknown investment assets as zero and uses the served unrealized PnL",async()=>{
+ const {assetSummary}=await import("../src/data/model.ts");const data=emptyWorkspace();data.accounts.push({id:"fixture-investment",name:"Investment",type:"投資",currency:"USDC",balance:0,balanceKnown:false,tone:"blue"});
+ assert.equal(assetSummary(data).investmentKnown,false);
+ const updated=importStatement(data,"polymarket",bankStatement({accounts:[{key:"one",name:"Portfolio",currency:"USDC",type:"投資",balanceMinor:10625,balanceExact:106.246856,investment:{at:"2026-11-26T00:00:00Z",cash:6.123456,holdingsValue:100.1234,unrealizedPnl:3.1,block:"0x12345",cashTokens:[],positions:[],activityCount:0}}],transactions:[]})).data;
+ assert.ok(Math.abs(assetSummary(updated).gains-3.1*32.96)<0.000001);
 });
