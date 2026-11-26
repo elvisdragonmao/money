@@ -69,8 +69,7 @@ export function syncRoutes(app: FastifyInstance, { database, sessions, sync }: A
 		const bank = z.object({ id: bankId }).parse(request.params).id;
 		if (walletSourceSchema.safeParse(bank).success) return reply.code(409).send({ error: "此錢包使用截圖或 MCP 匯入" });
 		const statement = bankStatement(request.body);
-		const before = database.read();
-		if (before.data.sources.find(source => source.id === bank)?.status === "off") return reply.code(409).send({ error: "來源已撤銷" });
+		if (database.sources().find(source => source.id === bank)?.status === "off") return reply.code(409).send({ error: "來源已撤銷" });
 		const after = database.change(current => applySync(current, [{ bank, outcome: { statement } }], "manual").data)!;
 		const run = after.data.runs[0];
 		return { result: run.result, count: run.count, duplicates: run.duplicates };

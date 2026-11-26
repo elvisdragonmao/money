@@ -11,7 +11,7 @@ export function walletRoutes(app: FastifyInstance, { database, sessions, readScr
 		const source = z.object({ id: walletSourceSchema }).parse(request.params).id;
 		const { images } = screenshotBody.parse(request.body);
 		if (!validScreenshots(images)) return reply.code(400).send({ error: "截圖格式有誤，或超過上傳大小上限" });
-		const ai = database.read().data.ai;
+		const ai = database.setting("ai");
 		if (!ai || ai.provider === "off" || !ai.model) return reply.code(409).send({ error: "請先到設定選擇 AI 模型並儲存" });
 		if (importing) return reply.code(409).send({ error: "正在辨識另一批截圖" });
 		importing = true;

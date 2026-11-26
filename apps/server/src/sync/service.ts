@@ -33,7 +33,7 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 	const oauthRedirectUrl = `${config.origin}/api/oauth/etherfi/callback`;
 	const available = (id: string) => !walletSourceSchema.safeParse(id).success && config.configuredBanks.has(id);
 	const syncMethods = config.syncMethods ?? Object.fromEntries(bankIds.filter(available).map(id => [id, bankSyncMethod(id)]));
-	const revoked = (bank: BankId) => database.read().data.sources.some(source => source.id === bank && source.status === "off");
+	const revoked = (bank: BankId) => database.sources().some(source => source.id === bank && source.status === "off");
 
 	function storeCredentials(key: Buffer, bank: BankId, credentials: NonNullable<ReturnType<Vault["credentials"]>[BankId]>) {
 		if (revoked(bank)) throw new Error("來源已撤銷連線");
@@ -42,8 +42,8 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 	}
 
 	function eligibleSources({ source, sources, authorize }: SyncScope) {
-		const { data } = database.read();
-		return (source ? [source] : (sources ?? bankIds)).filter(bank => available(bank) && (authorize || data.sources.some(item => item.id === bank && item.status === "ready")));
+		const stored = database.sources();
+		return (source ? [source] : (sources ?? bankIds)).filter(bank => available(bank) && (authorize || stored.some(item => item.id === bank && item.status === "ready")));
 	}
 	function unavailable(scope: SyncScope) {
 		if (!scope.source) return "目前沒有已授權的同步來源";
@@ -157,7 +157,8 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 	/** Checks every 30 seconds whether the daily scheduled sync (Asia/Taipei time) is due; each date runs at most once. */
 	function startScheduler() {
 		const timer = setInterval(() => {
-			const { schedule, sources } = database.read().data;
+			const schedule = database.setting("schedule");
+			const sources = database.sources();
 			const [date, time] = localTimestamp().split(" ");
 			if (syncing || !schedule.enabled || time !== schedule.time || !sources.some(item => item.status === "ready" && available(item.id)) || !database.claimSchedule(date)) return;
 			void sync("scheduled").catch(() => {});

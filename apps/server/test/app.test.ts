@@ -10,7 +10,7 @@ import { bankIds } from "../src/sources/registry.ts";
 import { bankStatement } from "../src/sync/statement.ts";
 import { emptyWorkspace } from "../src/workspace/bootstrap.ts";
 import { importStatement } from "../src/sync/importStatement.ts";
-import { preserveSyncedData } from "../src/storage/database.ts";
+import { preserveSyncedData } from "../src/workspace/merge.ts";
 import { openVault, parseCredentials } from "../src/storage/vault.ts";
 import { parseDepositTable } from "../src/sources/browser/depositTables.ts";
 import { createSyncJobs } from "../src/sync/jobs.ts";
@@ -1268,7 +1268,7 @@ test("autosaves subcategories and advance links without approving the transactio
 test("keeps excluded account history while omitting its balance from personal assets", async () => {
 	const { assetSummary, applyRule } = await import("@em-money/core/model");
 	const { importStatement } = await import("../src/sync/importStatement.ts");
-	const { preserveSyncedData } = await import("../src/storage/database.ts");
+	const { preserveSyncedData } = await import("../src/workspace/merge.ts");
 	const data = emptyWorkspace();
 	const imported = importStatement(
 		data,

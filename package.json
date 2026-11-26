@@ -9,7 +9,7 @@
 		"format": "prettier --write .",
 		"preview": "pnpm --filter @em-money/web preview",
 		"start": "pnpm --filter @em-money/server start",
-		"test": "pnpm --filter @em-money/server test",
+		"test": "pnpm -r test",
 		"typecheck": "pnpm -r typecheck"
 	},
 	"devDependencies": {

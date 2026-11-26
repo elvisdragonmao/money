@@ -1,3 +1,4 @@
+import type { TransactionQuery } from "../storage/database.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -13,6 +14,7 @@ export async function handleMcp(
 	reply: FastifyReply,
 	options: {
 		read: () => Workspace;
+		transactions: (query: TransactionQuery) => Workspace["transactions"];
 		save: (change: (data: Workspace) => Workspace) => Workspace;
 		importWallet: (source: WalletSource, entries: z.infer<typeof walletRowsSchema>) => { imported: number; duplicates: number };
 		sync: () => Promise<unknown>;
@@ -41,16 +43,19 @@ export async function handleMcp(
 			{
 				title: "查詢交易",
 				annotations: { readOnlyHint: true },
-				inputSchema: { start: z.iso.date(), end: z.iso.date(), limit: z.number().int().min(1).max(250).default(100) }
+				description: "依日期區間查詢，可再依帳戶 ID（list_accounts 的 id）、類別或核對狀態篩選，新到舊排序。",
+				inputSchema: {
+					start: z.iso.date(),
+					end: z.iso.date(),
+					limit: z.number().int().min(1).max(250).default(100),
+					account: z.string().min(1).max(120).optional(),
+					category: z.enum(categories).optional(),
+					status: z.enum(["pending", "waiting", "done"]).optional()
+				}
 			},
-			({ start, end, limit }) => {
+			({ start, end, limit, account, category, status }) => {
 				if (start > end) return denied("起日不能晚於迄日");
-				return result(
-					read()
-						.transactions.filter(row => !row.skip && row.amount > 0 && row.date >= start && row.date <= end)
-						.toSorted((a, b) => b.date.localeCompare(a.date))
-						.slice(0, limit)
-				);
+				return result(options.transactions({ start, end, limit, account, category, status }));
 			}
 		);
 	}

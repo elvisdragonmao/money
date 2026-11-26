@@ -7,12 +7,14 @@ import type { SyncRange } from "@em-money/core/syncRange";
 import { syncJobSchema, type SyncJob } from "@em-money/core/syncJob";
 import type { WalletSource } from "@em-money/core/walletImports";
 import { allocateAdvanceExpenses } from "@em-money/core/fundFlows";
+import { applyWorkspacePatch, diffWorkspace, isEmptyPatch, workspacePatchSchema } from "@em-money/core/workspacePatch";
 import { additionalSources, ipassMoneySource } from "@/features/sync/sourceCatalog";
 import { seed } from "@/demo/seed";
 
 const storageKey = "em-money-demo/v1";
 const demoKey = ["workspace", "demo"] as const;
 const liveKey = ["workspace", "server"] as const;
+const commitSchema = z.object({ revision: z.number().int().nonnegative(), base: z.number().int().nonnegative(), changes: workspacePatchSchema });
 const importResult = stateSchema.extend({ imported: z.number().int().nonnegative(), duplicates: z.number().int().nonnegative(), unreadable: z.number().int().nonnegative() });
 
 function readScreenshot(file: File) {
@@ -46,10 +48,14 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 	const [writeError, setWriteError] = useState<Error>();
 	const pending = useRef(Promise.resolve());
 	const generation = useRef(0);
+	/** The last ledger copy known to match the server; patches are built against it. */
+	const confirmed = useRef<ServerState>(undefined);
+	/** Local edits shown optimistically but not yet committed. */
+	const queued = useRef(0);
 	const demo = useQuery({ queryKey: demoKey, queryFn: loadDemo, enabled: mode === "demo", staleTime: Infinity });
 	const server = useQuery({
 		queryKey: liveKey,
-		queryFn: ({ signal }) => fetchWorkspace(signal),
+		queryFn: async ({ signal }) => (confirmed.current = await fetchWorkspace(signal)),
 		enabled: mode === "live",
 		staleTime: Infinity,
 		retry: false
@@ -69,40 +75,52 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 			}
 		}
 		if (mode !== "live") return false;
-		const current = queryClient.getQueryData<ServerState>(liveKey);
-		if (!current) return false;
-		const data = allocateAdvanceExpenses(update(current.data));
+		const view = queryClient.getQueryData<ServerState>(liveKey);
+		if (!view || !confirmed.current) return false;
+		const data = allocateAdvanceExpenses(update(view.data));
+		const changes = diffWorkspace(view.data, data);
+		if (isEmptyPatch(changes)) return true;
 		const epoch = generation.current;
-		queryClient.setQueryData(liveKey, { revision: current.revision + 1, data });
+		queued.current++;
+		queryClient.setQueryData(liveKey, { revision: view.revision, data });
 		setWriteError(undefined);
 		pending.current = pending.current.then(async () => {
-			if (epoch !== generation.current) return;
-			let base = current;
-			let next = data;
+			if (epoch !== generation.current) {
+				queued.current--;
+				return;
+			}
+			let patch = changes;
 			try {
 				for (let attempt = 0; ; attempt++) {
+					const base = confirmed.current!;
 					try {
-						const committed = stateSchema.parse(await api("/api/workspace", "PUT", { revision: base.revision, data: next }));
-						if (queryClient.getQueryData<ServerState>(liveKey)?.revision === committed.revision) queryClient.setQueryData(liveKey, committed);
-						return;
+						const result = commitSchema.parse(await api("/api/workspace", "PUT", { revision: base.revision, changes: patch }));
+						// The server's changes turn the ledger at `result.base` into the committed one.
+						confirmed.current = result.base === base.revision ? { revision: result.revision, data: applyWorkspacePatch(base.data, result.changes) } : await fetchWorkspace();
+						break;
 					} catch (error) {
-						// The ledger changed elsewhere (scheduled sync, MCP, another tab). Edits are pure functions of the
-						// current state, so re-apply this one to the latest version instead of dropping it.
+						// Someone else changed the same records (sync, MCP, another tab). Edits are pure functions of the
+						// ledger, so re-apply this one to the latest version instead of dropping it.
 						if (!(error instanceof ApiError && error.status === 409) || attempt >= 2) throw error;
-						base = await fetchWorkspace();
-						next = allocateAdvanceExpenses(update(base.data));
-						queryClient.setQueryData(liveKey, { revision: base.revision + 1, data: next });
+						confirmed.current = await fetchWorkspace();
+						patch = diffWorkspace(confirmed.current.data, allocateAdvanceExpenses(update(confirmed.current.data)));
+						if (isEmptyPatch(patch)) break;
 					}
 				}
+				queued.current--;
+				// Show the server's version once no later local edits are waiting on top of it.
+				if (!queued.current && epoch === generation.current) queryClient.setQueryData(liveKey, confirmed.current);
 			} catch (error) {
+				queued.current--;
+				if (epoch !== generation.current) return;
 				generation.current++;
 				setWriteError(error instanceof Error ? error : new Error("未能儲存修改"));
-				queryClient.setQueryData(liveKey, current);
 				try {
-					queryClient.setQueryData(liveKey, await fetchWorkspace());
+					confirmed.current = await fetchWorkspace();
 				} catch {
-					// Keep the last known revision, allowing the user to retry.
+					// Keep the last confirmed copy, allowing the user to retry.
 				}
+				if (confirmed.current) queryClient.setQueryData(liveKey, confirmed.current);
 			}
 		});
 		return true;
@@ -149,11 +167,13 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		return { imported: result.imported, duplicates: result.duplicates, unreadable: result.unreadable };
 	}
 	function reconcile(result: ServerState) {
-		const current = queryClient.getQueryData<ServerState>(liveKey);
-		if (!current || current.revision <= result.revision) queryClient.setQueryData(liveKey, result);
+		if (confirmed.current && confirmed.current.revision > result.revision) return;
+		confirmed.current = { revision: result.revision, data: result.data };
+		if (!queued.current) queryClient.setQueryData(liveKey, confirmed.current);
 	}
 	function clear() {
 		generation.current++;
+		confirmed.current = undefined;
 		queryClient.removeQueries({ queryKey: liveKey });
 		setWriteError(undefined);
 	}
