@@ -53,8 +53,8 @@ export const sourceDetails: Record<string, SourceDetails> = {
 	paypal: { period: "報表近 7 年", range: "官方交易活動報表可查近 7 年，每份最多 12 個月。", input: "透過已登入的 PayPal 網頁下載可取得的 CSV 報表。" },
 	wise: { period: "過去 1 年 · 最多 10,000 筆", range: "已核對交易匯出頁：過去一年，最多 10,000 筆；較早歷史需手動匯入。", input: "從 Wise 網頁下載目前篩選結果的 CSV。登入可能要求簡訊及新裝置郵件核准，匯出時可能需要再次驗證。" },
 	etherfi: {
-		period: "上限待驗證",
-		range: "MCP 的最早日期與分頁上限待完成帳戶授權後實測。",
+		period: "完整歷史 · 每頁 100 筆",
+		range: "官方 MCP 支援日期篩選與 nextPage 分頁；每頁最多 100 筆、頁碼上限 200，超限時需縮小日期範圍。",
 		input: "連接 https://mcp.ether.fi/mcp，以 OAuth 與 Passkey 在官方頁面授權交易讀取。授權有效 90 天。"
 	},
 	polymarket: { period: "完整歷史", range: "指定 start=1 查詢全部歷史，沿游標讀取至分頁結束；實際最早日期依錢包而異。", input: "使用公開錢包地址呼叫 Polymarket Data API，只同步入金與出金。" },

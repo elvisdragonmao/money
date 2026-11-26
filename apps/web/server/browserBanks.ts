@@ -52,7 +52,7 @@ async function persistBrowserState(context: BrowserContext, path: string) {
 
 export function browserBankReader(directory: string, executablePath: string, configured: ReadonlySet<string>, external?: BankReader, wallet?: string): BankReader {
 	return async (bank, verification, progress, range) => {
-		if (bank === "etherfi" && configured.has(bank)) return readEtherfiMcp(directory, verification, progress);
+		if (bank === "etherfi" && configured.has(bank)) return readEtherfiMcp(directory, verification, progress, range);
 		if (!configured.has(bank)) return { status: "skipped", detail: "尚未設定此銀行的連線" };
 		const report = bank === "paypal" || bank === "wise" || bank === "etherfi";
 		const menuText = tableMenu[bank];

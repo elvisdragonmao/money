@@ -654,3 +654,77 @@ test("accepts a valid cross-site OAuth callback while rejecting unknown and repl
 		assert.equal((await app.inject({ url: "/api/workspace", headers })).statusCode, 403);
 	} finally { controller.abort(); await app.close(); }
 });
+
+test("reads every ether.fi MCP page and preserves refunds, notes and Taiwan dates", async () => {
+	const { readEtherfiTransactions } = await import("./etherfiTransactions.ts");
+	const requests: Record<string, unknown>[] = [];
+	const base = { date: "2026-11-24T22:30:00Z", type: "rain_transaction", direction: "out", amount: "10.00", currency: "USD", status: "CLEARED", merchant: "Merchant", localAmount: "320", localCurrency: "TWD" };
+	const pages = [
+		{ accountLabel: "Personal account", transactions: [{ ...base, id: "purchase" }, { ...base, id: "pending", status: "PENDING" }], returned: 2, nextPage: 2, incomplete: false },
+		{ accountLabel: "Personal account", transactions: [{ ...base, id: "refund", amount: "-4.50" }, { ...base, id: "funding", type: "due_on_ramp", direction: "in", amount: "100", currency: "usd", date: "2026-08-13T19:15:07.727" }], returned: 2, nextPage: null, incomplete: false }
+	];
+	const result = await readEtherfiTransactions(async args => { requests.push(args); return { structuredContent: pages[Number(args.page) - 1] }; });
+	assert.equal(requests.length, 2);
+	assert.equal(requests[0].from, "1970-01-01T00:00:00Z");
+	assert.equal(result.transactions.length, 3);
+	assert.equal(result.transactions[0].date, "2026-11-25");
+	assert.equal(result.transactions[0].time, "06:30");
+	assert.equal(result.transactions[1].amountMinor, 450);
+	assert.equal(result.transactions[1].memo, "退款 · Merchant");
+	assert.equal(result.transactions[2].kind, "transfer");
+	assert.equal(result.transactions[2].date, "2026-08-13");
+	assert.equal(result.transactions[2].bankFields?.["時區"], "來源未提供時區，保留原日期時間");
+	assert.equal(result.transactions[0].bankFields?.localAmount, "320");
+	const imported = importStatement(emptyWorkspace(), "etherfi", result);
+	const duplicate = importStatement(imported.data, "etherfi", result);
+	assert.equal(duplicate.added, 0);
+	assert.equal(duplicate.duplicates, 3);
+	const scoped: Record<string, unknown>[] = [];
+	await readEtherfiTransactions(async args => { scoped.push(args); return { structuredContent: { accountLabel: "Personal account", transactions: [], returned: 0, nextPage: null, incomplete: false } }; }, { mode: "custom", start: "2026-04-01", end: "2026-04-30" });
+	assert.equal(scoped[0].from, "2026-04-01T00:00:00+08:00");
+	assert.equal(scoped[0].to, "2026-04-30T23:59:59.999+08:00");
+	await assert.rejects(readEtherfiTransactions(async () => ({ structuredContent: { ...pages[0], incomplete: true } })), /不完整/);
+	await assert.rejects(readEtherfiTransactions(async () => ({ structuredContent: { ...pages[0], nextPage: 1 } })), /分頁未完成/);
+});
+
+test("unlocks saved MCP credentials for unattended sync and preserves refreshed tokens", async () => {
+	const { openWorkspace } = await import("./database.ts");
+	const directory = await mkdtemp(join(tmpdir(), "money-mcp-background-"));
+	const path = join(directory, "ledger.sqlite");
+	const password = "fixture-password-for-schedule";
+	const vault = openVault(path);
+	await vault.initialize(() => password);
+	const key = await vault.unlock(password);
+	assert.ok(key);
+	try { vault.store(key, { etherfi: { mcp: { tokens: { access_token: "fixture-token", token_type: "Bearer" } } } }); }
+	finally { key.fill(0); vault.close(); }
+	const initial = emptyWorkspace();
+	initial.sources = initial.sources.map(source => source.id === "etherfi" ? { ...source, status: "ready" } : source);
+	const db = openWorkspace(path, initial); db.close();
+	let readToken = "";
+	const app = await createApp({ path, origin: "http://127.0.0.1:4317", configuredBanks: new Set(["etherfi"]), readBank: async (_bank, verification) => {
+		readToken = String(verification?.credentials?.()?.mcp?.tokens?.access_token ?? "");
+		verification?.saveCredentials?.({ mcp: { tokens: { access_token: "refreshed-fixture-token", token_type: "Bearer" } } });
+		return { statement: bankStatement({ accounts: [{ key: "USD", name: "Cash", currency: "USD" }], transactions: [] }) };
+	} });
+	try {
+		const login = await app.inject({ method: "POST", url: "/api/session", payload: { password } });
+		const cookie = String(login.headers["set-cookie"]).split(";")[0];
+		const headers = { cookie };
+		const first = await app.inject({ method: "POST", url: "/api/sync", headers, payload: { source: "etherfi" } });
+		assert.equal(first.statusCode, 200);
+		assert.equal(readToken, "fixture-token");
+		await app.inject({ method: "POST", url: "/api/sync", headers, payload: { source: "etherfi" } });
+		assert.equal(readToken, "refreshed-fixture-token");
+	} finally { await app.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("preserves a real sub-cent funding record while rejecting unexplained zero amounts", async () => {
+	const { readEtherfiTransactions } = await import("./etherfiTransactions.ts");
+	const result = await readEtherfiTransactions(async () => ({ structuredContent: { accountLabel: "Cash", transactions: [{ id: "dust-deposit", date: "2026-04-14T02:01:07Z", type: "topup", direction: "in", amount: "0.000113", currency: "USD", status: "CLEARED" }], returned: 1, nextPage: null, incomplete: false } }));
+	assert.equal(result.transactions.length, 1);
+	assert.equal(result.transactions[0].amountMinor, 0);
+	assert.equal(result.transactions[0].bankFields?.["原始金額"], "0.000113");
+	assert.equal(importStatement(emptyWorkspace(), "etherfi", result).added, 1);
+	assert.throws(() => bankStatement({ accounts: [{ key: "USD", name: "Cash", currency: "USD" }], transactions: [{ account: "USD", date: "2026-04-14", amountMinor: 0, memo: "unverified zero" }] }));
+});

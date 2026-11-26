@@ -75,15 +75,17 @@ const stmtSchema = z
 					kind: z.enum(["income", "expense", "transfer"]).optional(),
 					memo: z.string().trim().min(1).max(500),
 					bankFields: z.record(z.string().min(1).max(40), z.string().max(2000)).optional(),
-					amountMinor: z
-						.number()
-						.int()
-						.refine(value => value !== 0)
+					amountMinor: z.number().int()
 				})
 			)
 			.max(25_000)
 	})
 	.superRefine((batch, context) => {
+		for (const [index, transaction] of batch.transactions.entries()) {
+			if (transaction.amountMinor !== 0) continue;
+			const original = transaction.bankFields?.["原始金額"];
+			if (!original || !/^-?\d+(?:\.\d+)?$/.test(original) || Math.abs(Number(original)) >= 0.005 || Number(original) === 0) context.addIssue({ code: "custom", message: "Zero amount requires a verifiable sub-cent source amount", path: ["transactions", index, "amountMinor"] });
+		}
 		const keys = new Set(batch.accounts.map(account => account.key));
 		if (keys.size !== batch.accounts.length) context.addIssue({ code: "custom", message: "Repeated accounts" });
 		if (batch.transactions.some(item => !keys.has(item.account))) context.addIssue({ code: "custom", message: "Unknown transaction account" });

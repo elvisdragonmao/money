@@ -96,9 +96,9 @@ export async function createApp(config: {
 	app.addHook("onRequest", async (request, reply) => {
 		const endpoint = request.url.split("?")[0];
 		if (!endpoint.startsWith("/api/")) return;
-		if (endpoint === "/api/oauth/etherfi/callback" && request.method === "GET") return;
 		reply.header("Cache-Control", "no-store");
 		reply.header("X-Content-Type-Options", "nosniff");
+		if (endpoint === "/api/oauth/etherfi/callback" && request.method === "GET") return;
 		if ((request.headers.origin && request.headers.origin !== config.origin) || request.headers["sec-fetch-site"] === "cross-site") {
 			return reply.code(403).send({ error: "請從帳本原本的網址開啟" });
 		}
@@ -120,7 +120,7 @@ export async function createApp(config: {
 	});
 	app.get("/api/oauth/etherfi/callback", (request, reply) => {
 		const query = z.object({ state: z.string().min(32).max(256), code: z.string().min(1).max(4096).optional(), error: z.string().max(200).optional() }).parse(request.query);
-		if (!completeEtherfiAuthorization(query.state, query.error ? undefined : query.code)) return reply.code(400).send({ error: "這次 ether.fi 授權已失效，請從資料同步重新開始" });
+		if (!completeEtherfiAuthorization(query.state, query.error ? undefined : query.code)) return reply.code(400).send({ error: "這次回呼已處理或已失效，請回到帳本查看資料同步結果" });
 		return reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").type("text/plain; charset=utf-8").send(query.code && !query.error ? "已收到 ether.fi 授權，請返回帳本查看同步進度。可以關閉此頁。" : "ether.fi 授權未完成，請返回帳本查看。" );
 	});
 	app.get("/api/health", () => ({ ok: true }));
@@ -259,7 +259,14 @@ export async function createApp(config: {
 		const selected = eligibleSources(scope);
 		if (!selected.length) return undefined;
 		syncing = true;
+		let unattendedKey: Buffer | undefined;
+		const unattendedController = new AbortController();
 		try {
+			if (!tracking && selected.includes("etherfi")) {
+				const session = [...unlocked.entries()].find(([owner]) => active(owner));
+				const password = typeof config.password === "function" ? config.password() : config.password;
+				unattendedKey = session ? Buffer.from(session[1].key) : password ? await vault.unlock(password) : undefined;
+			}
 			if (scope.authorize) database.change(data => ({ ...data, sources: data.sources.map(item => (selected.includes(item.id as BankId) ? { ...item, status: "auth" } : item)) }));
 			const outcomes = await Promise.all(
 				selected.map(async bank => {
@@ -273,7 +280,17 @@ export async function createApp(config: {
 					step("start");
 					const requested = scope.range?.mode === "custom" ? `${scope.range.start} ～ ${scope.range.end}` : { all: "全部可查紀錄", week: "本週", month: "本月" }[scope.range?.mode ?? "all"];
 					step("range_requested", { expected: "本次要求的匯入範圍", observed: requested + "（臺北時間）" });
-					const read = await config.readBank(bank, tracking?.verify(bank, step), step, scope.range).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
+					const verification = tracking?.verify(bank, step) ?? (bank === "etherfi" && unattendedKey ? {
+						signal: unattendedController.signal, step, oauthRedirectUrl: `${config.origin}/api/oauth/etherfi/callback`,
+						credentials: () => vault.credentials(unattendedKey!)[bank],
+						saveCredentials: credentials => {
+							if (database.read().data.sources.some(source => source.id === bank && source.status === "off")) throw new Error("來源已撤銷連線");
+							const current = vault.credentials(unattendedKey!);
+							vault.store(unattendedKey!, { ...current, [bank]: { ...current[bank], ...credentials } });
+						},
+						ask: async () => undefined
+					} : undefined);
+					const read = await config.readBank(bank, verification, step, scope.range).catch(() => ({ status: "error" as const, detail: "未能讀取此來源" }));
 					const outcome =
 						"statement" in read
 							? read
@@ -301,6 +318,8 @@ export async function createApp(config: {
 				}
 			return current;
 		} finally {
+			unattendedController.abort();
+			unattendedKey?.fill(0);
 			syncing = false;
 		}
 	}

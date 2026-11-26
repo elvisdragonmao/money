@@ -7,10 +7,12 @@ import { join } from "node:path";
 import type { BankOutcome } from "./bankSync.ts";
 import type { Verification } from "./syncJobs.ts";
 import type { SyncStepReporter } from "../src/data/syncJob.ts";
+import { readEtherfiTransactions } from "./etherfiTransactions.ts";
+import type { SyncRange } from "../src/data/syncRange.ts";
 import { awaitEtherfiAuthorization } from "./etherfiOAuth.ts";
 
 const endpoint = new URL("https://mcp.ether.fi/mcp");
-export async function readEtherfiMcp(directory: string, verification?: Verification, progress?: SyncStepReporter): Promise<BankOutcome> {
+export async function readEtherfiMcp(directory: string, verification?: Verification, progress?: SyncStepReporter, range?: SyncRange): Promise<BankOutcome> {
 	if (!verification?.oauthRedirectUrl || !verification.saveCredentials) return { status: "error", detail: "需從資料同步完成 ether.fi MCP 授權", requiresAuthorization: true };
 	if (verification.signal.aborted) return { status: "skipped", detail: "已取消 ether.fi MCP 同步" };
 	const authorization = awaitEtherfiAuthorization(verification.signal);
@@ -61,7 +63,8 @@ export async function readEtherfiMcp(directory: string, verification?: Verificat
 		progress?.("login_ready", { expected: "MCP 授權成功、交易查詢工具", observed: `已連接官方 MCP，取得 ${result.tools.length} 個工具定義` });
 		await mkdir(join(directory, "etherfi"), { recursive: true, mode: 0o700 });
 		await writeFile(join(directory, "etherfi", "mcp-tools.json"), JSON.stringify(result.tools, null, 2), { mode: 0o600 });
-		return { status: "error", detail: "MCP 已授權；交易工具的欄位與分頁仍需核對，尚未匯入" };
+		if (!result.tools.some(tool => tool.name === "list_transactions")) throw new Error("MCP 未提供 list_transactions");
+		return { statement: await readEtherfiTransactions(args => client.callTool({ name: "list_transactions", arguments: args }), range, progress, verification.signal) };
 	} catch (error) {
 		const reason = error instanceof Error ? error.name.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 60) : "UnknownError";
 		const code = error instanceof Error ? error.message.match(/invalid_grant|invalid_client|invalid_scope|access_denied|insufficient_scope/i)?.[0] : undefined;

@@ -18,7 +18,7 @@
 
 瀏覽器讀取涵蓋網銀明細頁及 PayPal、Wise 官方 CSV。Wise 支援記住的帳戶、密碼、簡訊與新裝置郵件核准；交易匯出頁限制為過去一年、最多 10,000 筆，匯入時保留交易對象、備註、原始欄位並計入帳戶側手續費。Polymarket 使用憑證庫的公開錢包地址（或 `EM_MONEY_POLYMARKET_WALLET`），指定 `start=1` 並讀取全部游標分頁，僅同步入出金。
 
-ether.fi 改用官方 `https://mcp.ether.fi/mcp`。在「資料同步 → ether.fi Cash → 重新授權」開啟官方 OAuth 頁面，只請求 `transactions:read`，以原帳戶的 Passkey 核准。回呼網址為網站 origin 加上 `/api/oauth/etherfi/callback`，採用一次性 state 與 PKCE；授權 token 與 OAuth client 資料存進登入密碼加密的 SQLite 憑證庫。連線有效期以 ether.fi 官方授權為準（目前 90 天），撤銷本機連線會刪除本機 token。交易工具的欄位與歷史分頁需在首次實際帳戶授權後核對，尚未完成匯入驗證時不會標成同步成功。
+ether.fi 改用官方 `https://mcp.ether.fi/mcp`。在「資料同步 → ether.fi Cash → 重新授權」開啟官方 OAuth 頁面，只請求 `transactions:read`，以原帳戶的 Passkey 核准。回呼網址為網站 origin 加上 `/api/oauth/etherfi/callback`，採用一次性 state 與 PKCE；授權 token 與 OAuth client 資料存進登入密碼加密的 SQLite 憑證庫。連線有效期以 ether.fi 官方授權為準（目前 90 天），撤銷本機連線會刪除本機 token。使用 `list_transactions` 讀取全部 `nextPage` 分頁，只匯入已入帳交易。保留商家、卡末四碼、原幣金額、類型與狀態；負數刷卡金額按退款入帳，入金、出金及資產存入記為資金移動。每頁最多 100 筆、頁碼上限 200；不完整回應不會部分寫入。所選期間依臺北時區轉成 ISO 時間。背景同步沿用加密 token，並使用有效登入工作階段的金鑰副本；副本在該次同步結束時清除。服務重啟後需先登入一次，或明確設定 `EM_MONEY_PASSWORD_FILE` 供無人值守啟動使用。
 
 ## Ubuntu Server 執行環境
 
