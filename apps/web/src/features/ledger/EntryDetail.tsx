@@ -92,6 +92,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 	const reviewHref = `#/review?view=${row.status === "waiting" ? "waiting" : row.review === "advance" ? "todo" : row.review === "meal" ? "missing" : "audit"}&item=${row.id}`;
 	return (
 		<div className="entry-detail">
+			{flow?.matchReason && <p className="inline-context">配對依據：{flow.matchReason}</p>}
 			<dl className="entry-evidence">
 				{row.bankFields ? (
 					Object.entries(row.bankFields).map(([label, value]) => (
@@ -215,7 +216,13 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 					</div>
 					<div>
 						<dt>分類</dt>
-						<dd>{row.investmentAction && !row.category ? investmentLabels[row.investmentAction] : [row.category ?? kindLabels[row.kind], row.subcategory ?? row.meal].filter(Boolean).join(" / ")}</dd>
+						<dd>
+							{flow?.kind === "transfer"
+								? "本人互轉"
+								: row.investmentAction && !row.category
+									? investmentLabels[row.investmentAction]
+									: [row.category ?? kindLabels[row.kind], row.subcategory ?? row.meal].filter(Boolean).join(" / ")}
+						</dd>
 					</div>
 					<div>
 						<dt>狀態</dt>

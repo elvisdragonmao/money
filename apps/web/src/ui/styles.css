@@ -3596,3 +3596,30 @@ select:disabled {
 .ledger-table .inline-row .entry-evidence {
 	min-width: 0;
 }
+
+.account-name {
+	min-width: 0;
+	max-width: 100%;
+}
+.account-name > svg {
+	flex: none;
+}
+.account-name-label {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.review-table .row-identity > div {
+	min-width: 0;
+	max-width: 240px;
+}
+.review-table .col-account .account-name {
+	max-width: 160px;
+}
+.review-table .col-flow .flow-id-link {
+	max-width: 130px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

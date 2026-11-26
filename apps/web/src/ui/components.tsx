@@ -84,7 +84,9 @@ export function AccountName({ account }: { account?: Account }) {
 	return (
 		<span className="account-name">
 			{account?.source && institutionMarks.has(account.source) ? <InstitutionMark source={account.source} /> : <Icon size={15} />}
-			{account?.name ?? "—"}
+			<span className="account-name-label" title={account?.name}>
+				{account?.name ?? "—"}
+			</span>
 		</span>
 	);
 }

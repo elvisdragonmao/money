@@ -1,3 +1,4 @@
+import { recognizeOwnTransfers } from "../../data/ownTransfers.ts";
 import { applyRule, matchKeyword, type Workspace } from "../../data/model.ts";
 
 export function reapplyRules(data: Workspace) {
@@ -19,5 +20,11 @@ export function reapplyRules(data: Workspace) {
 		changed++;
 		return next;
 	});
-	return { transactions, checked, matched, changed };
+	const recognized = recognizeOwnTransfers({ ...data, transactions });
+	const oldFlows = new Set((data.flowCases ?? []).map(flow => flow.id));
+	const newFlows = (recognized.flowCases ?? []).filter(flow => !oldFlows.has(flow.id));
+	const pairedIds = new Set(recognized.transactions.filter(row => row.flowLink && newFlows.some(flow => flow.id === row.flowLink!.id)).map(row => row.id));
+	matched += transactions.filter((row, index) => pairedIds.has(row.id) && JSON.stringify(row) === JSON.stringify(data.transactions[index])).length;
+	changed = recognized.transactions.filter((row, index) => JSON.stringify(row) !== JSON.stringify(data.transactions[index])).length;
+	return { transactions: recognized.transactions, checked, matched, changed, newFlows };
 }

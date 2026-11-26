@@ -153,7 +153,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 		setOpen([]);
 		setPage(0);
 	}
-	function replaceRows(next: Transaction[], feedback: string, rule?: Rule, flow?: FundFlow, silent = false) {
+	function replaceRows(next: Transaction[], feedback: string, rule?: Rule, flow?: FundFlow, silent = false, addedFlows: FundFlow[] = []) {
 		const edits = new Map(next.map(row => [row.id, row]));
 		function matchesEdit(row: Transaction) {
 			const expected = edits.get(row.id);
@@ -166,7 +166,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 			...current,
 			rules: rule ? [rule, ...current.rules.filter(item => item.id !== rule.id)] : current.rules,
 			transactions: current.transactions.map(row => edits.get(row.id) ?? row),
-			flowCases: flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
+			flowCases: addedFlows.length ? [...(current.flowCases ?? []), ...addedFlows] : flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
 		}));
 		if (silent) return;
 		setSelected(ids => ids.filter(id => !edits.has(id)));
@@ -180,14 +180,17 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 					matchesEdit(origin) &&
 					current.flowCases?.some(item => item.id === flow.id && JSON.stringify(item) === JSON.stringify(flow)) &&
 					(previousFlow || !current.transactions.some(row => row.id !== origin.id && row.flowLink?.id === flow.id));
+				const restoredRows = current.transactions.map(row => {
+					if (flow && row.id === flow.origin && !undoFlow) return row;
+					return matchesEdit(row) ? (previous.get(row.id) ?? row) : row;
+				});
 				return {
 					...current,
 					rules: rule && current.rules.some(item => item === rule) ? [...current.rules.filter(item => item.id !== rule.id), ...(previousRule ? [previousRule] : [])] : current.rules,
-					transactions: current.transactions.map(row => {
-						if (flow && row.id === flow.origin && !undoFlow) return row;
-						return matchesEdit(row) ? (previous.get(row.id) ?? row) : row;
-					}),
-					flowCases: undoFlow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), ...(previousFlow ? [previousFlow] : [])] : current.flowCases
+					transactions: restoredRows,
+					flowCases: (undoFlow ? [...(current.flowCases ?? []).filter(item => item.id !== flow!.id), ...(previousFlow ? [previousFlow] : [])] : current.flowCases)?.filter(
+						item => !addedFlows.some(added => added.id === item.id) || restoredRows.some(row => row.flowLink?.id === item.id)
+					)
 				};
 			});
 		});
@@ -396,7 +399,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 												</td>
 												<td className="col-flow">
 													{link ? (
-														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(link.id)}`}>
+														<a className="flow-id-link" title={link.id} href={`#/flows?item=${encodeURIComponent(link.id)}`}>
 															<span className="narrow-flow-label">流向 ID </span>
 															{link.id}
 														</a>
@@ -461,6 +464,18 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 																repay={repay}
 																onClose={() => toggleRow(row.id)}
 																onDelete={() => removeDraft(row)}
+																onUnpair={() => {
+																	const id = row.flowLink?.id;
+																	update(current => ({
+																		...current,
+																		transactions: current.transactions.map(item =>
+																			id && item.flowLink?.id === id ? { ...item, flowLink: undefined, unlinkedFlow: true, review: "category" as const } : item
+																		),
+																		flowCases: current.flowCases?.filter(flow => flow.id !== id || !flow.automatic)
+																	}));
+																	setOpen([]);
+																	notify("已取消互轉配對");
+																}}
 
 																onSave={(next, text, rule, flow) => replaceRows([next], text, rule, flow)}
 															/>
@@ -528,7 +543,11 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 					if (result.changed)
 						replaceRows(
 							result.transactions.filter((row, index) => row !== data.transactions[index]),
-							message
+							message,
+							undefined,
+							undefined,
+							false,
+							result.newFlows
 						);
 					else notify(message);
 				}}
@@ -548,6 +567,7 @@ function ReviewEditor({
 	repay,
 	onClose,
 	onDelete,
+	onUnpair,
 	onSave
 }: {
 	row: Transaction;
@@ -556,6 +576,7 @@ function ReviewEditor({
 	repay: (row: Transaction) => void;
 	onClose: () => void;
 	onDelete: () => void;
+	onUnpair: () => void;
 	onSave: (row: Transaction, message: string, rule?: Rule, flow?: FundFlow) => void;
 }) {
 	const [categoryValue, setCategoryValue] = useState(row.category);
@@ -564,10 +585,10 @@ function ReviewEditor({
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [remember, setRemember] = useState(false);
 	const pending = row.status === "pending";
-	const transfer = row.kind === "transfer" && (!row.investmentAction || ["deposit", "withdrawal"].includes(row.investmentAction));
+	const transfer = isFlowTransfer(row) || (row.kind === "transfer" && (!row.investmentAction || ["deposit", "withdrawal"].includes(row.investmentAction)));
 	const advance = row.kind === "advance" || row.kind === "split";
 	const linked = row.flowLink && linkOf(row, flowsFor(data));
-	const merchant = (!row.investmentAction || row.kind === "income") && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
+	const merchant = !transfer && (!row.investmentAction || row.kind === "income") && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
 	const payment = getPayment(row, accounts, data.rules);
 	const existingRule = matchKeyword([row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" "), data.rules, "merchant");
 	const ownCurrency = accounts.find(account => account.id === row.account)?.currency;
@@ -653,7 +674,7 @@ function ReviewEditor({
 				persist(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "confirm");
 			}}
 		>
-			{advance && row.status === "done" && <EntryDetail row={row} data={data} repay={repay} />}
+			{((advance && row.status === "done") || (transfer && linked)) && <EntryDetail row={row} data={data} repay={repay} />}
 			{row.invoice && <InvoiceDetail row={row} />}
 			{merchant && (
 				<dl className="entry-evidence">
@@ -801,7 +822,9 @@ function ReviewEditor({
 					</Button>
 				)}
 
-				{pending && transfer && <Button onClick={() => onSave({ ...row, kind: "expense", review: "category", category: undefined, peer: undefined }, "已退回分類核對")}>取消配對建議</Button>}
+				{pending && transfer && (
+					<Button onClick={row.flowLink ? onUnpair : () => onSave({ ...row, kind: "expense", review: "category", category: undefined, peer: undefined }, "已退回分類核對")}>取消配對建議</Button>
+				)}
 				{row.status === "done" && <Button onClick={() => onSave({ ...row, status: "pending", skip: false }, "已移回待核對")}>移回待核對</Button>}
 				<Button variant="primary" type="submit" disabled={confirmDelete}>
 					儲存
