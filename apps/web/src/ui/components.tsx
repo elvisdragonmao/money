@@ -1,3 +1,6 @@
+import InstitutionMark from "./InstitutionMark";
+import { institutionMarks } from "@/data/institutions";
+import { pageSizes } from "./usePageSize";
 import {
 	ArrowDownLeftIcon,
 	ArrowLeftIcon,
@@ -80,7 +83,7 @@ export function AccountName({ account }: { account?: Account }) {
 	const Icon = accountIcon[account?.type ?? "現金"];
 	return (
 		<span className="account-name">
-			<Icon size={15} />
+			{account?.source && institutionMarks.has(account.source) ? <InstitutionMark source={account.source} /> : <Icon size={15} />}
 			{account?.name ?? "—"}
 		</span>
 	);
@@ -125,12 +128,38 @@ export function Empty({ text, action }: { text: string; action?: ReactNode }) {
 	);
 }
 
-export function Pagination({ count, page, size, onChange, noun = "筆" }: { count: number; page: number; size: number; onChange: (page: number) => void; noun?: string }) {
+export function Pagination({
+	count,
+	page,
+	size,
+	onChange,
+	onSizeChange,
+	noun = "筆"
+}: {
+	count: number;
+	page: number;
+	size: number;
+	onChange: (page: number) => void;
+	onSizeChange?: (size: number) => void;
+	noun?: string;
+}) {
 	const last = Math.max(1, Math.ceil(count / size));
 	return (
 		<footer className="pagination">
 			<span>{count ? `顯示 ${page * size + 1}–${Math.min((page + 1) * size, count)} ${noun}，共 ${count} ${noun}` : `共 0 ${noun}`}</span>
 			<div>
+				{onSizeChange && (
+					<label className="inline-flex items-center gap-2">
+						每頁
+						<Select className="w-24 shrink-0" aria-label="每頁顯示項目數" value={size} onChange={event => onSizeChange(Number(event.target.value))}>
+							{pageSizes.map(value => (
+								<option key={value} value={value}>
+									{value} 筆
+								</option>
+							))}
+						</Select>
+					</label>
+				)}
 				<Button variant="icon" aria-label="上一頁" disabled={page === 0} onClick={() => onChange(page - 1)}>
 					<ArrowLeftIcon size={16} />
 				</Button>

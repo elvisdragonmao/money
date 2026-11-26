@@ -1,3 +1,4 @@
+import { institutionMarks } from "@/data/institutions";
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { type ReactNode, useState } from "react";
 import {
@@ -574,19 +575,6 @@ function HistoryChart({ data, title, balance, span, accountIds }: { data: Worksp
 		/>
 	);
 }
-
-const institutionMarks = new Map([
-	["cathay", "cathy.svg"],
-	["line", "linebank.svg"],
-	["ipass", "ipass.svg"],
-	["wise", "wise.svg"],
-	["taishin", "taishin.svg"],
-	["chinatrust", "chinatrust.svg"],
-	["post", "post.svg"],
-	["jkpay", "jkpay.svg"],
-	["paypal", "paypal.svg"],
-	["etherfi", "etherfi.svg"]
-]);
 
 export function AssetSection({ data }: { data: Workspace }) {
 	const [institutionsOpen, setInstitutionsOpen] = useState<string[]>([]);

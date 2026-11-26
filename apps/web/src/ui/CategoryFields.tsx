@@ -1,0 +1,26 @@
+import { categories, type Category } from "@/data/model";
+import { subcategories } from "@/data/categories";
+import { Field, Select } from "./components";
+export default function CategoryFields({ category, subcategory, onChange }: { category?: Category; subcategory?: string; onChange: (category: Category | undefined, subcategory?: string) => void }) {
+	const options = category ? (subcategories[category] ?? []) : [];
+	return (
+		<>
+			<Field label="分類">
+				<Select name="category" value={category ?? ""} onChange={event => onChange((event.target.value as Category) || undefined)}>
+					<option value="">未分類</option>
+					{categories.map(value => (
+						<option key={value}>{value}</option>
+					))}
+				</Select>
+			</Field>
+			<Field label="子分類">
+				<Select name="subcategory" value={options.includes(subcategory ?? "") ? subcategory : ""} disabled={!category} onChange={event => onChange(category, event.target.value || undefined)}>
+					<option value="">未指定</option>
+					{options.map(value => (
+						<option key={value}>{value}</option>
+					))}
+				</Select>
+			</Field>
+		</>
+	);
+}

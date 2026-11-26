@@ -1,5 +1,6 @@
+import { subcategories } from "@/data/categories";
 import { type FormEvent, useState } from "react";
-import { categories, type Category, getPayment, matchKeyword, meals, paymentRules, type Rule, type Workspace } from "@/data/model";
+import { categories, type Category, getPayment, matchKeyword, paymentRules, type Rule, type Workspace } from "@/data/model";
 import { Badge, Button, Field, PanelTitle, Select } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
@@ -7,6 +8,7 @@ type Group = keyof typeof groups;
 
 export default function RuleBook({ data, save }: { data: Workspace; save: (rules: Rule[]) => void }) {
 	const [kind, setKind] = useState<Group>("merchant");
+	const [editCategories, setEditCategories] = useState<Record<string, Category>>({});
 	const [editing, setEditing] = useState<string>();
 	const [confirm, setConfirm] = useState<string>();
 	const [error, setError] = useState<{ id: string; message: string }>();
@@ -32,7 +34,8 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 			keyword,
 			name,
 			category: (fields.get("category") as Category) || "其他",
-			meal: (fields.get("meal") as Rule["meal"]) || undefined
+			subcategory: String(fields.get("subcategory") ?? "") || undefined,
+			meal: fields.get("category") === "餐飲" ? (fields.get("subcategory") as Rule["meal"]) || undefined : undefined
 		};
 		save(initial ? data.rules.map(item => (item.id === rule.id ? rule : item)) : [...data.rules, rule]);
 		if (!initial) event.currentTarget.reset();
@@ -87,7 +90,7 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 							<th scope="col">備註包含</th>
 							<th scope="col">辨識結果</th>
 							<th scope="col">支出分類</th>
-							<th scope="col">餐別</th>
+							<th scope="col">子分類</th>
 							<th scope="col" className="end-col">
 								操作
 							</th>
@@ -112,7 +115,13 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 										{kind === "payment" ? (
 											"—"
 										) : active ? (
-											<Select form={form} name="category" aria-label="支出分類" defaultValue={rule?.category ?? "其他"}>
+											<Select
+												form={form}
+												name="category"
+												aria-label="支出分類"
+												defaultValue={rule?.category ?? "其他"}
+												onChange={event => setEditCategories(current => ({ ...current, [rule?.id ?? "new"]: event.target.value as Category }))}
+											>
 												{categories.map(item => (
 													<option key={item}>{item}</option>
 												))}
@@ -125,14 +134,20 @@ export default function RuleBook({ data, save }: { data: Workspace; save: (rules
 										{kind === "payment" ? (
 											"—"
 										) : active ? (
-											<Select form={form} name="meal" aria-label="餐別" defaultValue={rule?.meal ?? ""}>
+											<Select
+												form={form}
+												name="subcategory"
+												aria-label="子分類"
+												key={editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"}
+												defaultValue={rule?.subcategory ?? rule?.meal ?? ""}
+											>
 												<option value="">未指定</option>
-												{meals.map(item => (
+												{(subcategories[editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"] ?? []).map(item => (
 													<option key={item}>{item}</option>
 												))}
 											</Select>
 										) : (
-											(rule.meal ?? "—")
+											(rule.subcategory ?? rule.meal ?? "—")
 										)}
 									</td>
 									<td className="end-col">

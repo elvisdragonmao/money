@@ -379,6 +379,14 @@ export function App() {
 							existing={editor.existing}
 							advance={editor.advance}
 							close={() => setEditor(undefined)}
+							onPatch={(row, flow) => {
+								update(current => ({
+									...current,
+									transactions: current.transactions.map(item => (item.id === row.id ? row : item)),
+									flowCases: flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
+								}));
+								setEditor(current => (current?.existing?.id === row.id ? { ...current, existing: row } : current));
+							}}
 							onSave={(row?: Transaction, flow?: FundFlow) => {
 								commit(
 									current => {

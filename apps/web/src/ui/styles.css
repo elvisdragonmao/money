@@ -67,6 +67,7 @@ a {
 	text-decoration: none;
 }
 button,
+select,
 summary {
 	cursor: pointer;
 }
@@ -875,6 +876,7 @@ details summary::-webkit-details-marker {
 	color: #638273;
 }
 .inline-row > td {
+	height: auto;
 	padding: 0 !important;
 	background: #f1f2ed !important;
 }
@@ -1852,6 +1854,7 @@ details summary::-webkit-details-marker {
 	}
 	.review-table .inline-row,
 	.review-table .inline-row > td {
+		height: auto;
 		display: block;
 		width: 100%;
 	}
@@ -3515,4 +3518,21 @@ details summary::-webkit-details-marker {
 	color: var(--color-error-content);
 	background: var(--color-error);
 	border-radius: var(--radius-box);
+}
+
+select:disabled {
+	cursor: not-allowed;
+}
+
+@media (max-width: 575px) {
+	.pagination {
+		flex-wrap: wrap;
+	}
+	.pagination > span {
+		flex-basis: 100%;
+	}
+	.pagination > div {
+		width: 100%;
+		justify-content: flex-end;
+	}
 }

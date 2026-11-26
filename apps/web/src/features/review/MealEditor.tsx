@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useAutoSave } from "@/ui/useAutoSave";
+import { useState } from "react";
 import { currencies, fundFlowSchema, transactionSchema, type FundFlow, type Transaction, type Workspace } from "@/data/model";
 import { Button, Field, Select } from "@/ui/components";
 
@@ -8,7 +9,8 @@ export default function MealEditor({
 	className,
 	cancel,
 	reopen,
-	save
+	save,
+	patch
 }: {
 	row: Transaction;
 	data: Workspace;
@@ -16,6 +18,7 @@ export default function MealEditor({
 	cancel: () => void;
 	reopen?: () => void;
 	save: (row: Transaction, flow?: FundFlow) => void;
+	patch?: (row: Transaction, flow?: FundFlow) => void;
 }) {
 	const existing = data.flowCases?.find(flow => flow.kind === "payable" && flow.origin === row.id);
 	const cash = data.accounts.filter(account => account.type === "現金");
@@ -27,10 +30,11 @@ export default function MealEditor({
 	const account = cash.find(item => item.id === accountId);
 	const name = row.amount ? row.name : `${row.meal ?? "餐費"}（補記）`;
 
-	function submit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
+	function persist(element: HTMLFormElement, confirm = false) {
 		setError("");
-		const form = new FormData(event.currentTarget);
+		const form = new FormData(element);
+		const apply = confirm ? save : patch;
+		if (!apply) return;
 		const amount = Number(form.get("amount"));
 		const counterparty = payable ? String(form.get("counterparty") ?? "").trim() : undefined;
 		if (!Number.isFinite(amount) || amount <= 0 || (payable ? !counterparty : !account)) {
@@ -50,7 +54,8 @@ export default function MealEditor({
 			deferred: false,
 			skip: false,
 			manual: true,
-			status: "done",
+			status: confirm ? "done" : row.status,
+			subcategory: row.subcategory ?? row.meal,
 			category: "餐飲",
 			memo: String(form.get("memo") ?? "")
 		});
@@ -59,7 +64,7 @@ export default function MealEditor({
 			return;
 		}
 		if (!payable) {
-			save(parsed.data);
+			if (confirm || JSON.stringify(parsed.data) !== JSON.stringify(row)) apply(parsed.data);
 			return;
 		}
 		const flow = fundFlowSchema.safeParse({
@@ -79,11 +84,20 @@ export default function MealEditor({
 			setError("請確認代墊者與金額。");
 			return;
 		}
-		save(parsed.data, flow.data);
+		if (confirm || JSON.stringify(parsed.data) !== JSON.stringify(row) || JSON.stringify(flow.data) !== JSON.stringify(existing)) apply(parsed.data, flow.data);
 	}
 
+	const autoSave = useAutoSave(form => persist(form), !!patch);
 	return (
-		<form className={className} id={`edit-${row.id}`} onSubmit={submit}>
+		<form
+			{...autoSave}
+			className={className}
+			id={`edit-${row.id}`}
+			onSubmit={event => {
+				event.preventDefault();
+				persist(event.currentTarget, true);
+			}}
+		>
 			<div className="inline-fields">
 				<Field label="付款方式">
 					<Select value={payable ? "payable" : "cash"} onChange={event => choosePayable(event.target.value === "payable")} disabled={!!existing}>
@@ -134,13 +148,15 @@ export default function MealEditor({
 			)}
 			<div className="form-actions">
 				<Button variant="quiet" onClick={cancel}>
-					取消
+					完成
 				</Button>
 				{pending && !existing && <Button onClick={() => save({ ...row, status: "done", skip: true })}>這餐未用餐</Button>}
 				{!pending && !existing && reopen && <Button onClick={reopen}>移回待核對</Button>}
-				<Button variant="primary" type="submit">
-					{pending ? "補記並確認" : "儲存修改"}
-				</Button>
+				{pending && (
+					<Button variant="primary" type="submit">
+						確認核對
+					</Button>
+				)}
 			</div>
 		</form>
 	);

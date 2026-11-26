@@ -1,3 +1,4 @@
+import { usePageSize } from "@/ui/usePageSize";
 import { investmentLabels } from "@/data/investments";
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
@@ -8,7 +9,6 @@ import { exportCsv } from "@/features/ledger/exportCsv";
 import { AddButton, Badge, Button, Empty, Field, PageHead, Pagination, Search, Select, onRowToggle } from "@/ui/components";
 import { inRange, PeriodPicker, preset, usePeriod } from "@/ui/Period";
 
-const pageSize = 25;
 const columns = {
 	date: "交易日",
 	name: "交易",
@@ -47,6 +47,7 @@ export default function Ledger({
 	const [view, setView] = useState(params.get("view") ?? "all");
 	const [open, setOpen] = useState(params.get("item") ?? "");
 	const [page, setPage] = useState(0);
+	const [pageSize, setPageSize] = usePageSize();
 	const [sort, setSort] = useState<{ key: Column; asc: boolean }>({ key: "date", asc: false });
 	const [basis, setBasis] = useState("date");
 	const { transactions, accounts } = data;
@@ -69,7 +70,7 @@ export default function Ledger({
 			const { row } = item;
 			const reimbursement = isMealReimbursement(row, data.flowCases);
 			const movement = reimbursement || isFlowTransfer(row) || !["income", "expense"].includes(row.kind);
-			const terms = [row.name, row.raw, row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
+			const terms = [row.name, row.raw, row.subcategory ?? row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
 			const matchesView =
 				view === "all" ||
 				(view === "spending" && !movement) ||
@@ -135,6 +136,7 @@ export default function Ledger({
 				類型: row.investmentAction ? investmentLabels[row.investmentAction] : isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
 				流向_ID: flowId,
 				分類: category,
+				子分類: row.subcategory ?? row.meal,
 				結帳方式: payment,
 				狀態: status,
 				轉入帳戶: row.peer && findAccount(row.peer.account)?.name,
@@ -279,7 +281,7 @@ export default function Ledger({
 												<td>{account}</td>
 												<td>
 													{category}
-													{row.meal && ` · ${row.meal}`}
+													{(row.subcategory ?? row.meal) && ` · ${row.subcategory ?? row.meal}`}
 												</td>
 												<td>{payment}</td>
 												<td>
@@ -328,6 +330,11 @@ export default function Ledger({
 					count={rows.length}
 					page={current}
 					size={pageSize}
+					onSizeChange={size => {
+						setPageSize(size);
+						setPage(0);
+						setOpen("");
+					}}
 					onChange={index => {
 						setPage(index);
 						setOpen("");

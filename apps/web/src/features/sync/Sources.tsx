@@ -1,3 +1,4 @@
+import InstitutionMark from "@/ui/InstitutionMark";
 import { QuestionIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
@@ -260,6 +261,7 @@ export default function Sources({ data, update, notify, sync, syncing, job, conn
 										<tr key={source.id}>
 											<td>
 												<span className="source-name">
+													<InstitutionMark source={source.id} />
 													<strong>{source.name}</strong>
 													<SourceHelp source={source} method={wallet ? "screenshot" : method} />
 												</span>

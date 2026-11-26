@@ -1,5 +1,9 @@
-import { type FormEvent, useId, useState } from "react";
-import { categories, type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
+import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
+import { fundingChange } from "@/data/funding";
+import { useAutoSave } from "@/ui/useAutoSave";
+import CategoryFields from "@/ui/CategoryFields";
+import { useId, useState } from "react";
+import { type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
 import { walletAccount, walletPayment, walletSources } from "@/data/walletImports";
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@/features/flows/fundFlows";
 import { usePeriod } from "@/ui/Period";
@@ -49,19 +53,20 @@ type FormProps = {
 	advance?: Transaction;
 	close: () => void;
 	onSave: (row?: Transaction, flow?: FundFlow) => void;
+	onPatch?: (row: Transaction, flow?: FundFlow) => void;
 };
 export default function TransactionForm(props: FormProps) {
 	const { existing, data, close, onSave } = props;
 	if (existing?.externalCurrency) {
 		return (
 			<Dialog title="編輯餐點" close={close}>
-				<MealEditor row={existing} data={data} className="dialog-form" cancel={close} save={onSave} />
+				<MealEditor row={existing} data={data} className="dialog-form" cancel={close} save={onSave} patch={props.onPatch} />
 			</Dialog>
 		);
 	}
 	return <TransactionEditor {...props} />;
 }
-function TransactionEditor({ data, existing, advance, close, onSave }: FormProps) {
+function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: FormProps) {
 	const { today } = usePeriod();
 	const flows = flowsFor(data);
 	const originalLink = existing ? linkOf(existing, flows) : advance ? linkOf(advance, flows) : undefined;
@@ -69,8 +74,8 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 	const editableAccounts = [...data.accounts.filter(account => account.type === "現金"), ...wallets.map(wallet => wallet.account)];
 	const [mode, setMode] = useState<Mode>(advance ? "income" : (existing?.kind ?? "expense"));
 	const [accountId, setAccountId] = useState(existing?.account ?? editableAccounts[0]?.id ?? "");
-	const [category, setCategory] = useState<Category>(existing?.category ?? "其他");
-	const [meal, setMeal] = useState<Transaction["meal"]>(existing?.meal);
+	const [category, setCategory] = useState<Category | undefined>(existing ? existing.category : "其他");
+	const [meal, setMeal] = useState<string | undefined>(existing?.subcategory ?? existing?.meal);
 	const [person, setPerson] = useState(existing?.counterparty ?? "");
 	const [merchant, setMerchant] = useState("");
 	const [name, setName] = useState(existing?.name ?? (advance ? `${advance.name}回款` : ""));
@@ -115,16 +120,16 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 		const detectedMode = !existing && parsed.mode;
 		if (detectedMode) choose(detectedMode);
 		if (rule?.category || parsed.category) setCategory(rule?.category ?? parsed.category!);
-		if (rule?.meal || parsed.meal) setMeal(rule?.meal ?? parsed.meal);
+		if (rule?.subcategory || rule?.meal || parsed.meal) setMeal(rule?.subcategory ?? rule?.meal ?? parsed.meal);
 		if (parsed.person && !person) setPerson(parsed.person.trim());
 		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
 		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, rule?.meal ?? parsed.meal].filter(Boolean).join(" · "));
 	}
 
-	function submit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
+	function persist(element: HTMLFormElement, auto = false) {
 		setError("");
-		const form = new FormData(event.currentTarget);
+		const form = new FormData(element);
+		const save = auto && onPatch ? onPatch : onSave;
 		const amount = imported && existing ? existing.amount : Number(form.get("amount"));
 		const date = imported && existing ? existing.date : String(form.get("date") ?? existing?.date ?? today);
 		const row = transactionSchema.safeParse({
@@ -136,6 +141,7 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 			time: imported ? existing?.time : String(form.get("time") ?? "") || undefined,
 			posted: imported ? existing?.posted : date,
 			category,
+			subcategory: meal,
 			meal: category === "餐飲" ? meal : undefined,
 			memo: String(form.get("memo") ?? ""),
 			manual: existing ? existing.manual : true,
@@ -148,16 +154,28 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 			setError("請確認交易名稱、金額和帳戶。");
 			return;
 		}
+		if (form.has("fundingId")) {
+			const funding = fundingChange(row.data, form, data);
+			setError(funding.error ?? "");
+			if (!auto && funding.error) return;
+			if (
+				!auto ||
+				JSON.stringify(funding.row) !== JSON.stringify(existing) ||
+				(funding.flow && JSON.stringify(funding.flow) !== JSON.stringify(data.flowCases?.find(item => item.id === funding.flow?.id)))
+			)
+				save(funding.row, funding.flow);
+			return;
+		}
 		if (selected && !caseOnly) {
 			if (!possibleSides.some(plan => plan.side === side)) {
 				setError("請選擇與這筆交易的帳戶、方向與幣別相符的環節。");
 				return;
 			}
-			onSave(connectRow(row.data, selected, side as FundLink["side"]));
+			save(connectRow(row.data, selected, side as FundLink["side"]));
 			return;
 		}
 		if (!createCase) {
-			onSave({
+			save({
 				...row.data,
 				flowLink: undefined,
 				unlinkedFlow: !!originalLink || existing?.unlinkedFlow,
@@ -187,9 +205,17 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 		onSave(caseOnly ? undefined : connectRow(row.data, flow.data, mode === "advance" ? "purchase" : "receive"), flow.data);
 	}
 
+	const autoSave = useAutoSave(form => persist(form, true), !!existing);
 	return (
 		<Dialog title={existing ? "編輯交易" : "新增記錄"} close={close}>
-			<form className="dialog-form" onSubmit={submit}>
+			<form
+				{...autoSave}
+				className="dialog-form"
+				onSubmit={event => {
+					event.preventDefault();
+					persist(event.currentTarget);
+				}}
+			>
 				<Field label="交易名稱">
 					<input
 						name="name"
@@ -279,26 +305,17 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 					)}
 					{!caseOnly && !paired && (
 						<>
-							<Field label="分類">
-								<Select value={category} onChange={event => setCategory(event.target.value as Category)}>
-									{categories.map(value => (
-										<option key={value}>{value}</option>
-									))}
-								</Select>
-							</Field>
-							{category === "餐飲" && (
-								<Field label="餐別">
-									<Select value={meal ?? ""} onChange={event => setMeal((event.target.value || undefined) as Transaction["meal"])}>
-										<option value="">未指定</option>
-										{meals.map(value => (
-											<option key={value}>{value}</option>
-										))}
-									</Select>
-								</Field>
-							)}
+							<CategoryFields
+								category={category}
+								subcategory={meal}
+								onChange={(category, child) => {
+									setCategory(category);
+									setMeal(child);
+								}}
+							/>
 						</>
 					)}
-					{!caseOnly && (
+					{!caseOnly && paired && (
 						<>
 							<Field label="連結資金流向" wide>
 								<Select
@@ -340,16 +357,19 @@ function TransactionEditor({ data, existing, advance, close, onSave }: FormProps
 						<input name="memo" className="input field-control" defaultValue={existing?.memo} />
 					</Field>
 				</div>
+				{!caseOnly && !paired && !createCase && <AdvanceLinkFields row={base} data={data} />}
 				{error && (
 					<p className="form-error" role="alert">
 						{error}
 					</p>
 				)}
 				<div className="form-actions">
-					<Button onClick={close}>取消</Button>
-					<Button type="submit" variant="primary">
-						儲存記錄
-					</Button>
+					<Button onClick={close}>{existing ? "完成" : "取消"}</Button>
+					{!existing && (
+						<Button type="submit" variant="primary">
+							新增記錄
+						</Button>
+					)}
 				</div>
 			</form>
 		</Dialog>

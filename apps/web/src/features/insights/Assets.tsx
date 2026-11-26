@@ -1,3 +1,4 @@
+import InstitutionMark from "@/ui/InstitutionMark";
 import InvestmentDetail from "./InvestmentDetail";
 import { outstandingAdvances } from "@/features/flows/fundFlows";
 import { Fragment, type FormEvent, useState } from "react";
@@ -66,7 +67,10 @@ export function Accounts({ data, save }: { data: Workspace; save: (account: Acco
 								<Fragment key={account.id}>
 									<tr>
 										<td>
-											<strong>{account.name}</strong>
+											<span className="institution-name">
+												<InstitutionMark source={account.source} />
+												<strong>{account.name}</strong>
+											</span>
 										</td>
 										<td>{account.type}</td>
 										<td>
