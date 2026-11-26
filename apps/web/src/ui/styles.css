@@ -3572,3 +3572,27 @@ select:disabled {
 	min-height: var(--table-row-height);
 	height: var(--table-row-height);
 }
+
+.ledger-table {
+	table-layout: fixed;
+	min-width: 1120px;
+}
+.ledger-table .expand-trigger {
+	display: flex;
+	min-width: 0;
+	width: 100%;
+}
+.ledger-table .expand-trigger .row-name {
+	min-width: 0;
+	flex: 1;
+}
+.ledger-table :is(.ledger-cell-text, .flow-id-link) {
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.ledger-table .inline-row .entry-evidence {
+	min-width: 0;
+}

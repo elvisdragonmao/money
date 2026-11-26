@@ -213,6 +213,11 @@ export default function Ledger({
 				{rows.length ? (
 					<div className="table-scroll">
 						<table className="table data-table ledger-table">
+							<colgroup>
+								{[7, 19, 12, 17, 13, 10, 8, 8, 6].map((width, index) => (
+									<col key={index} style={{ width: `${width}%` }} />
+								))}
+							</colgroup>
 							<thead>
 								<tr>
 									{(Object.entries(columns) as [Column, string][]).map(([key, label]) => (
@@ -262,12 +267,14 @@ export default function Ledger({
 												<td>
 													<button type="button" className="expand-trigger" aria-expanded={isOpen} onClick={toggle}>
 														{isOpen ? <CaretDownIcon size={14} /> : <CaretRightIcon size={14} />}
-														<span className="row-name">{row.name}</span>
+														<span className="row-name" title={row.name}>
+															{row.name}
+														</span>
 													</button>
 												</td>
 												<td className="col-flow">
 													{flowId ? (
-														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(flowId)}`}>
+														<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(flowId)}`} title={flowId}>
 															{flowId}
 														</a>
 													) : (
@@ -278,12 +285,22 @@ export default function Ledger({
 													{investmentCash !== undefined ? (investmentCash > 0 ? "+" : investmentCash < 0 ? "−" : "") : income ? "+" : row.kind === "transfer" ? "" : "−"}
 													{money(row.amount, transactionCurrency(row, accounts))}
 												</td>
-												<td>{account}</td>
 												<td>
-													{category}
-													{(row.subcategory ?? row.meal) && ` · ${row.subcategory ?? row.meal}`}
+													<span className="ledger-cell-text" title={account}>
+														{account}
+													</span>
 												</td>
-												<td>{payment}</td>
+												<td>
+													<span className="ledger-cell-text" title={[category, row.subcategory ?? row.meal].filter(Boolean).join(" · ")}>
+														{category}
+														{(row.subcategory ?? row.meal) && ` · ${row.subcategory ?? row.meal}`}
+													</span>
+												</td>
+												<td>
+													<span className="ledger-cell-text" title={payment}>
+														{payment}
+													</span>
+												</td>
 												<td>
 													<Badge tone={row.status === "pending" ? "amber" : row.status === "waiting" ? "blue" : "grey"}>{status}</Badge>
 												</td>
