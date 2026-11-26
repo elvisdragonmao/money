@@ -10,6 +10,7 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 	const [withCost, setWithCost] = useState(!!initial?.expectedOut);
 	const transfer = kind === "transfer";
 	const payable = kind === "payable";
+	const resale = kind === "resale";
 	const hasPurchase = kind !== "receivable" || withCost;
 	const own = data.accounts.filter(account => account.type !== "信用卡" && account.type !== "投資");
 	function submit(event: FormEvent<HTMLFormElement>) {
@@ -103,7 +104,7 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 						</>
 					) : (
 						<>
-							<Field label={kind === "receivable" ? "客戶" : "往來對象"}>
+							<Field label={resale ? "買家或銷售平台" : kind === "receivable" ? "客戶" : "往來對象"}>
 								<input name="person" className="input field-control" required defaultValue={payable ? initial?.via : initial?.from} />
 							</Field>
 							<Field label="幣別">
@@ -120,18 +121,26 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 								</label>
 							)}
 							{hasPurchase && (
-								<Field label="店家或用途" wide>
-									<input name="merchant" className="input field-control" required defaultValue={initial?.expectedOut ? initial?.to : undefined} />
+								<Field label={resale ? "進貨來源或商品" : "店家或用途"} wide>
+									<input name="merchant" className="input field-control" required defaultValue={initial && (resale || initial.expectedOut) ? initial.to : undefined} />
 								</Field>
 							)}
 						</>
 					)}
-					<Field label={transfer ? "預計轉入（轉入原幣）" : payable ? "預計還款" : "預計收款"}>
+					<Field label={transfer ? "預計轉入（轉入原幣）" : payable ? "預計還款" : resale ? "預計銷售收入" : "預計收款"}>
 						<input name="expectedIn" className="input field-control" type="number" min="0.01" step="0.01" defaultValue={initial?.expectedIn} required />
 					</Field>
 					{hasPurchase && (
-						<Field label={transfer ? "預計轉出（轉出原幣）" : "預計付款"}>
-							<input name="expectedOut" className="input field-control" type="number" min="0.01" step="0.01" defaultValue={initial?.expectedOut || undefined} required />
+						<Field label={transfer ? "預計轉出（轉出原幣）" : resale ? "預計總成本（含運費與手續費）" : "預計付款"}>
+							<input
+								name="expectedOut"
+								className="input field-control"
+								type="number"
+								min={resale ? "0" : "0.01"}
+								step="0.01"
+								defaultValue={resale ? initial?.expectedOut : initial?.expectedOut || undefined}
+								required
+							/>
 						</Field>
 					)}
 					{payable && (

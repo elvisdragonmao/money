@@ -11,6 +11,8 @@ export default function AdvanceLinkFields({ row, data }: { row: Transaction; dat
 	const [mode, setMode] = useState(draft?.mode ?? (link ? "existing" : "new"));
 	const [id] = useState(draft?.id ?? `F-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
 	const [flowId, setFlowId] = useState(draft?.flowId ?? link?.id ?? "");
+	const [chosenKind, setFundingKind] = useState<"advance" | "resale" | undefined>(draft?.kind);
+	const fundingKind = chosenKind ?? (row.category === "轉賣" ? "resale" : "advance");
 	const originalKind = draft?.originalKind ?? row.kind;
 	const incoming = ["income", "repayment"].includes(originalKind);
 	const selected = flows.find(flow => flow.id === flowId);
@@ -20,7 +22,7 @@ export default function AdvanceLinkFields({ row, data }: { row: Transaction; dat
 			<input type="hidden" name="fundingId" value={id} />
 			<label className="check-label">
 				<Checkbox name="fundingEnabled" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
-				有資金流向的代墊
+				連結代墊或轉賣資金流向
 			</label>
 			{enabled && (
 				<div className="form-grid">
@@ -32,13 +34,19 @@ export default function AdvanceLinkFields({ row, data }: { row: Transaction; dat
 					</Field>
 					{mode === "new" ? (
 						<>
-							<Field label="往來對象">
+							<Field label="項目類型">
+								<Select name="fundingKind" value={fundingKind} onChange={event => setFundingKind(event.target.value as "advance" | "resale")}>
+									<option value="advance">代墊或代購</option>
+									<option value="resale">商品轉賣</option>
+								</Select>
+							</Field>
+							<Field label={fundingKind === "resale" ? "買家或銷售平台" : "往來對象"}>
 								<input name="fundingPerson" className="input field-control" defaultValue={draft?.person ?? row.counterparty} required />
 							</Field>
-							<Field label="店家或用途">
+							<Field label={fundingKind === "resale" ? "進貨來源或商品" : "店家或用途"}>
 								<input name="fundingMerchant" className="input field-control" defaultValue={draft?.merchant ?? row.name} required />
 							</Field>
-							<Field label={incoming ? "預計代購金額" : "預計收回金額"}>
+							<Field label={fundingKind === "resale" ? (incoming ? "預計總成本" : "預計銷售收入") : incoming ? "預計代購金額" : "預計收回金額"}>
 								<input name="fundingExpected" className="input field-control" type="number" min="0" step="any" defaultValue={draft?.expected ?? row.amount} required />
 							</Field>
 						</>

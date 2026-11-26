@@ -5,6 +5,7 @@ export const flowLabels = {
 	payable: "別人先代墊",
 	prefunded: "先收款後購買",
 	receivable: "客戶待付款",
+	resale: "商品轉賣",
 	transfer: "本人互轉"
 } as const;
 
@@ -80,7 +81,9 @@ export function planFor(flow: FundFlow): Plan[] {
 		amount: flow.expectedIn,
 		direction: flow.kind === "payable" ? "out" : "in"
 	};
-	return flow.expectedOut > 0 && flow.kind !== "payable" ? [inward, { side: "purchase", label: "付款", amount: flow.expectedOut, direction: "out" }] : [inward];
+	return (flow.expectedOut > 0 || flow.kind === "resale") && flow.kind !== "payable"
+		? [inward, { side: "purchase", label: flow.kind === "resale" ? "成本" : "付款", amount: flow.expectedOut, direction: "out" }]
+		: [inward];
 }
 
 export function allowedFlowSides(row: Transaction, flow: FundFlow, data: Workspace): Plan[] {
@@ -90,7 +93,7 @@ export function allowedFlowSides(row: Transaction, flow: FundFlow, data: Workspa
 	}
 	return planFor(flow).filter(plan => {
 		const currency = plan.side === "in" ? (flow.targetCurrency ?? flow.currency) : flow.currency;
-		return plan.amount > 0 && (!plan.account || row.account === plan.account) && account?.currency === currency && (isOutflow(row) ? "out" : "in") === plan.direction;
+		return (plan.amount > 0 || flow.kind === "resale") && (!plan.account || row.account === plan.account) && account?.currency === currency && (isOutflow(row) ? "out" : "in") === plan.direction;
 	});
 }
 
@@ -129,7 +132,7 @@ export function outstandingAdvances(data: Workspace) {
 
 export function connectRow(row: Transaction, flow: FundFlow, side: Side): Transaction {
 	const linked = { ...row, reference: undefined, flowLink: { id: flow.id, side }, unlinkedFlow: false };
-	if (flow.kind === "transfer" || flow.kind === "receivable" || flow.kind === "payable") return linked;
+	if (flow.kind === "transfer" || flow.kind === "receivable" || flow.kind === "payable" || flow.kind === "resale") return linked;
 	if (side === "receive") return { ...linked, kind: "repayment", reference: flow.origin };
 	if (side === "purchase")
 		return {

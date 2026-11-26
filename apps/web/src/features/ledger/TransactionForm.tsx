@@ -96,6 +96,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		...existing,
 		id: existing?.id ?? "",
 		name,
+		category,
 		kind,
 		account: accountId,
 		date: existing?.date ?? today,

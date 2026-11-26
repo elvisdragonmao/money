@@ -97,6 +97,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 													<div className="fund-meta">
 														<code>{flow.id}</code>
 														<span>{flowLabels[flow.kind]}</span>
+														{flow.kind === "resale" && <span>預計價差 {money(flow.expectedIn - flow.expectedOut, flow.currency)}</span>}
 													</div>
 												</td>
 												<td className="fund-path-cell" role="cell">
@@ -138,8 +139,13 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 												<tr className="inline-row fund-detail" id={`detail-${flow.id}`}>
 													<td colSpan={3}>
 														<div className="panel-inner">
-															<div className="fund-detail-title">
-																<h3>關聯交易</h3>
+															<div className="fund-detail-title flex-wrap gap-2">
+																<h3 className="shrink-0">關聯交易</h3>
+																{flow.kind === "resale" && (
+																	<span>
+																		已收 {money(paid.receive, flow.currency)} · 已付成本 {money(paid.purchase, flow.currency)} · 收付差額 {money(paid.receive - paid.purchase, flow.currency)}
+																	</span>
+																)}
 																{pendingPair && <Button onClick={() => confirm(pendingPair)}>確認本人互轉</Button>}
 															</div>
 															{related.length ? (

@@ -25,6 +25,7 @@ export function fundingChange(row: Transaction, form: FormData, data: Workspace)
 	const draft: NonNullable<Transaction["fundingDraft"]> = {
 		id: String(form.get("fundingId")),
 		enabled,
+		kind: form.get("fundingKind") === "resale" ? "resale" : "advance",
 		mode: form.get("fundingMode") === "existing" ? "existing" : "new",
 		person: String(form.get("fundingPerson") ?? ""),
 		merchant: String(form.get("fundingMerchant") ?? ""),
@@ -36,7 +37,7 @@ export function fundingChange(row: Transaction, form: FormData, data: Workspace)
 	const next = { ...row, fundingDraft: draft };
 	if (draft.mode === "existing") {
 		const flow = flows.find(flow => flow.id === draft.flowId && flow.kind !== "transfer");
-		if (!flow) return { row: next, error: "請選擇要連結的代墊或往來項目。" };
+		if (!flow) return { row: next, error: "請選擇要連結的代墊、轉賣或往來項目。" };
 		const possible = allowedFlowSides({ ...next, kind: draft.originalKind }, flow, data);
 		const side = draft.side ?? (possible.length === 1 ? possible[0].side : undefined);
 		if (!side || !possible.some(plan => plan.side === side)) return { row: next, error: "請選擇符合幣別與資金方向的環節。" };
@@ -50,7 +51,7 @@ export function fundingChange(row: Transaction, form: FormData, data: Workspace)
 		id: draft.id,
 		origin: row.id,
 		name: row.name,
-		kind: incoming ? "prefunded" : "advance",
+		kind: draft.kind === "resale" ? "resale" : incoming ? "prefunded" : "advance",
 		currency: row.externalCurrency ?? data.accounts.find(account => account.id === row.account)?.currency ?? "TWD",
 		from: draft.person.trim(),
 		via: "我",

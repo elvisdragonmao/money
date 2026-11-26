@@ -1605,3 +1605,81 @@ test("imports the merchant list idempotently with literal punctuation and explic
 	assert.throws(() => workspaceSchema.parse({ ...emptyWorkspace(), rules: [{ id: "bad", keyword: "PAY", name: "", kind: "payment", category: "其他" }] }));
 	assert.equal(original[0].name, "舊名稱");
 });
+
+test("links resale purchases, fees and sales without treating them as reimbursements", async () => {
+	const { fundingChange } = await import("../src/data/funding.ts");
+	const { workspaceSchema, totals } = await import("../src/data/model.ts");
+	const { allowedFlowSides, connectRow, flowBalances, summarizeFlow, outstandingAdvances } = await import("../src/features/flows/fundFlows.ts");
+	const data = emptyWorkspace();
+	data.accounts = [{ id: "cash", name: "現金", type: "現金", currency: "TWD", balance: 1000, tone: "blue" }];
+	const purchase = {
+		id: "purchase",
+		date: "2026-11-27",
+		name: "商品進貨",
+		account: "cash",
+		amount: 300,
+		kind: "expense" as const,
+		status: "done" as const,
+		category: "轉賣" as const,
+		subcategory: "進貨"
+	};
+	const form = new FormData();
+	for (const [key, value] of Object.entries({
+		fundingId: "F-RESALE",
+		fundingEnabled: "on",
+		fundingMode: "new",
+		fundingKind: "resale",
+		fundingPerson: "買家",
+		fundingMerchant: "商品",
+		fundingExpected: "500"
+	}))
+		form.set(key, value);
+	const created = fundingChange(purchase, form, data);
+	assert.equal(created.error, undefined);
+	assert.equal(created.flow?.kind, "resale");
+	assert.equal(created.row.kind, "expense");
+	assert.equal(created.row.amount, 300);
+	assert.equal(created.row.category, "轉賣");
+	data.flowCases = [created.flow!];
+	const sale = connectRow({ ...purchase, id: "sale", name: "銷售收款", amount: 500, kind: "income", subcategory: "銷售" }, created.flow!, "receive");
+	const fee = connectRow({ ...purchase, id: "fee", name: "平台手續費", amount: 20, subcategory: "手續費" }, created.flow!, "purchase");
+	assert.equal(sale.kind, "income");
+	assert.equal(fee.kind, "expense");
+	assert.deepEqual(
+		allowedFlowSides(sale, created.flow!, data).map(p => p.side),
+		["receive"]
+	);
+	assert.deepEqual(
+		allowedFlowSides(fee, created.flow!, data).map(p => p.side),
+		["purchase"]
+	);
+	assert.deepEqual(allowedFlowSides({ ...sale, account: "usd" }, created.flow!, { ...data, accounts: [...data.accounts, { ...data.accounts[0], id: "usd", currency: "USD" }] }), []);
+	data.transactions = [created.row, sale, fee, { ...sale, id: "pending", status: "pending" }, { ...fee, id: "skipped", skip: true }];
+	const parsed = workspaceSchema.parse(data);
+	const summary = summarizeFlow(created.flow!, flowBalances(parsed, parsed.flowCases!));
+	assert.equal(summary.paid.receive, 500);
+	assert.equal(summary.paid.purchase, 320);
+	assert.equal(summary.paid.receive - summary.paid.purchase, 180);
+	assert.equal(summary.dueIn, 0);
+	assert.equal(summary.dueOut, 0);
+	assert.equal(outstandingAdvances(parsed), 0);
+	assert.equal(totals(parsed.transactions, parsed.accounts, parsed.flowCases).income, 500);
+	const incomingForm = new FormData();
+	for (const [key, value] of form) incomingForm.set(key, value);
+	incomingForm.set("fundingExpected", "0");
+	incomingForm.set("fundingId", "F-SECONDHAND");
+	const secondhand = fundingChange({ ...sale, flowLink: undefined, subcategory: "二手出售" }, incomingForm, data);
+	assert.equal(secondhand.flow?.expectedOut, 0);
+	assert.equal(secondhand.row.kind, "income");
+	assert.deepEqual(
+		allowedFlowSides(fee, secondhand.flow!, data).map(plan => plan.side),
+		["purchase"]
+	);
+	assert.equal(summarizeFlow(created.flow!, flowBalances({ ...parsed, transactions: [{ ...sale, amount: 100 }, fee] }, parsed.flowCases!)).dueIn, 400);
+	const legacyForm = new FormData();
+	for (const [key, value] of form) legacyForm.set(key, value);
+	legacyForm.delete("fundingKind");
+	const legacy = fundingChange(purchase, legacyForm, data);
+	assert.equal(legacy.flow?.kind, "advance");
+	assert.equal(legacy.row.kind, "advance");
+});
