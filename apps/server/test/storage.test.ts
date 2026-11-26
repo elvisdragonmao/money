@@ -218,3 +218,42 @@ test("queries transactions by date range, account, category and status with SQL"
 		db.close();
 	}
 });
+
+test("upgrades a vault created with the old scrypt cost on unlock and keeps its credentials", async () => {
+	const { createCipheriv, createHmac, randomBytes, scryptSync } = await import("node:crypto");
+	const { openVault, vaultCost } = await import("../src/storage/vault.ts");
+	const directory = await mkdtemp(join(tmpdir(), "money-vault-"));
+	const path = join(directory, "ledger.sqlite");
+	const password = "fixture-vault-password";
+	try {
+		// A vault as written before the cost column existed (N = 2^15).
+		const salt = randomBytes(16);
+		const oldKey = scryptSync(password, salt, 64, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+		const nonce = randomBytes(12);
+		const cipher = createCipheriv("aes-256-gcm", oldKey.subarray(32), nonce);
+		cipher.setAAD(Buffer.from("em-money bank credential vault v1"));
+		const ciphertext = Buffer.concat([cipher.update(JSON.stringify({ line: { identity: "A123456789", username: "user", password: "secret" } })), cipher.final()]);
+		const legacy = new DatabaseSync(path);
+		legacy.exec("CREATE TABLE bank_vault (id INTEGER PRIMARY KEY CHECK (id = 1), salt BLOB NOT NULL, verifier BLOB NOT NULL, nonce BLOB, tag BLOB, ciphertext BLOB)");
+		legacy
+			.prepare("INSERT INTO bank_vault VALUES (1, ?, ?, ?, ?, ?)")
+			.run(salt, createHmac("sha256", oldKey.subarray(0, 32)).update("em-money ledger authentication v1").digest(), nonce, cipher.getAuthTag(), ciphertext);
+		legacy.close();
+
+		const vault = openVault(path);
+		assert.equal(await vault.unlock("wrong-password-value"), undefined);
+		const cliKey = await vault.unlock(password, { upgrade: false });
+		assert.ok(cliKey && cliKey.equals(oldKey), "command-line unlock does not upgrade");
+		const key = await vault.unlock(password);
+		assert.ok(key && !key.equals(oldKey));
+		assert.equal(vault.credentials(key).line?.username, "user");
+		const reopened = new DatabaseSync(path, { readOnly: true });
+		assert.equal((reopened.prepare("SELECT cost FROM bank_vault").get() as { cost: number }).cost, vaultCost);
+		reopened.close();
+		const again = await vault.unlock(password);
+		assert.ok(again?.equals(key), "an upgraded vault is not upgraded again");
+		vault.close();
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});

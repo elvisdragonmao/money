@@ -11,16 +11,28 @@ const passkeySchema = z.object({
 	keyType: z.literal("public-key"),
 	keyAlgorithm: z.literal("ECDSA"),
 	keyCurve: z.literal("P-256"),
-	keyValue: z.string().min(1).max(2048).refine(value => {
-		try {
-			const key = createPrivateKey({ key: Buffer.from(value, "base64url"), format: "der", type: "pkcs8" });
-			return key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1";
-		} catch { return false; }
-	}, "Passkey 私鑰格式無效"),
+	keyValue: z
+		.string()
+		.min(1)
+		.max(2048)
+		.refine(value => {
+			try {
+				const key = createPrivateKey({ key: Buffer.from(value, "base64url"), format: "der", type: "pkcs8" });
+				return key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1";
+			} catch {
+				return false;
+			}
+		}, "Passkey 私鑰格式無效"),
 	rpId: z.enum(["ether.fi", "www.paypal.com"]),
 	counter: z.coerce.number().int().min(0).max(0xffffffff),
-	discoverable: z.enum(["true", "false"]).transform(value => value === "true").or(z.boolean()),
-	userHandle: z.string().regex(/^[A-Za-z0-9_=-]+$/).max(1024)
+	discoverable: z
+		.enum(["true", "false"])
+		.transform(value => value === "true")
+		.or(z.boolean()),
+	userHandle: z
+		.string()
+		.regex(/^[A-Za-z0-9_=-]+$/)
+		.max(1024)
 });
 
 const credentialSchema = z.object({
@@ -39,13 +51,31 @@ const credentialsSchema = z.partialRecord(z.enum(bankIds), credentialSchema);
 export type BankCredentials = z.infer<typeof credentialSchema>;
 export type BankCredentialMap = z.infer<typeof credentialsSchema>;
 
-const keyFrom = (password: string, salt: Uint8Array) =>
+/** scrypt cost as log2(N). Vaults created before cost was stored used 15; unlocking one upgrades it to the current cost. */
+const legacyCost = 15;
+export const vaultCost = 17;
+const keyFrom = (password: string, salt: Uint8Array, cost: number) =>
 	new Promise<Buffer>((resolve, reject) => {
-		scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (error, key) => (error ? reject(error) : resolve(key)));
+		scrypt(password, salt, 64, { N: 2 ** cost, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }, (error, key) => (error ? reject(error) : resolve(key)));
 	});
 const verifier = (key: Buffer) => createHmac("sha256", key.subarray(0, 32)).update("em-money ledger authentication v1").digest();
 const aad = Buffer.from("em-money bank credential vault v1");
-type Record = { salt: Uint8Array; verifier: Uint8Array; nonce: Uint8Array | null; tag: Uint8Array | null; ciphertext: Uint8Array | null };
+type Record = { salt: Uint8Array; verifier: Uint8Array; cost: number; nonce: Uint8Array | null; tag: Uint8Array | null; ciphertext: Uint8Array | null };
+
+function decrypt(key: Buffer, row: Record) {
+	if (!row.ciphertext || !row.nonce || !row.tag) return undefined;
+	const decipher = createDecipheriv("aes-256-gcm", key.subarray(32), row.nonce);
+	decipher.setAAD(aad);
+	decipher.setAuthTag(row.tag);
+	return Buffer.concat([decipher.update(row.ciphertext), decipher.final()]);
+}
+function encrypt(key: Buffer, plain: Buffer) {
+	const nonce = randomBytes(12);
+	const cipher = createCipheriv("aes-256-gcm", key.subarray(32), nonce);
+	cipher.setAAD(aad);
+	const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
+	return { nonce, tag: cipher.getAuthTag(), ciphertext };
+}
 
 export function openVault(path: string) {
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -56,34 +86,77 @@ export function openVault(path: string) {
 			salt BLOB NOT NULL, verifier BLOB NOT NULL,
 			nonce BLOB, tag BLOB, ciphertext BLOB
 		)`);
-	const read = () => db.prepare("SELECT salt, verifier, nonce, tag, ciphertext FROM bank_vault WHERE id = 1").get() as Record | undefined;
+	const columns = (db.prepare("PRAGMA table_info(bank_vault)").all() as { name: string }[]).map(column => column.name);
+	if (!columns.includes("cost")) db.exec(`ALTER TABLE bank_vault ADD COLUMN cost INTEGER NOT NULL DEFAULT ${legacyCost}`);
+	const read = () => db.prepare("SELECT salt, verifier, cost, nonce, tag, ciphertext FROM bank_vault WHERE id = 1").get() as Record | undefined;
+
+	/** Re-derives the key with the current cost and a new salt, and re-encrypts the credentials, in one transaction. */
+	async function upgrade(password: string, oldKey: Buffer, row: Record) {
+		const salt = randomBytes(16);
+		const key = await keyFrom(password, salt, vaultCost);
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			const current = read();
+			if (!current || !timingSafeEqual(current.verifier, row.verifier)) {
+				// Changed meanwhile (another process upgraded it); keep using the verified old key for this session.
+				db.exec("ROLLBACK");
+				key.fill(0);
+				return oldKey;
+			}
+			const plain = decrypt(oldKey, current);
+			try {
+				const sealed = plain ? encrypt(key, plain) : { nonce: null, tag: null, ciphertext: null };
+				db.prepare("UPDATE bank_vault SET salt = ?, verifier = ?, cost = ?, nonce = ?, tag = ?, ciphertext = ? WHERE id = 1").run(
+					salt,
+					verifier(key),
+					vaultCost,
+					sealed.nonce,
+					sealed.tag,
+					sealed.ciphertext
+				);
+			} finally {
+				plain?.fill(0);
+			}
+			db.exec("COMMIT");
+			oldKey.fill(0);
+			return key;
+		} catch (error) {
+			db.exec("ROLLBACK");
+			key.fill(0);
+			throw error;
+		}
+	}
 	return {
 		async initialize(password: () => string) {
 			if (read()) return;
 			const value = password();
 			if (value.length < 12 || value.length > 256) throw new Error("請設定 12 至 256 字元的帳本密碼");
 			const salt = randomBytes(16);
-			const key = await keyFrom(value, salt);
+			const key = await keyFrom(value, salt, vaultCost);
 			try {
-				db.prepare("INSERT OR IGNORE INTO bank_vault (id, salt, verifier) VALUES (1, ?, ?)").run(salt, verifier(key));
+				db.prepare("INSERT OR IGNORE INTO bank_vault (id, salt, verifier, cost) VALUES (1, ?, ?, ?)").run(salt, verifier(key), vaultCost);
 			} finally {
 				key.fill(0);
 			}
 		},
-		async unlock(password: string) {
+		/**
+		 * Returns the vault key when the password is correct. A vault still on an older cost is upgraded first, unless
+		 * `upgrade` is false (used by command-line tools while the server may hold keys in memory).
+		 */
+		async unlock(password: string, { upgrade: allowUpgrade = true } = {}) {
 			const row = read();
 			if (!row) return;
-			const key = await keyFrom(password, row.salt);
-			if (timingSafeEqual(verifier(key), row.verifier)) return key;
-			key.fill(0);
+			const key = await keyFrom(password, row.salt, row.cost);
+			if (!timingSafeEqual(verifier(key), row.verifier)) {
+				key.fill(0);
+				return;
+			}
+			return allowUpgrade && row.cost < vaultCost ? upgrade(password, key, row) : key;
 		},
 		credentials(key: Buffer): BankCredentialMap {
 			const row = read();
-			if (!row?.ciphertext || !row.nonce || !row.tag) return {};
-			const decipher = createDecipheriv("aes-256-gcm", key.subarray(32), row.nonce);
-			decipher.setAAD(aad);
-			decipher.setAuthTag(row.tag);
-			const plain = Buffer.concat([decipher.update(row.ciphertext), decipher.final()]);
+			const plain = row && decrypt(key, row);
+			if (!plain) return {};
 			try {
 				return credentialsSchema.parse(JSON.parse(plain.toString("utf8")));
 			} finally {
@@ -93,13 +166,10 @@ export function openVault(path: string) {
 		store(key: Buffer, credentials: BankCredentialMap) {
 			const row = read();
 			if (!row || !timingSafeEqual(verifier(key), row.verifier)) throw new Error("帳本密碼不正確");
-			const nonce = randomBytes(12);
-			const cipher = createCipheriv("aes-256-gcm", key.subarray(32), nonce);
-			cipher.setAAD(aad);
 			const plain = Buffer.from(JSON.stringify(credentialsSchema.parse(credentials)));
 			try {
-				const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
-				db.prepare("UPDATE bank_vault SET nonce = ?, tag = ?, ciphertext = ? WHERE id = 1").run(nonce, cipher.getAuthTag(), ciphertext);
+				const sealed = encrypt(key, plain);
+				db.prepare("UPDATE bank_vault SET nonce = ?, tag = ?, ciphertext = ? WHERE id = 1").run(sealed.nonce, sealed.tag, sealed.ciphertext);
 			} finally {
 				plain.fill(0);
 			}
@@ -113,11 +183,18 @@ export function parseCredentials(document: string) {
 	const result: BankCredentialMap = {};
 	for (const block of document.matchAll(/^\s*\{[\s\S]*?^\s*\}/gm)) {
 		let raw: unknown;
-		try { raw = JSON.parse(block[0]); } catch { continue; }
+		try {
+			raw = JSON.parse(block[0]);
+		} catch {
+			continue;
+		}
 		if (!raw || typeof raw !== "object" || !("credentialId" in raw)) continue;
 		let passkey;
-		try { passkey = passkeySchema.parse(raw); }
-		catch { throw new Error("Passkey 匯出資料格式無效"); }
+		try {
+			passkey = passkeySchema.parse(raw);
+		} catch {
+			throw new Error("Passkey 匯出資料格式無效");
+		}
 		const target = passkey.rpId === "www.paypal.com" ? "paypal" : "etherfi";
 		if (result[target]?.passkey) throw new Error(`${target} 有多個 Passkey，請只保留要使用的憑證`);
 		result[target] = { ...result[target], passkey };

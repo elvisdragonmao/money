@@ -32,7 +32,7 @@ const password = passwordFile ? readFileSync(passwordFile, "utf8").trimEnd() : a
 const vault = openVault(path);
 try {
 	await vault.initialize(() => password);
-	const key = await vault.unlock(password);
+	const key = await vault.unlock(password, { upgrade: false });
 	if (!key) throw new Error("帳本密碼不正確");
 	try {
 		const previous = vault.credentials(key);
