@@ -1,3 +1,4 @@
+import { withFlowNumbers } from "../src/features/flows/fundFlows.ts";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -22,7 +23,7 @@ export function openWorkspace(path: string, initial: Workspace) {
 			digest TEXT PRIMARY KEY
 		);
 	`);
-	db.prepare("INSERT OR IGNORE INTO workspace (id, revision, body) VALUES (1, 0, ?)").run(JSON.stringify(initial));
+	db.prepare("INSERT OR IGNORE INTO workspace (id, revision, body) VALUES (1, 0, ?)").run(JSON.stringify(withFlowNumbers(initial)));
 	const select = db.prepare("SELECT revision, body FROM workspace WHERE id = 1");
 	const update = db.prepare("UPDATE workspace SET revision = revision + 1, body = ? WHERE id = 1");
 	const read = () => {
@@ -39,7 +40,7 @@ export function openWorkspace(path: string, initial: Workspace) {
 					db.exec("ROLLBACK");
 					return undefined;
 				}
-				const data = workspaceSchema.parse(fn(current.data));
+				const data = workspaceSchema.parse(withFlowNumbers(fn(current.data), current.data));
 				update.run(JSON.stringify(data));
 				db.exec("COMMIT");
 				return { data, revision: current.revision + 1 };

@@ -1,3 +1,4 @@
+import { numberFlows } from "../../data/flowNumbers.ts";
 import { type FundFlow, type FundLink, type Transaction, type Workspace, rates } from "../../data/model.ts";
 
 export const flowLabels = {
@@ -57,7 +58,15 @@ export function flowsFor(data: Workspace): FundFlow[] {
 			}
 		];
 	});
-	return [...custom, ...derived];
+	return numberFlows([...custom, ...derived], data.nextFlowNumber).flows;
+}
+
+export function withFlowNumbers(data: Workspace, previous?: Workspace): Workspace {
+	const prior = previous ? new Map(flowsFor(previous).map(flow => [flow.id, flow.number])) : undefined;
+	const flows = flowsFor(data).map(flow => (prior ? { ...flow, number: prior.get(flow.id) } : flow));
+	const next = previous ? numberFlows(flowsFor(previous), previous.nextFlowNumber).next : data.nextFlowNumber;
+	const numbered = numberFlows(flows, next);
+	return { ...data, flowCases: numbered.flows, nextFlowNumber: numbered.next };
 }
 
 export function linkOf(row: Transaction, flows: FundFlow[]): FundLink | undefined {

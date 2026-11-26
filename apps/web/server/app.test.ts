@@ -1798,3 +1798,44 @@ test("resolves automatic food subcategories only from valid local transaction ti
 	assert.equal(resolveSubcategory("餐飲", "飲料", "12:00"), "飲料");
 	assert.equal(resolveSubcategory("交通", "auto", "12:00"), undefined);
 });
+
+test("persists short flow numbers across edits, deletion, new flows and stale requests", async () => {
+	const { openWorkspace } = await import("./database.ts");
+	const { flowCode } = await import("../src/data/flowNumbers.ts");
+	const { withFlowNumbers, flowsFor, linkOf } = await import("../src/features/flows/fundFlows.ts");
+	const data = emptyWorkspace();
+	const flow = { id: "long-legacy-identifier", name: "代墊", kind: "advance" as const, currency: "TWD" as const, from: "朋友", via: "我", to: "店家", expectedIn: 300, expectedOut: 300 };
+	data.flowCases = [flow, { ...flow, id: "another-long-identifier" }];
+	data.transactions = [{ id: "purchase", name: "代墊", date: "2026-11-27", account: "cash", amount: 300, kind: "expense", status: "pending", flowLink: { id: flow.id, side: "purchase" } }];
+	const db = openWorkspace(":memory:", data);
+	try {
+		const first = db.read();
+		assert.deepEqual(first.data.flowCases!.map(flowCode), ["T1", "T2"]);
+		assert.equal(first.data.nextFlowNumber, 3);
+		assert.deepEqual(first.data.transactions, data.transactions);
+		const reordered = db.change(current => ({ ...current, nextFlowNumber: 1, flowCases: current.flowCases!.toReversed().map(f => ({ ...f, number: 99 })) }), first.revision)!;
+		assert.deepEqual(reordered.data.flowCases!.map(flowCode), ["T2", "T1"]);
+		assert.equal(reordered.data.nextFlowNumber, 3);
+		assert.equal(
+			db.change(current => current, first.revision),
+			undefined
+		);
+		db.change(current => ({ ...current, flowCases: current.flowCases!.filter(f => f.id === flow.id) }));
+		const added = db.change(current => withFlowNumbers({ ...current, flowCases: [...current.flowCases!, { ...flow, id: "new", number: 1 }] }))!;
+		assert.deepEqual(added.data.flowCases!.map(flowCode), ["T1", "T3"]);
+		assert.equal(added.data.nextFlowNumber, 4);
+		assert.deepEqual(withFlowNumbers(added.data), added.data);
+		assert.equal(linkOf(added.data.transactions[0], flowsFor(added.data))?.id, flow.id);
+	} finally {
+		db.close();
+	}
+	const legacy = emptyWorkspace();
+	legacy.transactions = [
+		{ id: "old", name: "本人互轉", date: "2026-11-27", account: "bank", amount: 100, kind: "transfer", status: "done", peer: { account: "cash", amount: 100, date: "2026-11-27" } }
+	];
+	const migrated = withFlowNumbers(legacy);
+	assert.equal(migrated.flowCases!.length, 1);
+	assert.equal(flowCode(migrated.flowCases![0]), "T1");
+	assert.equal(linkOf(migrated.transactions[0], flowsFor(migrated))?.id, migrated.flowCases![0].id);
+	assert.deepEqual(withFlowNumbers(migrated), migrated);
+});

@@ -1,3 +1,4 @@
+import { flowCode } from "@/data/flowNumbers";
 import { usePageSize } from "@/ui/usePageSize";
 import { investmentLabels } from "@/data/investments";
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
@@ -58,7 +59,7 @@ export default function Ledger({
 		.filter(row => !row.skip && (row.amount > 0 || !!row.investmentAction) && !!dateOf(row) && inRange(dateOf(row)!, period))
 		.map(row => ({
 			row,
-			flowId: linkOf(row, flows)?.id ?? "",
+			flowId: linkOf(row, flows) ? flowCode(flows.find(flow => flow.id === linkOf(row, flows)?.id)) : "",
 			payment: getPayment(row, accounts, data.rules).channel,
 			status: transactionStatus(row),
 			category: isFlowTransfer(row) ? "本人互轉" : (row.category ?? (row.investmentAction ? investmentLabels[row.investmentAction] : kindLabels[row.kind])),
@@ -92,7 +93,7 @@ export default function Ledger({
 				sort.key === "date" ? `${dateOf(item.row)}${item.row.time ?? ""}` : sort.key === "name" ? item.row.name : sort.key === "amount" ? item.row.amount : item[sort.key];
 			const left = value(a);
 			const right = value(b);
-			const result = typeof left === "number" ? left - Number(right) : left.localeCompare(String(right), "zh-TW");
+			const result = typeof left === "number" ? left - Number(right) : left.localeCompare(String(right), "zh-TW", { numeric: sort.key === "flowId" });
 			return sort.asc ? result : -result;
 		});
 	useEffect(() => {

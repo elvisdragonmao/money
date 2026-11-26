@@ -1,3 +1,4 @@
+import { flowCode } from "@/data/flowNumbers";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@/data/funding";
 import { useAutoSave } from "@/ui/useAutoSave";
@@ -340,7 +341,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 									</option>
 									{flows.map(flow => (
 										<option key={flow.id} value={flow.id}>
-											{flow.id} · {flowLabels[flow.kind]} · {flow.name}
+											{flowCode(flow)} · {flowLabels[flow.kind]} · {flow.name}
 										</option>
 									))}
 								</Select>

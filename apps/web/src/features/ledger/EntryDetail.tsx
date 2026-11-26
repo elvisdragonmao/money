@@ -1,3 +1,4 @@
+import { flowCode } from "@/data/flowNumbers";
 import { investmentLabels } from "@/data/investments";
 import { ArrowRightIcon } from "@phosphor-icons/react";
 import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, type Transaction, type Workspace } from "@/data/model";
@@ -233,8 +234,8 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 				</dl>
 			)}
 			{flowLink && (
-				<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(flowLink.id)}`}>
-					流向 ID · {flowLink.id}
+				<a className="flow-id-link" href={`#/flows?item=${encodeURIComponent(flowCode(flow))}`}>
+					流向 ID · {flowCode(flow)}
 				</a>
 			)}
 			<div className="entry-actions">

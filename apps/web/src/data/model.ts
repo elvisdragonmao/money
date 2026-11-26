@@ -49,6 +49,7 @@ export const accountSchema = z.object({
 	source: z.string().optional()
 });
 export const fundFlowSchema = z.object({
+	number: z.number().int().positive().safe().optional(),
 	id: z.string().min(1),
 	name: z.string().trim().min(1),
 	kind: z.enum(["advance", "payable", "prefunded", "receivable", "resale", "transfer"]),
@@ -189,6 +190,7 @@ const ruleSchema = z
 export const workspaceSchema = z.object({
 	transactions: z.array(transactionSchema),
 	flowCases: z.array(fundFlowSchema).optional(),
+	nextFlowNumber: z.number().int().positive().safe().optional(),
 	accounts: z.array(accountSchema),
 	sources: z.array(sourceSchema),
 	runs: z.array(runSchema),

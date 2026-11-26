@@ -1,3 +1,4 @@
+import { flowCode } from "@/data/flowNumbers";
 import { reapplyRules } from "./reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@/data/funding";
@@ -179,7 +180,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 					flow &&
 					origin &&
 					matchesEdit(origin) &&
-					current.flowCases?.some(item => item.id === flow.id && JSON.stringify(item) === JSON.stringify(flow)) &&
+					current.flowCases?.some(item => item.id === flow.id && JSON.stringify({ ...item, number: undefined }) === JSON.stringify({ ...flow, number: undefined })) &&
 					(previousFlow || !current.transactions.some(row => row.id !== origin.id && row.flowLink?.id === flow.id));
 				const restoredRows = current.transactions.map(row => {
 					if (flow && row.id === flow.origin && !undoFlow) return row;
@@ -408,9 +409,13 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 												</td>
 												<td className="col-flow">
 													{link ? (
-														<a className="flow-id-link" title={link.id} href={`#/flows?item=${encodeURIComponent(link.id)}`}>
+														<a
+															className="flow-id-link"
+															title={flowCode(flows.find(flow => flow.id === link.id))}
+															href={`#/flows?item=${encodeURIComponent(flowCode(flows.find(flow => flow.id === link.id)))}`}
+														>
 															<span className="narrow-flow-label">流向 ID </span>
-															{link.id}
+															{flowCode(flows.find(flow => flow.id === link.id))}
 														</a>
 													) : (
 														"—"
@@ -455,7 +460,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 																cancel={() => toggleRow(row.id)}
 																reopen={() => replaceRows([{ ...row, status: "pending", skip: false }], "已移回待核對")}
 
-																save={(next, flow) => replaceRows([next], next.skip ? "已標記未用餐" : flow ? `已記錄餐費 · ${flow.id}` : "已記錄餐費", undefined, flow)}
+																save={(next, flow) => replaceRows([next], next.skip ? "已標記未用餐" : "已記錄餐費", undefined, flow)}
 															/>
 														) : (
 															<ReviewEditor

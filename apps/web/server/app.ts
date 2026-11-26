@@ -1,3 +1,4 @@
+import { withFlowNumbers } from "../src/features/flows/fundFlows.ts";
 import { recoverAccountNumbers } from "./accountNumbers.ts";
 import { recognizeOwnTransfers } from "../src/data/ownTransfers.ts";
 import { syncRangeSchema } from "../src/data/syncRange.ts";
@@ -71,7 +72,7 @@ export async function createApp(config: {
 	const sources = new Set(database.read().data.sources.map(source => source.id));
 	if (bankIds.some(id => !sources.has(id))) database.change(withRegisteredSources);
 	const original = database.read().data;
-	const recognized = recognizeOwnTransfers(recoverAccountNumbers(original));
+	const recognized = withFlowNumbers(recognizeOwnTransfers(recoverAccountNumbers(original)));
 	if (JSON.stringify(original) !== JSON.stringify(recognized)) database.change(() => recognized);
 	const unlocked = new Map<string, { key: Buffer; expires: number; timer: NodeJS.Timeout }>();
 	function forget(owner: string) {

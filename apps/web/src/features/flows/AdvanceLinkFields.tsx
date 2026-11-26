@@ -1,3 +1,4 @@
+import { flowCode } from "@/data/flowNumbers";
 import { useState } from "react";
 import { type Transaction, type Workspace } from "@/data/model";
 import { allowedFlowSides, flowLabels, flowsFor, linkOf } from "./fundFlows";
@@ -57,7 +58,7 @@ export default function AdvanceLinkFields({ row, data }: { row: Transaction; dat
 									<option value="">選擇項目</option>
 									{flows.map(flow => (
 										<option key={flow.id} value={flow.id}>
-											{flow.id} · {flowLabels[flow.kind]} · {flow.name}
+											{flowCode(flow)} · {flowLabels[flow.kind]} · {flow.name}
 										</option>
 									))}
 								</Select>

@@ -1,3 +1,4 @@
+import { flowCode } from "@/data/flowNumbers";
 import { Fragment, useEffect, useState } from "react";
 import { money, transactionCurrency, shortDate, type FundFlow, type Transaction, type Workspace } from "@/data/model";
 import FlowEditor from "@/features/flows/FlowEditor";
@@ -23,12 +24,13 @@ function Segment({ planned, actual, currency, action, unconfirmed }: { planned: 
 }
 
 export default function Flows({ data, save, record, confirm }: { data: Workspace; save: (flow: FundFlow) => void; record: (row: Transaction) => void; confirm: (row: Transaction) => void }) {
-	const target = new URLSearchParams(location.hash.split("?")[1]).get("item") ?? "";
+	const flows = flowsFor(data);
+	const requested = new URLSearchParams(location.hash.split("?")[1]).get("item") ?? "";
+	const target = flows.find(flow => flow.id === requested || flowCode(flow) === requested)?.id ?? requested;
 	const [open, setOpen] = useState<string[]>(target ? [target] : []);
 	const [selector, setSelector] = useState<keyof typeof selections>("all");
 	const [query, setQuery] = useState("");
 	const [editor, setEditor] = useState<"new" | FundFlow>();
-	const flows = flowsFor(data);
 	const balances = flowBalances(data, flows);
 	const links = new Map<string, Transaction[]>();
 	for (const row of data.transactions) {
@@ -39,7 +41,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 		const { dueIn, dueOut } = summarizeFlow(flow, balances);
 		return (
 			(selector === "all" || (selector === "open" ? dueIn + dueOut > 0 : dueIn + dueOut === 0)) &&
-			(!query || [flow.id, flow.name, flow.from, flow.via, flow.to, flowLabels[flow.kind]].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
+			(!query || [flowCode(flow), flow.id, flow.name, flow.from, flow.via, flow.to, flowLabels[flow.kind]].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
 		);
 	});
 	useEffect(() => {
@@ -95,7 +97,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 														<strong>{flow.name}</strong>
 													</button>
 													<div className="fund-meta">
-														<code>{flow.id}</code>
+														<code>{flowCode(flow)}</code>
 														<span>{flowLabels[flow.kind]}</span>
 														{flow.kind === "resale" && <span>預計價差 {money(flow.expectedIn - flow.expectedOut, flow.currency)}</span>}
 													</div>
