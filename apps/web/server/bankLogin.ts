@@ -46,7 +46,9 @@ async function imageChallenge(input: Locator, picture: Locator, verification: Ve
 	if (!size || size.width > 520 || size.height > 200) return false;
 	const image = await picture.screenshot({ type: "png", timeout: 6000, animations: "disabled" });
 	if (image.length > 256_000) return false;
-	const answer = await verification.ask({ kind: "image", image });
+	let answer: string | undefined;
+	try { answer = await verification.ask({ kind: "image", image }); }
+	finally { image.fill(0); }
 	if (!answer) return false;
 	await input.fill(answer, { timeout: 5000 });
 	return true;

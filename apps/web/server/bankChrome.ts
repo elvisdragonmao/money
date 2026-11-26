@@ -4,7 +4,19 @@ import { setTimeout } from "node:timers/promises";
 import { bankDisplay } from "./bankDisplay.ts";
 import { chromium } from "playwright-core";
 
-export async function openChromeProfile(directory: string, executablePath: string) {
+export function bankChromeArguments(directory: string, port: number, headless: boolean, platform: NodeJS.Platform = process.platform) {
+	return [
+		"--user-data-dir=" + directory,
+		"--remote-debugging-port=" + port,
+		"--remote-debugging-address=127.0.0.1",
+		"--no-first-run",
+		"--no-default-browser-check",
+		...(headless && platform !== "linux" ? ["--headless=new"] : []),
+		"about:blank"
+	];
+}
+
+export async function openChromeProfile(directory: string, executablePath: string, headless = true) {
 	const reservation = createServer();
 	await new Promise<void>((resolve, reject) => {
 		reservation.once("error", reject);
@@ -15,11 +27,7 @@ export async function openChromeProfile(directory: string, executablePath: strin
 	const port = address.port;
 	await new Promise<void>((resolve, reject) => reservation.close(error => (error ? reject(error) : resolve())));
 	const display = await bankDisplay();
-	const chrome = spawn(
-		executablePath,
-		["--user-data-dir=" + directory, "--remote-debugging-port=" + port, "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "about:blank"],
-		{ stdio: "ignore", env: display.env }
-	);
+	const chrome = spawn(executablePath, bankChromeArguments(directory, port, headless), { stdio: "ignore", env: display.env });
 	chrome.once("exit", display.close);
 	let failure: Error | undefined;
 	chrome.once("error", error => {

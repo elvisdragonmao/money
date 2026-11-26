@@ -72,13 +72,17 @@ export function createSyncJobs(run: (owner: string, scope: SyncScope, verificati
 			signal,
 			step,
 			ask: prompt => {
-				if (signal.aborted) return Promise.resolve(undefined);
+				if (signal.aborted) {
+					if (prompt.kind === "image") prompt.image.fill(0);
+					return Promise.resolve(undefined);
+				}
 				step(waitingSteps[prompt.kind]);
 				return new Promise(resolve => {
 					const id = crypto.randomUUID();
 					const ttl = prompt.kind === "sms" && prompt.expiresInMs !== undefined ? Math.min(300_000, Math.max(1000, prompt.expiresInMs)) : lifetime[prompt.kind];
 					const finish = (code?: string, reason: SyncStep = code ? "answer_received" : "answer_skipped") => {
 						if (!job.pending.delete(id)) return;
+						if (prompt.kind === "image") prompt.image.fill(0);
 						clearTimeout(timer);
 						signal.removeEventListener("abort", cancel);
 						step(reason);

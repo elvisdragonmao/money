@@ -1,5 +1,5 @@
 import { parsePaypalReport, readPaypalReports } from "./paypalReports.ts";
-import { readFile } from "node:fs/promises";
+import { readDownloadedCsv } from "./downloads.ts";
 import Papa from "papaparse";
 import type { Page } from "playwright-core";
 import { z } from "zod";
@@ -209,8 +209,8 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 		if (verification && !(await continueBankVerification(page, provider, verification))) return { status: "error", detail: "官方報表驗證尚未完成" };
 		file = await Promise.race([download, new Promise<undefined>(resolve => setTimeout(resolve, 14_000))]);
 	}
-	if (!file || !/\.csv$/i.test(file.suggestedFilename())) return { status: "error", detail: "沒有收到官方 CSV 明細" };
-	const statement = parseReport(provider, await readFile(await file.path(), "utf8"));
+	if (!file) return { status: "error", detail: "沒有收到官方 CSV 明細" };
+	const statement = parseReport(provider, await readDownloadedCsv(file));
 	const dates = statement.transactions.map(row => row.date).sort();
 	progress?.("statement_period", { expected: "官方報表的實際交易日期與筆數", observed: `${dates[0]} ～ ${dates.at(-1)} · ${statement.transactions.length} 筆` });
 	return { statement };
@@ -251,8 +251,8 @@ async function readWiseReport(page: Page, verification: Verification | undefined
 	const first = await Promise.race([downloaded.then(file => ({ file })), verificationPage.waitFor({ timeout: 60000 }).then(() => ({ file: undefined }), () => ({ file: undefined }))]);
 	if (!first.file && verification && !(await continueBankVerification(page, "wise", verification))) return { status: "error", detail: "Wise 報表驗證未完成" };
 	const file = first.file ?? await Promise.race([downloaded, new Promise<undefined>(resolve => setTimeout(resolve, 30000))]);
-	if (!file || !/\.csv$/i.test(file.suggestedFilename())) return { status: "error", detail: "尚未收到 Wise 官方 CSV" };
-	const statement = parseReport("wise", await readFile(await file.path(), "utf8"));
+	if (!file) return { status: "error", detail: "尚未收到 Wise 官方 CSV" };
+	const statement = parseReport("wise", await readDownloadedCsv(file));
 	if (statement.transactions.length >= 10000) return { status: "error", detail: "Wise 報表已達 10,000 筆上限，需縮小期間以確認完整性" };
 	const dates = statement.transactions.map(row => row.date).sort();
 	progress?.("statement_period", { expected: "Wise CSV 實際交易日期與筆數", observed: `${dates[0]} ～ ${dates.at(-1)} · ${dates.length} 筆` });

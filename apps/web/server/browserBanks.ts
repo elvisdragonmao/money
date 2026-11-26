@@ -27,7 +27,7 @@ export async function openBank(browserDir: string, bank: BankId, executablePath:
 	const directory = join(browserDir, bank);
 	await mkdir(directory, { mode: 0o700, recursive: true });
 	await chmod(directory, 0o700);
-	if (bank === "chinatrust" || bank === "wise" || bank === "etherfi" || bank === "paypal") return openChromeProfile(directory, executablePath);
+	if (bank === "chinatrust" || bank === "wise" || bank === "etherfi" || bank === "paypal") return openChromeProfile(directory, executablePath, headless);
 	return chromium.launchPersistentContext(directory, { executablePath, headless, locale: "zh-TW", acceptDownloads, timeout: 20_000 });
 }
 

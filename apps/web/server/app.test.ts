@@ -834,3 +834,37 @@ test("recognizes Cathay informational announcements without dismissing authentic
  assert.equal(isCathayInformationalNotice("登入兩步驟驗證","請輸入簡訊驗證碼。"),false);
  assert.equal(isCathayInformationalNotice("確認轉帳","確認本次轉帳。"),false);
 });
+
+test("deletes downloaded reports after successful reads and read or format failures", async () => {
+ const {writeFile,access}=await import("node:fs/promises");
+ const {readDownloadedCsv}=await import("./downloads.ts");
+ const dir=await mkdtemp(join(tmpdir(),"money-report-cleanup-"));
+ try {
+  for(const mode of ["valid","wrong-format","read-failure","download-failure"] as const){
+   const path=join(dir,mode);await writeFile(path,"date,net\n2026-11-26,10");let deleted=false;
+   const file={suggestedFilename:()=>mode==="wrong-format"?"report.pdf":"report.CSV",failure:async()=>mode==="download-failure"?"cancelled":null,path:async()=>mode==="read-failure"?path+"-missing":path,delete:async()=>{await rm(path,{force:true});deleted=true;}};
+   if(mode==="valid")assert.equal(await readDownloadedCsv(file),"date,net\n2026-11-26,10");else await assert.rejects(readDownloadedCsv(file));
+   assert.equal(deleted,true);await assert.rejects(access(path));
+  }
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("clears CAPTCHA image bytes on answer, cancellation and timeout", async t => {
+ t.mock.timers.enable({apis:["setTimeout","Date"]});
+ for(const mode of ["answer","cancel","timeout"]){
+  const image=Buffer.from("fixture-image");
+  const jobs=createSyncJobs(async(_owner,_scope,verification)=>{await verification("post",()=>{}).ask({kind:"image",image});return {count:0,result:"完成"};});
+  const job=jobs.start("owner",{source:"post"})!;assert.equal(job.status,"running");if(job.status!=="running")throw Error("Missing challenge");const challenge=job.challenges[0].id;
+  assert.equal(jobs.image("owner",job.id,challenge),image);
+  if(mode==="answer")assert.equal(jobs.answer("owner",job.id,challenge,"1234"),"ok");else if(mode==="cancel")jobs.cancel("owner");else t.mock.timers.tick(90000);
+  await jobs.close();assert.equal(image.every(value=>value===0),true);assert.equal(jobs.image("owner",job.id,challenge),undefined);
+ }
+});
+
+test("keeps Ubuntu bank Chrome on a virtual display and local sync in background mode", async () => {
+ const {bankChromeArguments}=await import("./bankChrome.ts");
+ assert.equal(bankChromeArguments("/fixture/profile",9222,true,"darwin").includes("--headless=new"),true);
+ assert.equal(bankChromeArguments("/fixture/profile",9222,false,"darwin").includes("--headless=new"),false);
+ assert.equal(bankChromeArguments("/fixture/profile",9222,true,"linux").some(arg=>arg.startsWith("--headless")),false);
+ assert.ok(bankChromeArguments("/fixture/profile",9222,true,"linux").includes("--remote-debugging-address=127.0.0.1"));
+});

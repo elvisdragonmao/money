@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readDownloadedCsv } from "./downloads.ts";
 import { setTimeout } from "node:timers/promises";
 import Papa from "papaparse";
 import type { Page, Locator } from "playwright-core";
@@ -211,8 +211,7 @@ export async function readPaypalReports(page: Page, verification?: Verification,
 			const received = page.waitForEvent("download", { timeout: 30000 });
 			await download.click();
 			const file = await received;
-			if (!/\.csv$/i.test(file.suggestedFilename()) || (await file.failure())) throw new Error("PayPal 未完成 CSV 下載");
-			const contents = await readFile(await file.path(), "utf8");
+			const contents = await readDownloadedCsv(file);
 			let statement: BankStatement | undefined;
 			try {
 				statement = parsePaypalReport(contents);
