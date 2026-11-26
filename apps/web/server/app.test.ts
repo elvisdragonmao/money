@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createApp } from "./app.ts";
 import { bankIds, bankStatement, emptyWorkspace, importStatement } from "./bankSync.ts";
 import { preserveSyncedData } from "./database.ts";
-import { openVault } from "./vault.ts";
+import { openVault, parseCredentials } from "./vault.ts";
 import { parseDepositTable } from "./depositTables.ts";
 import { createSyncJobs } from "./syncJobs.ts";
 
@@ -469,4 +469,32 @@ test("accepts exactly six digits for email login codes and keeps approval replie
 	} finally {
 		await jobs.close();
 	}
+});
+
+test("parses source credentials without swallowing labels, links or adjacent sections", () => {
+	const address = "0x" + "12".repeat(20);
+	const parsed = parseCredentials(
+		[
+			"PayPal Username: paypal@example.test",
+			"密碼: p@ss:word-1",
+			"PayPal 報表說明：https://example.test/paypal",
+			"",
+			"Wise Username: wise@example.test",
+			"**密碼**： `wise-password`",
+			"Wise 報表說明：https://example.test/wise",
+			"",
+			"ether.fi Username: ether@example.test",
+			"Password:",
+			"#literal-password:with-labels*",
+			"",
+			"## Polymarket",
+			"地址：" + address
+		].join("\r\n")
+	);
+	assert.deepEqual(parsed.paypal, { username: "paypal@example.test", password: "p@ss:word-1" });
+	assert.deepEqual(parsed.wise, { username: "wise@example.test", password: "wise-password" });
+	assert.deepEqual(parsed.etherfi, { username: "ether@example.test", password: "#literal-password:with-labels*" });
+	assert.deepEqual(parsed.polymarket, { address });
+	assert.throws(() => parseCredentials("Wise\n密碼：\nPayPal Username: other@example.test"), /沒有內容/);
+	assert.throws(() => parseCredentials("Wise\n密碼：first\n密碼：second"), /重複且內容不同/);
 });

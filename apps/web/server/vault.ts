@@ -103,16 +103,36 @@ export function parseCredentials(document: string) {
 		["polymarket", /^Polymarket/i]
 	];
 	let bank: BankId | undefined;
-	for (const raw of document.split(/\r?\n/)) {
-		const line = raw.trim().replace(/^[#*\-]+\s*/, "");
-		const next = headings.find(([, pattern]) => pattern.test(line));
+	let pending: { bank: BankId; field: keyof BankCredentials; line: number } | undefined;
+	const assign = (target: BankId, field: keyof BankCredentials, raw: string, line: number) => {
+		const value = raw.trim().replace(/^(`+|"|')([\s\S]+)\1$/, "$2");
+		if (!value) throw new Error(`第 ${line} 行的 ${target} ${field} 沒有內容`);
+		const previous = result[target]?.[field];
+		if (previous !== undefined && previous !== value) throw new Error(`第 ${line} 行的 ${target} ${field} 重複且內容不同`);
+		result[target] = { ...result[target], [field]: value };
+	};
+	for (const [index, raw] of document.split(/\r\n?|\n/).entries()) {
+		let line = raw.trim().replace(/^(?:#{1,6}\s+|[-*]\s+)/, "");
+		if (!line || /^(?:`{3,}|~{3,})/.test(line)) continue;
+		if (/^\*\*.+[:：].+\*\*$/.test(line) && !/^\*\*[^:：]+\*\*\s*[:：]/.test(line)) line = line.slice(2, -2);
+		const match = line.match(
+			/^(?:(PayPal|Wise|ether\.fi|Polymarket)\s+)?(?:\*\*|__)?(身分證字號|使用者代號|Username|帳號|電子郵件|Email|密碼|Password|錢包地址|Wallet Address|地址)(?:\*\*|__)?\s*[:：]\s*(.*)$/i
+		);
+		const next = headings.find(([, pattern]) => pattern.test(line.replace(/^(?:\*\*|__)/, "")));
+		if (pending && (match || next)) throw new Error(`第 ${pending.line} 行的 ${pending.bank} ${pending.field} 沒有內容`);
+		if (pending) {
+			assign(pending.bank, pending.field, raw, index + 1);
+			pending = undefined;
+			continue;
+		}
 		if (next) bank = next[0];
-		if (!bank) continue;
-		const match = line.match(/^(?:(?:PayPal|Wise|ether\.fi|Polymarket)\s+)?(身分證字號|使用者代號|Username|密碼|Password|錢包地址|Wallet Address)\s*[:：]\s*(.+)$/i);
-		if (!match) continue;
-		const value = match[2].trim().replace(/^(`|")(.+)\1$/, "$2");
-		const field = match[1] === "身分證字號" ? "identity" : /密碼|password/i.test(match[1]) ? "password" : /錢包|address/i.test(match[1]) ? "address" : "username";
-		result[bank] = { ...result[bank], [field]: value };
+		if (!bank || !match) continue;
+		const label = match[2];
+		const field = label === "身分證字號" ? "identity" : /^(密碼|password)$/i.test(label) ? "password" : /^(錢包地址|Wallet Address|地址)$/i.test(label) ? "address" : "username";
+		if (field === "address" && bank !== "polymarket") continue;
+		if (match[3]) assign(bank, field, match[3], index + 1);
+		else pending = { bank, field, line: index + 1 };
 	}
+	if (pending) throw new Error(`第 ${pending.line} 行的 ${pending.bank} ${pending.field} 沒有內容`);
 	return credentialsSchema.parse(result);
 }
