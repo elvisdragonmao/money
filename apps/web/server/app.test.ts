@@ -571,6 +571,11 @@ test("imports an existing ether.fi passkey into the encrypted vault without expo
 	assert.equal(credentials.etherfi?.passkey?.rpId, "ether.fi");
 	assert.equal(credentials.etherfi?.passkey?.discoverable, true);
 	assert.equal(credentials.etherfi?.username, "test@example.invalid");
+	const paypal = { ...passkey, rpId: "www.paypal.com", userHandle: Buffer.alloc(88, 65).toString("base64url") };
+	const both = parseCredentials(`PayPal Username: test@example.invalid\n${JSON.stringify(paypal, null, 2)}\netherfi:\n${JSON.stringify(passkey, null, 2)}`);
+	assert.equal(both.paypal?.passkey?.rpId, "www.paypal.com");
+	assert.equal(both.paypal?.passkey?.userHandle, paypal.userHandle);
+	assert.equal(both.etherfi?.passkey?.rpId, "ether.fi");
 	assert.throws(() => parseCredentials(`etherfi:\n${JSON.stringify({ ...passkey, rpId: "untrusted.invalid" }, null, 2)}`), /Passkey 匯出資料格式無效/);
 	assert.throws(() => parseCredentials(`etherfi:\n${JSON.stringify({ ...passkey, keyValue: "invalid-private-key" }, null, 2)}`), /Passkey 匯出資料格式無效/);
 	const vault = openVault(":memory:");

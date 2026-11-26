@@ -37,6 +37,9 @@ try {
 	try {
 		const previous = vault.credentials(key);
 		for (const bank of Object.keys(credentials) as (keyof typeof credentials)[]) {
+			const oldPasskey = previous[bank]?.passkey;
+			const passkey = credentials[bank]?.passkey;
+			if (passkey && oldPasskey?.credentialId === passkey.credentialId) passkey.counter = Math.max(passkey.counter, oldPasskey.counter);
 			previous[bank] = { ...previous[bank], ...credentials[bank] };
 		}
 		vault.store(key, previous);

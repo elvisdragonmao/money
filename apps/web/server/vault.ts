@@ -17,7 +17,7 @@ const passkeySchema = z.object({
 			return key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1";
 		} catch { return false; }
 	}, "Passkey 私鑰格式無效"),
-	rpId: z.literal("ether.fi"),
+	rpId: z.enum(["ether.fi", "www.paypal.com"]),
 	counter: z.coerce.number().int().min(0).max(0xffffffff),
 	discoverable: z.enum(["true", "false"]).transform(value => value === "true").or(z.boolean()),
 	userHandle: z.string().regex(/^[A-Za-z0-9_=-]+$/).max(1024)
@@ -111,10 +111,16 @@ export function openVault(path: string) {
 export function parseCredentials(document: string) {
 	if (document.trimStart().startsWith("{")) return credentialsSchema.parse(JSON.parse(document));
 	const result: BankCredentialMap = {};
-	const passkeyBlock = document.match(/^ether\.?fi\s*[:：]\s*\r?\n(\{[\s\S]*?^\s*\})/mi);
-	if (passkeyBlock) {
-		try { result.etherfi = { passkey: passkeySchema.parse(JSON.parse(passkeyBlock[1])) }; }
-		catch { throw new Error("ether.fi Passkey 匯出資料格式無效"); }
+	for (const block of document.matchAll(/^\s*\{[\s\S]*?^\s*\}/gm)) {
+		let raw: unknown;
+		try { raw = JSON.parse(block[0]); } catch { continue; }
+		if (!raw || typeof raw !== "object" || !("credentialId" in raw)) continue;
+		let passkey;
+		try { passkey = passkeySchema.parse(raw); }
+		catch { throw new Error("Passkey 匯出資料格式無效"); }
+		const target = passkey.rpId === "www.paypal.com" ? "paypal" : "etherfi";
+		if (result[target]?.passkey) throw new Error(`${target} 有多個 Passkey，請只保留要使用的憑證`);
+		result[target] = { ...result[target], passkey };
 	}
 	const headings: [BankId, RegExp][] = [
 		["cathay", /^國泰/],

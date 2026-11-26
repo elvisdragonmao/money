@@ -129,7 +129,17 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 	const reportAccess = page.getByRole("link", { name: /^(Transactions|交易活動|交易記錄|交易紀錄|Reports|報表)$/i }).filter({ visible: true });
 	const exportButton = page.getByRole("button", { name: /^(Export|匯出|下載報表|下載交易紀錄)$/i }).filter({ visible: true });
 	const entry = provider === "paypal" ? "https://www.paypal.com/reports/accountStatements" : provider === "etherfi" ? "https://www.ether.fi/app/cash/transaction-history" : undefined;
-	if (entry) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
+	if (entry && new URL(page.url()).pathname !== new URL(entry).pathname && !(await login.count())) await page.goto(entry, { waitUntil: "domcontentloaded", timeout: 15_000 });
+	if (provider === "paypal") {
+		progress?.("login_form_waiting", { expected: "Passkey 登入完成，或載入遮罩關閉、登入欄位可操作", observed: "等待 PayPal 完成登入方式選擇" });
+		await page.waitForFunction(() => {
+			const password = document.querySelector<HTMLInputElement>("#password");
+			if (!password || !password.getClientRects().length) return true;
+			const masks = [...document.querySelectorAll(".transitioning.spinner,.transitioning.spinnerWithLockIcon")];
+			return !masks.some(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden") && !password.disabled;
+		}, undefined, { timeout: 60000 });
+		progress?.("login_form_ready", { expected: "登入頁就緒或已進入帳務頁面", observed: "PayPal 已結束登入方式選擇" });
+	}
 	await login
 		.first()
 		.or(exportButton.first())

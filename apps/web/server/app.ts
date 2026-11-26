@@ -262,7 +262,7 @@ export async function createApp(config: {
 		let unattendedKey: Buffer | undefined;
 		const unattendedController = new AbortController();
 		try {
-			if (!tracking && selected.includes("etherfi")) {
+			if (!tracking && selected.some(bank => ["etherfi", "paypal", "wise"].includes(bank))) {
 				const session = [...unlocked.entries()].find(([owner]) => active(owner));
 				const password = typeof config.password === "function" ? config.password() : config.password;
 				unattendedKey = session ? Buffer.from(session[1].key) : password ? await vault.unlock(password) : undefined;
@@ -280,7 +280,7 @@ export async function createApp(config: {
 					step("start");
 					const requested = scope.range?.mode === "custom" ? `${scope.range.start} ～ ${scope.range.end}` : { all: "全部可查紀錄", week: "本週", month: "本月" }[scope.range?.mode ?? "all"];
 					step("range_requested", { expected: "本次要求的匯入範圍", observed: requested + "（臺北時間）" });
-					const verification = tracking?.verify(bank, step) ?? (bank === "etherfi" && unattendedKey ? {
+					const verification = tracking?.verify(bank, step) ?? (["etherfi", "paypal", "wise"].includes(bank) && unattendedKey ? {
 						signal: unattendedController.signal, step, oauthRedirectUrl: `${config.origin}/api/oauth/etherfi/callback`,
 						credentials: () => vault.credentials(unattendedKey!)[bank],
 						saveCredentials: credentials => {

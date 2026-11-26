@@ -1,6 +1,7 @@
 import { access, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
+import { installSavedPasskey } from "./passkey.ts";
 import { readEtherfiMcp } from "./etherfiMcp.ts";
 import { readDigitalReport, readPolymarket } from "./digitalSources.ts";
 import { continueBankVerification, preparePostLogin, loginAtBank, trustedBankUrl, unexpectedBankScreen } from "./bankLogin.ts";
@@ -68,6 +69,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 		progress = (step, evidence) => { if (step === "screen_unexpected") unexpected = true; reportStep?.(step, evidence); };
 		let context: BrowserContext | undefined;
 		let browser;
+		let removePasskey: (() => Promise<void>) | undefined;
 		const cancel = () => void context?.close().catch(() => {});
 		try {
 			progress?.("browser_open");
@@ -95,9 +97,21 @@ export function browserBankReader(directory: string, executablePath: string, con
 			context.pages().forEach(observeDialogs);
 			context.on("page", observeDialogs);
 			const page = context.pages()[0] ?? (await context.newPage());
+			if (bank === "paypal") {
+				const credentials = verification?.credentials?.();
+				const passkey = credentials?.passkey;
+				if (passkey) {
+					if (passkey.rpId !== "www.paypal.com" || !verification?.saveCredentials) return { status: "error", detail: "PayPal Passkey 網域或憑證儲存狀態不符", requiresAuthorization: true };
+					removePasskey = await installSavedPasskey(page, passkey, counter => {
+						passkey.counter = Math.max(passkey.counter, counter);
+						verification.saveCredentials!({ ...credentials, passkey });
+						progress?.("passkey_requested", { expected: "PayPal 既有 Passkey、官方驗證請求", observed: "已使用儲存的 Passkey 回應驗證並加密保存計數" });
+					});
+				}
+			}
 			if (bank === "chinatrust") await page.setViewportSize({ width: 1440, height: 1000 });
 			if (report) {
-				await page.goto(bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
+				await page.goto(bank === "paypal" ? "https://www.paypal.com/reports/accountStatements" : bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
 				if (trustedBankUrl(bank, page.url())) progress?.("portal_ready");
 				const result = await readDigitalReport(page, bank, verification, progress, range);
 				if ("statement" in result) {
@@ -313,8 +327,11 @@ export function browserBankReader(directory: string, executablePath: string, con
 					}
 				}
 			}
-			await context?.close().catch(() => {});
-			await browser?.close().catch(() => {});
+			try { await removePasskey?.(); }
+			finally {
+				await context?.close().catch(() => {});
+				await browser?.close().catch(() => {});
+			}
 		}
 	};
 }
