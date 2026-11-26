@@ -3,6 +3,7 @@ import { reapplyRules } from "@/features/review/reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@em-money/core/funding";
 import { resolveSubcategory } from "@em-money/core/categories";
+import DayMealTimeline from "./DayMealTimeline";
 import CategoryFields from "@/ui/CategoryFields";
 import { usePageSize } from "@/ui/hooks/usePageSize";
 import { investmentLabels } from "@em-money/core/investments";
@@ -811,6 +812,7 @@ function ReviewEditor({
 						}}
 					/>
 				)}
+				{(categoryValue === "餐飲" || row.category === "餐飲") && row.kind !== "income" && <DayMealTimeline data={data} row={row} />}
 
 				{merchant && (
 					<Field label="結帳方式">
