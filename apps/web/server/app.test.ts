@@ -1683,3 +1683,118 @@ test("links resale purchases, fees and sales without treating them as reimbursem
 	assert.equal(legacy.flow?.kind, "advance");
 	assert.equal(legacy.row.kind, "advance");
 });
+
+test("credits imported ATM withdrawals to cash once without duplicating bank debits", async () => {
+	const { recognizeOwnTransfers } = await import("../src/data/ownTransfers.ts");
+	const { balanceFor, totals, assetSummary } = await import("../src/data/model.ts");
+	const { flowBalances } = await import("../src/features/flows/fundFlows.ts");
+	const data = emptyWorkspace();
+	data.accounts.push({ id: "bank", name: "個人帳戶", type: "銀行帳戶", source: "chinatrust", currency: "TWD", balance: 9000, tone: "blue" });
+	const withdrawal = {
+		id: "atm",
+		date: "2026-11-27",
+		time: "12:34",
+		account: "bank",
+		amount: 1000,
+		name: "現金提 · ＡＴＭ",
+		bankFields: { 摘要: "現金提", 備註: "ＡＴＭ" },
+		kind: "expense" as const,
+		status: "pending" as const,
+		externalKey: "atm"
+	};
+	data.transactions = [withdrawal];
+	const recognized = recognizeOwnTransfers(data);
+	assert.equal(recognized.transactions[0].kind, "expense");
+	assert.equal(recognized.transactions[0].status, "pending");
+	assert.equal(recognized.transactions[0].peer?.account, "cash");
+	assert.equal(recognized.transactions[0].flowLink?.side, "pair");
+	assert.equal(balanceFor(data.accounts[0], recognized.transactions), 1000);
+	assert.equal(balanceFor(data.accounts[1], recognized.transactions), 9000);
+	assert.equal(assetSummary(recognized).cash, 10000);
+	assert.equal(flowBalances(recognized, recognized.flowCases!).get(recognized.flowCases![0].id)?.in, 1000);
+	assert.deepEqual(recognizeOwnTransfers(recognized), recognized);
+	const confirmed = { ...recognized, transactions: recognized.transactions.map(row => ({ ...row, status: "done" as const })) };
+	assert.equal(balanceFor(data.accounts[0], confirmed.transactions), 1000);
+	assert.equal(totals(confirmed.transactions, confirmed.accounts, confirmed.flowCases).expense, 0);
+	assert.equal(
+		balanceFor(data.accounts[0], [...confirmed.transactions, { id: "meal", name: "餐費", date: withdrawal.date, account: "cash", amount: 150, kind: "expense", status: "done", manual: true }]),
+		850
+	);
+	assert.equal(
+		balanceFor(
+			data.accounts[0],
+			recognized.transactions.map(row => ({ ...row, skip: true }))
+		),
+		0
+	);
+	assert.equal(
+		balanceFor(
+			data.accounts[0],
+			recognized.transactions.map(row => ({ ...row, flowLink: undefined, peer: undefined, unlinkedFlow: true }))
+		),
+		0
+	);
+	const changed = recognizeOwnTransfers({ ...recognized, transactions: recognized.transactions.map(row => ({ ...row, amount: 2000 })) });
+	assert.equal(balanceFor(data.accounts[0], changed.transactions), 2000);
+	assert.equal(changed.flowCases![0].expectedIn, 2000);
+	const imported = bankStatement({
+		accounts: [{ key: "savings", name: "銀行帳戶", currency: "TWD", balanceMinor: 900000 }],
+		transactions: [{ id: "atm-1", account: "savings", date: "2026-11-27", memo: "CD提款 · ATM", amountMinor: -100000 }]
+	});
+	const first = importStatement(emptyWorkspace(), "taishin", imported).data;
+	const repeat = importStatement(first, "taishin", imported).data;
+	assert.equal(
+		balanceFor(
+			first.accounts.find(a => a.id === "cash")!,
+			first.transactions
+		),
+		1000
+	);
+	assert.equal(repeat.flowCases!.length, 1);
+	assert.equal(repeat.transactions.length, 1);
+});
+
+test("does not confuse excluded accounts, wallet withdrawals or withdrawal fees with personal cash", async () => {
+	const { recognizeOwnTransfers } = await import("../src/data/ownTransfers.ts");
+	const data = emptyWorkspace();
+	data.accounts.push(
+		{ id: "bank", name: "銀行", type: "銀行帳戶", source: "post", currency: "TWD", balance: 10000, tone: "blue" },
+		{ id: "mom", name: "存簿4500", type: "銀行帳戶", source: "post", currency: "TWD", balance: 50000, excludeFromAssets: true, tone: "blue" }
+	);
+	const base = { date: "2026-11-27", amount: 1000, kind: "expense" as const, status: "pending" as const, account: "bank", name: "跨行提款" };
+	data.transactions = [
+		{ ...base, id: "mom", account: "mom" },
+		{ ...base, id: "fee", name: "跨行提款手續費" },
+		{ ...base, id: "deposit", name: "現金存款", kind: "income" },
+		{ ...base, id: "wallet", name: "LINE Pay 提領", kind: "income" },
+		{ ...base, id: "crypto", name: "ether.fi withdrawal", investmentAction: "withdrawal" },
+		{ ...base, id: "waiting", status: "waiting" },
+		{ ...base, id: "rejected", unlinkedFlow: true },
+		{ ...base, id: "manual", manual: true },
+		{ ...base, id: "refund", name: "提款沖正" }
+	];
+	const result = recognizeOwnTransfers(data);
+	assert.equal(result.flowCases!.length, 0);
+	assert.deepEqual(result.transactions, data.transactions);
+	const fx = { ...data, accounts: data.accounts.map(a => (a.id === "bank" ? { ...a, currency: "USD" as const } : a)), transactions: [{ ...base, id: "foreign" }] };
+	assert.equal(recognizeOwnTransfers(fx).flowCases!.length, 0);
+});
+
+test("resolves automatic food subcategories only from valid local transaction times", async () => {
+	const { automaticMeal, resolveSubcategory } = await import("../src/data/categories.ts");
+	for (const [time, meal] of [
+		["04:59", "宵夜"],
+		["05:00", "早餐"],
+		["09:59:59", "早餐"],
+		["10:00", "午餐"],
+		["14:00", "點心"],
+		["17:00", "晚餐"],
+		["21:00", "宵夜"]
+	])
+		assert.equal(automaticMeal(time), meal);
+	assert.equal(automaticMeal(undefined), undefined);
+	assert.equal(automaticMeal("25:00"), undefined);
+	assert.equal(resolveSubcategory("餐飲", "auto", "12:00"), "午餐");
+	assert.equal(resolveSubcategory("餐飲", "飲料", "12:00"), "飲料");
+	assert.equal(resolveSubcategory("交通", "auto", "12:00"), undefined);
+});

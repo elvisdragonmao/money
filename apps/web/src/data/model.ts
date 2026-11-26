@@ -6,7 +6,7 @@ import { syncTraceSchema } from "./syncJob.ts";
 
 export const mcpPermissionSchema = z.enum(["read", "record", "review", "sync"]);
 
-export const categories = ["餐飲", "交通", "日用", "訂閱", "學習", "購物", "轉賣", "工作收入", "信用卡回饋", "投資", "其他"] as const;
+export const categories = ["餐飲", "交通", "日用", "繳稅", "電話費", "冷氣費", "訂閱", "學習", "購物", "轉賣", "工作收入", "信用卡回饋", "投資", "其他"] as const;
 export const meals = ["早餐", "午餐", "晚餐", "宵夜", "點心"] as const;
 export const currencies = ["TWD", "USD", "USDC", "EUR", "JPY"] as const;
 export const statusLabels = { pending: "待核對", waiting: "等待入帳", done: "已核對" };
@@ -87,6 +87,7 @@ export const transactionSchema = z.object({
 	status: z.enum(["pending", "waiting", "done"]),
 	category: z.enum(categories).optional(),
 	subcategory: z.string().trim().min(1).max(64).optional(),
+	autoSubcategory: z.boolean().optional(),
 	meal: z.enum(meals).optional(),
 	review: z.enum(["category", "transfer", "advance", "meal", "match", "invoice"]).optional(),
 	raw: z.string().optional(),
@@ -274,7 +275,10 @@ export function outstanding(rows: Transaction[], advance: Transaction) {
 }
 export function balanceFor(account: Account, rows: Transaction[]) {
 	return rows.reduce((balance, row) => {
-		if (!row.manual || row.status !== "done" || row.skip || row.externalCurrency) return balance;
+		if (row.skip || row.externalCurrency || row.status === "waiting") return balance;
+		// Imported bank balances already include the debit. Only credit its cash leg.
+		if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id) return balance + row.peer.amount;
+		if (!row.manual || row.status !== "done") return balance;
 		if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
 		if (row.account !== account.id) return balance;
 		return balance + (row.kind === "income" || row.kind === "repayment" ? row.amount : -row.amount);
@@ -328,7 +332,14 @@ export function applyRule(row: Transaction, rules: Rule[]) {
 					: undefined
 			: (match.subcategory ?? (match.category === row.category ? row.subcategory : undefined));
 	const meal = match.category !== "餐飲" ? undefined : match.applySubcategory ? (meals.includes(child as (typeof meals)[number]) ? (child as (typeof meals)[number]) : undefined) : row.meal;
-	return { ...row, name: match.name || row.name, category: match.category, subcategory: child, meal };
+	return {
+		...row,
+		...(row.autoSubcategory && (match.category !== "餐飲" || match.applySubcategory) ? { autoSubcategory: false } : {}),
+		name: match.name || row.name,
+		category: match.category,
+		subcategory: child,
+		meal
+	};
 }
 export function transactionStatus(row: Transaction) {
 	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";

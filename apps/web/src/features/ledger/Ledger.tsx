@@ -98,7 +98,7 @@ export default function Ledger({
 	useEffect(() => {
 		if (!fullHistory.current) return;
 		const dates = transactions
-			.filter(row => !accountId || row.account === accountId)
+			.filter(row => !accountId || row.account === accountId || row.peer?.account === accountId)
 			.map(row => row.date)
 			.sort();
 		if (!dates.length) return;

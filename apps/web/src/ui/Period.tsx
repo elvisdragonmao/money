@@ -34,7 +34,12 @@ function shift(period: Period, direction: number): Period {
 	const days = direction * duration(period);
 	return { ...period, start: dateOffset(period.start, days), end: dateOffset(period.end, days) };
 }
-export function recentPeriod(length: "week" | 3 | 6, today: string): Period {
+export function recentPeriod(length: "week" | 3 | 6 | 12, today: string): Period {
+	if (length === 12) {
+		const [year, month, day] = today.split("-").map(Number);
+		const lastDay = new Date(Date.UTC(year - 1, month, 0)).getUTCDate();
+		return { start: new Date(Date.UTC(year - 1, month - 1, Math.min(day, lastDay))).toISOString().slice(0, 10), end: today, mode: "custom" };
+	}
 	const start =
 		length === "week"
 			? dateOffset(today, -6)
@@ -129,6 +134,7 @@ export function PeriodPicker() {
 								近 {months} 月
 							</Button>
 						))}
+						<Button onClick={() => apply(recentPeriod(12, today))}>近一年</Button>
 					</div>
 					<div className="segmented">
 						<button

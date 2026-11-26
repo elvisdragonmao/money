@@ -106,7 +106,14 @@ export function summarizeFlow(flow: FundFlow, balances: Map<string, { receive: n
 export function flowBalances(data: Workspace, flows: FundFlow[]) {
 	const balances = new Map<string, { receive: number; purchase: number; out: number; in: number }>();
 	for (const row of data.transactions) {
-		if (!completed(row) || row.externalCurrency) continue;
+		const importedCash =
+			!row.manual &&
+			!row.skip &&
+			row.status !== "waiting" &&
+			!row.unlinkedFlow &&
+			row.flowLink?.side === "pair" &&
+			data.accounts.some(account => account.id === row.peer?.account && account.type === "現金");
+		if ((!completed(row) && !importedCash) || row.externalCurrency) continue;
 		const link = linkOf(row, flows);
 		if (!link) continue;
 		const paid = balances.get(link.id) ?? { receive: 0, purchase: 0, out: 0, in: 0 };

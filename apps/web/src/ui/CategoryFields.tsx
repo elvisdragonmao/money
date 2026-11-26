@@ -14,8 +14,14 @@ export default function CategoryFields({ category, subcategory, onChange }: { ca
 				</Select>
 			</Field>
 			<Field label="子分類">
-				<Select name="subcategory" value={options.includes(subcategory ?? "") ? subcategory : ""} disabled={!category} onChange={event => onChange(category, event.target.value || undefined)}>
+				<Select
+					name="subcategory"
+					value={options.includes(subcategory ?? "") || (category === "餐飲" && subcategory === "auto") ? subcategory : ""}
+					disabled={!category}
+					onChange={event => onChange(category, event.target.value || undefined)}
+				>
 					<option value="">未指定</option>
+					{category === "餐飲" && <option value="auto">自動判斷</option>}
 					{options.map(value => (
 						<option key={value}>{value}</option>
 					))}

@@ -1,8 +1,8 @@
 import { reapplyRules } from "./reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@/data/funding";
+import { resolveSubcategory } from "@/data/categories";
 import CategoryFields from "@/ui/CategoryFields";
-import { subcategories } from "@/data/categories";
 import { usePageSize } from "@/ui/usePageSize";
 import { investmentLabels } from "@/data/investments";
 import { flowsFor, linkOf } from "@/features/flows/fundFlows";
@@ -470,7 +470,9 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 																	update(current => ({
 																		...current,
 																		transactions: current.transactions.map(item =>
-																			id && item.flowLink?.id === id ? { ...item, flowLink: undefined, unlinkedFlow: true, review: "category" as const } : item
+																			id && item.flowLink?.id === id
+																				? { ...item, peer: item.flowLink?.side === "pair" ? undefined : item.peer, flowLink: undefined, unlinkedFlow: true, review: "category" as const }
+																				: item
 																		),
 																		flowCases: current.flowCases?.filter(flow => flow.id !== id || !flow.automatic)
 																	}));
@@ -581,7 +583,7 @@ function ReviewEditor({
 	onSave: (row: Transaction, message: string, rule?: Rule, flow?: FundFlow) => void;
 }) {
 	const [categoryValue, setCategoryValue] = useState(row.category);
-	const [subcategoryValue, setSubcategoryValue] = useState(row.subcategory ?? row.meal);
+	const [subcategoryValue, setSubcategoryValue] = useState(row.autoSubcategory ? "auto" : (row.subcategory ?? row.meal));
 	const [error, setError] = useState("");
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [remember, setRemember] = useState(false);
@@ -597,7 +599,7 @@ function ReviewEditor({
 		const fields = new FormData(form);
 		const category = fields.has("category") ? fields.get("category") || undefined : row.category;
 		const child = fields.has("subcategory") ? String(fields.get("subcategory") ?? "") : (row.subcategory ?? row.meal);
-		const subcategory = category && subcategories[String(category)]?.includes(child ?? "") ? child || undefined : undefined;
+		const subcategory = resolveSubcategory(category as string | undefined, child, row.time);
 		const meal = category === "餐飲" && meals.includes(subcategory as Transaction["meal"] & string) ? subcategory : undefined;
 		const name = String(fields.get("name") ?? row.name);
 		if (confirm && pending && fields.has("counterparty") && !String(fields.get("counterparty")).trim()) {
@@ -622,6 +624,7 @@ function ReviewEditor({
 			name,
 			category,
 			subcategory,
+			autoSubcategory: category === "餐飲" && child === "auto",
 			meal,
 			memo: String(fields.get("memo") ?? row.memo ?? ""),
 			peer,
@@ -807,7 +810,7 @@ function ReviewEditor({
 							</Field>
 							{categoryValue === "餐飲" && (
 								<label className="check-label">
-									<Checkbox name="ruleSubcategory" defaultChecked={existingRule?.applySubcategory} disabled={!subcategoryValue} />
+									<Checkbox name="ruleSubcategory" defaultChecked={existingRule?.applySubcategory} disabled={!subcategoryValue || subcategoryValue === "auto"} />
 									固定套用子分類
 								</label>
 							)}

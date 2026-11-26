@@ -1,6 +1,7 @@
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@/data/funding";
 import { useAutoSave } from "@/ui/useAutoSave";
+import { resolveSubcategory } from "@/data/categories";
 import CategoryFields from "@/ui/CategoryFields";
 import { useId, useState } from "react";
 import { type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@/data/model";
@@ -75,7 +76,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 	const [mode, setMode] = useState<Mode>(advance ? "income" : (existing?.kind ?? "expense"));
 	const [accountId, setAccountId] = useState(existing?.account ?? editableAccounts[0]?.id ?? "");
 	const [category, setCategory] = useState<Category | undefined>(existing ? existing.category : "其他");
-	const [meal, setMeal] = useState<string | undefined>(existing?.subcategory ?? existing?.meal);
+	const [meal, setMeal] = useState<string | undefined>(existing?.autoSubcategory ? "auto" : (existing?.subcategory ?? existing?.meal));
 	const [person, setPerson] = useState(existing?.counterparty ?? "");
 	const [merchant, setMerchant] = useState("");
 	const [name, setName] = useState(existing?.name ?? (advance ? `${advance.name}回款` : ""));
@@ -134,17 +135,20 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const save = auto && onPatch ? onPatch : onSave;
 		const amount = imported && existing ? existing.amount : Number(form.get("amount"));
 		const date = imported && existing ? existing.date : String(form.get("date") ?? existing?.date ?? today);
+		const time = imported ? existing?.time : String(form.get("time") ?? "") || undefined;
+		const child = resolveSubcategory(category, meal, time);
 		const row = transactionSchema.safeParse({
 			...base,
 			id: existing?.id ?? crypto.randomUUID(),
 			name,
 			date,
 			amount,
-			time: imported ? existing?.time : String(form.get("time") ?? "") || undefined,
+			time,
 			posted: imported ? existing?.posted : date,
 			category,
-			subcategory: meal,
-			meal: category === "餐飲" && meals.includes(meal as (typeof meals)[number]) ? meal : undefined,
+			subcategory: child,
+			autoSubcategory: category === "餐飲" && meal === "auto",
+			meal: category === "餐飲" && meals.includes(child as (typeof meals)[number]) ? child : undefined,
 			memo: String(form.get("memo") ?? ""),
 			manual: existing ? existing.manual : true,
 			payment: existing?.payment ?? (wallet && walletPayment[wallet.source]),
