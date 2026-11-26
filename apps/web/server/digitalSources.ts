@@ -105,14 +105,16 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 		}
 		if (!amountMinor) continue;
 		const date = rowDate(get("date", "date/time", "created on", "created", "transaction date", "日期", "時間"), provider === "wise");
+		const primary = (wiseExport ? get(incoming ? "source name" : "target name") : get("name", "description", "merchant", "merchant name", "recipient", "target name", "名稱", "交易說明")) || type || bankNames[provider];
+		const notes = [...new Set([get("reference"), get("note")].filter(Boolean))].join(" · ");
 		accounts.add(currency.data);
 		transactions.push({
 			account: currency.data,
 			id: get("transaction id", "transfer id", "id", "交易編號", "交易序號") || undefined,
 			date,
 			posted: date,
-			bankFields: Object.fromEntries(Object.entries(row).filter(([key, value]) => key.length <= 40 && value?.trim()).map(([key, value]) => [key, value.slice(0, 2000)])),
-			memo: [wiseExport ? get(incoming ? "source name" : "target name") || type : get("name", "description", "merchant", "merchant name", "recipient", "target name", "名稱", "交易說明", incoming ? "source name" : "target name") || type || bankNames[provider], get("reference"), get("note")].filter(Boolean).join(" · ").slice(0, 500),
+			bankFields: { ...Object.fromEntries(Object.entries(row).filter(([key, value]) => key.length <= 40 && value?.trim()).map(([key, value]) => [key, value.slice(0, 2000)])), 說明: primary.slice(0, 500), ...(notes ? { 備註: notes.slice(0, 1500) } : {}) },
+			memo: [primary, notes].filter(Boolean).join(" · ").slice(0, 500),
 			amountMinor
 		});
 	}
