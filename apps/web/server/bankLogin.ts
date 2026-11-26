@@ -235,7 +235,8 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 		if (!credentials.password) return false;
 		const email = field(page, bank === "paypal" ? "#email" : 'input[type=email], input[autocomplete="username"]');
 		const password = field(page, bank === "paypal" ? "#password" : "input[type=password]");
-		if (!(await enter([email], [credentials.username]))) return false;
+		if ((await email.count()) > 0 && !(await enter([email], [credentials.username]))) return false;
+		if ((await email.count()) === 0 && (await password.count()) === 0) return false;
 		if ((await password.count()) === 0) {
 			const next = bank === "paypal" ? field(page, "#btnNext") : textAction(page);
 			if ((await next.count()) !== 1) return false;
@@ -243,7 +244,7 @@ export async function loginAtBank(page: Page, bank: BankId, credentials: BankCre
 			await password.waitFor({ timeout: 9000 });
 		}
 		if (!trustedBankUrl(bank, page.url()) || !(await enter([password], [credentials.password]))) return false;
-		const submit = bank === "paypal" ? field(page, "#btnLogin") : textAction(page);
+		const submit = bank === "paypal" ? field(page, "#btnLogin") : page.getByRole("button", { name: /^(Done|Log in|登入)$/ }).filter({ visible: true });
 		if ((await submit.count()) !== 1) return false;
 		await submit.click({ timeout: 6500 });
 		verification.step?.("login_submitted");

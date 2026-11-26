@@ -51,13 +51,13 @@ export const sourceDetails: Record<string, SourceDetails> = {
 		input: "登入網路郵局，核對全部存簿帳號與餘額，讀取交易、備註與附言。續行資料會合回原交易。若出現圖形驗證，驗證視窗會開在帳本內。"
 	},
 	paypal: { period: "報表近 7 年", range: "官方交易活動報表可查近 7 年，每份最多 12 個月。", input: "透過已登入的 PayPal 網頁下載可取得的 CSV 報表。" },
-	wise: { period: "報表單次 365 天", range: "官方交易明細報表單次最多 365 天。", input: "從 Wise 網頁下載目前篩選結果的 CSV。登入可能要求簡訊及新裝置郵件核准，匯出時可能需要再次驗證。" },
+	wise: { period: "過去 1 年 · 最多 10,000 筆", range: "已核對交易匯出頁：過去一年，最多 10,000 筆；較早歷史需手動匯入。", input: "從 Wise 網頁下載目前篩選結果的 CSV。登入可能要求簡訊及新裝置郵件核准，匯出時可能需要再次驗證。" },
 	etherfi: {
 		period: "上限待驗證",
 		range: "網頁可選 3 個月、6 個月或自訂報表區間，自訂上限待驗證。",
 		input: "使用設定的電子郵件登入 ether.fi Cash，並在驗證視窗輸入郵件中的六碼登入驗證碼，再下載交易 CSV。"
 	},
-	polymarket: { period: "上限待驗證", range: "依 API 回傳的歷史紀錄分頁讀取，最早日期依錢包而異。", input: "使用公開錢包地址呼叫 Polymarket Data API，只同步入金與出金。" },
+	polymarket: { period: "完整歷史", range: "指定 start=1 查詢全部歷史，沿游標讀取至分頁結束；實際最早日期依錢包而異。", input: "使用公開錢包地址呼叫 Polymarket Data API，只同步入金與出金。" },
 	jkpay: { period: "約 2 年，待驗證", range: "App 的篩選說明標示近 2 年，實際上限待登入驗證。", input: "個人交易紀錄可在街口支付 App 查詢。目前沒有接入可讀取個人交易的同步程式。" },
 	ipass: { period: "App 近 1 年", range: "官方提供近 1 年免費查詢，較早紀錄可另外向一卡通申請。", input: "電支帳戶明細可在 iPASS MONEY App 查詢。目前沒有接入同步程式。" }
 };

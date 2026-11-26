@@ -580,3 +580,13 @@ test("imports an existing ether.fi passkey into the encrypted vault without expo
 	try { vault.store(key, credentials); assert.deepEqual(vault.credentials(key), credentials); }
 	finally { key.fill(0); vault.close(); }
 });
+
+test("reads Wise transfer exports with account-side fees and original notes", async () => {
+	const { parseReport } = await import("./digitalSources.ts");
+	const csv = 'ID,Status,Direction,Created on,Source fee amount,Source fee currency,Target fee amount,Target fee currency,Source name,Source amount (after fees),Source currency,Target name,Target amount (after fees),Target currency,Reference,Note\ntransfer-out,COMPLETED,OUT,2026-06-07 02:34:58,1.13,USD,0,USD,Me,563.87,USD,Friend,563.87,USD,Invoice A,Website\ntransfer-in,COMPLETED,IN,2026-06-06 19:42:06,0,EUR,0,USD,Client,500,EUR,Me,560,USD,Invoice B,Final payment';
+	const result = parseReport("wise", csv);
+	assert.deepEqual(result.transactions.map(row => [row.account, row.amountMinor]), [["USD", -56500], ["USD", 56000]]);
+	assert.equal(result.transactions[0].memo, "Friend · Invoice A · Website");
+	assert.equal(result.transactions[1].memo, "Client · Invoice B · Final payment");
+	assert.equal(result.transactions[0].bankFields?.["source fee amount"], "1.13");
+});

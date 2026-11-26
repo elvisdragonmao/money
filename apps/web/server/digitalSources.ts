@@ -83,18 +83,26 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 		const get = (...keys: string[]) => keys.map(key => row[key]?.trim()).find(Boolean) ?? "";
 		const status = get("status", "交易狀態", "狀態");
 		if (/^(pending|cancelled|canceled|declined|failed|waiting|待處理|取消|失敗|待核准)$/i.test(status)) continue;
-		const currencyText = get("currency", "幣別", "貨幣", "fee currency", "source currency").toUpperCase();
+		const incoming = provider === "wise" && get("direction").toUpperCase() === "IN";
+		const wiseExport = provider === "wise" && "source amount (after fees)" in row;
+		const currencyText = (wiseExport ? get(incoming ? "target currency" : "source currency") : get("currency", "幣別", "貨幣", "fee currency", "source currency")).toUpperCase();
 		const currency = accountCurrency.safeParse(currencyText);
 		if (!currency.success) throw new Error("報表包含無法辨識或未支援的幣別");
 		const type = get("direction", "type", "transaction type", "類型", "交易類型");
-		const minorText = normalize(get(provider === "paypal" ? "net" : "amount", "net amount", "金額", "淨額", "transaction amount"));
+		const minorText = normalize(wiseExport ? get(incoming ? "target amount (after fees)" : "source amount (after fees)") : get(provider === "paypal" ? "net" : "amount", "net amount", "金額", "淨額", "transaction amount"));
 		if (!/^[+-]?\d+(?:\.\d+)?$/.test(minorText)) throw new Error("無法辨識報表的金額格式");
 		let sign = minorText.startsWith("-") ? -1 : minorText.startsWith("+") ? 1 : 0;
 		if (provider === "paypal") sign ||= 1;
 		if (/^(in|incoming|credit|received|deposit|入金|收入|存入)$/i.test(type)) sign = 1;
 		if (/^(out|outgoing|debit|sent|withdrawal|card purchase|card payment|spend|支出|出金)$/i.test(type)) sign = -1;
 		if (!sign) throw new Error("報表缺少可以驗證的收支方向");
-		const amountMinor = Math.round(Math.abs(Number(minorText)) * 100) * sign;
+		let amountMinor = Math.round(Math.abs(Number(minorText)) * 100) * sign;
+		if (wiseExport) {
+			const feeText = normalize(get(incoming ? "target fee amount" : "source fee amount") || "0");
+			const feeCurrency = get(incoming ? "target fee currency" : "source fee currency").toUpperCase();
+			if (!/^\d+(?:\.\d+)?$/.test(feeText) || (Number(feeText) && feeCurrency !== currencyText)) throw new Error("Wise 手續費幣別或金額無法核對");
+			amountMinor -= Math.round(Number(feeText) * 100);
+		}
 		if (!amountMinor) continue;
 		const date = rowDate(get("date", "date/time", "created on", "created", "transaction date", "日期", "時間"), provider === "wise");
 		accounts.add(currency.data);
@@ -103,7 +111,8 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 			id: get("transaction id", "transfer id", "id", "交易編號", "交易序號") || undefined,
 			date,
 			posted: date,
-			memo: get("name", "description", "merchant", "merchant name", "reference", "recipient", "target name", "名稱", "交易說明") || type || bankNames[provider],
+			bankFields: Object.fromEntries(Object.entries(row).filter(([key, value]) => key.length <= 40 && value?.trim()).map(([key, value]) => [key, value.slice(0, 2000)])),
+			memo: [wiseExport ? get(incoming ? "source name" : "target name") || type : get("name", "description", "merchant", "merchant name", "recipient", "target name", "名稱", "交易說明", incoming ? "source name" : "target name") || type || bankNames[provider], get("reference"), get("note")].filter(Boolean).join(" · ").slice(0, 500),
 			amountMinor
 		});
 	}
@@ -111,7 +120,8 @@ export function parseReport(provider: ReportProvider, contents: string): BankSta
 	return bankStatement({ accounts: [...accounts].map(currency => ({ key: currency, name: `${bankNames[provider]} ${currency}`, currency, type: "電子支付" })), transactions });
 }
 
-export async function readDigitalReport(page: Page, provider: ReportProvider, verification?: Verification, progress?: SyncStepReporter): Promise<BankOutcome> {
+export async function readDigitalReport(page: Page, provider: ReportProvider, verification?: Verification, progress?: SyncStepReporter, range: SyncRange = { mode: "all" }): Promise<BankOutcome> {
+	if (provider === "wise") return readWiseReport(page, verification, progress, range);
 	if (!trustedBankUrl(provider, page.url())) return { status: "error", detail: "網站導向未驗證的網址" };
 	const login = page.locator("input[type=password]:visible, input[type=email]:visible, input[name=email]:visible, #email:visible");
 	const reportAccess = page.getByRole("link", { name: /^(Transactions|交易活動|交易記錄|交易紀錄|Reports|報表)$/i }).filter({ visible: true });
@@ -185,5 +195,52 @@ export async function readDigitalReport(page: Page, provider: ReportProvider, ve
 	const statement = parseReport(provider, await readFile(await file.path(), "utf8"));
 	const dates = statement.transactions.map(row => row.date).sort();
 	progress?.("statement_period", { expected: "官方報表的實際交易日期與筆數", observed: `${dates[0]} ～ ${dates.at(-1)} · ${statement.transactions.length} 筆` });
+	return { statement };
+}
+
+async function readWiseReport(page: Page, verification: Verification | undefined, progress: SyncStepReporter | undefined, range: SyncRange): Promise<BankOutcome> {
+	if (!trustedBankUrl("wise", page.url())) return { status: "error", detail: "Wise 網址不符" };
+	const transactions = page.getByRole("link", { name: "Transactions", exact: true });
+	const back = page.getByRole("button", { name: "Log back in", exact: true });
+	const password = page.locator("input[type=password]:visible");
+	await back.or(password).or(page.locator("input[type=email]:visible")).or(transactions).first().waitFor({ timeout: 20000 });
+	if (await back.isVisible()) {
+		progress?.("login_confirmed", { expected: "Welcome back、Log back in", observed: "已選擇 Wise 記住的帳戶，接著驗證密碼" });
+		await back.click();
+		await password.waitFor({ timeout: 12000 });
+	}
+	if (!(await transactions.isVisible())) {
+		const credentials = verification?.credentials?.();
+		if (!verification || !credentials || !(await loginAtBank(page, "wise", credentials, verification))) return { status: "error", detail: "Wise 登入尚未完成", requiresAuthorization: true };
+		await page.getByRole("heading").filter({ hasText: /Check your|Choose a verification|We just sent/ }).or(transactions).first().waitFor({ timeout: 20000 }).catch(() => {});
+		if (!(await continueBankVerification(page, "wise", verification))) return { status: "error", detail: "Wise 驗證尚未完成", requiresAuthorization: true };
+	}
+	await transactions.waitFor({ timeout: 20000 });
+	progress?.("login_ready", { expected: "Transactions", observed: "已進入 Wise 帳務頁面" });
+	await transactions.click();
+	const exportButton = page.getByRole("button", { name: "Export", exact: true });
+	await exportButton.click();
+	const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Export transactions", exact: true }) });
+	await dialog.waitFor({ timeout: 10000 });
+	const limit = dialog.getByText("Export up to 10,000 transactions from the past year based on your current filters.", { exact: true });
+	await limit.waitFor();
+	progress?.("statement_query", { expected: "Export transactions、CSV、官方匯出範圍", observed: "Wise 官方 CSV：過去一年、最多 10,000 筆。較早歷史需另行匯入；本次再依所選期間篩選。" });
+	await dialog.locator("label").filter({ hasText: /^CSV$/ }).click();
+	if (!(await dialog.getByRole("radio", { name: "CSV", exact: true }).isChecked())) throw new Error("CSV 未選取");
+	const downloaded = page.waitForEvent("download", { timeout: 300000 }).catch(() => undefined);
+	await dialog.getByRole("button", { name: "Export", exact: true }).click();
+	const verificationPage = page.getByRole("heading", { name: /^(We just sent you an SMS|Check your authenticator app|Choose a verification method|Check your email)$/ });
+	const first = await Promise.race([downloaded.then(file => ({ file })), verificationPage.waitFor({ timeout: 60000 }).then(() => ({ file: undefined }), () => ({ file: undefined }))]);
+	if (!first.file && verification && !(await continueBankVerification(page, "wise", verification))) return { status: "error", detail: "Wise 報表驗證未完成" };
+	const file = first.file ?? await Promise.race([downloaded, new Promise<undefined>(resolve => setTimeout(resolve, 30000))]);
+	if (!file || !/\.csv$/i.test(file.suggestedFilename())) return { status: "error", detail: "尚未收到 Wise 官方 CSV" };
+	const statement = parseReport("wise", await readFile(await file.path(), "utf8"));
+	if (statement.transactions.length >= 10000) return { status: "error", detail: "Wise 報表已達 10,000 筆上限，需縮小期間以確認完整性" };
+	const dates = statement.transactions.map(row => row.date).sort();
+	progress?.("statement_period", { expected: "Wise CSV 實際交易日期與筆數", observed: `${dates[0]} ～ ${dates.at(-1)} · ${dates.length} 筆` });
+	if (range.mode !== "all") {
+		const spans = cathayQueryRanges(range);
+		statement.transactions = statement.transactions.filter(row => row.date >= spans[0].start && row.date <= spans.at(-1)!.end);
+	}
 	return { statement };
 }

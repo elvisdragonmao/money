@@ -97,7 +97,7 @@ export function browserBankReader(directory: string, executablePath: string, con
 			if (report) {
 				await page.goto(bankUrls[bank], { waitUntil: "domcontentloaded", timeout: 17_000 });
 				if (trustedBankUrl(bank, page.url())) progress?.("portal_ready");
-				const result = await readDigitalReport(page, bank, verification, progress);
+				const result = await readDigitalReport(page, bank, verification, progress, range);
 				if ("statement" in result) {
 					if (hasState) await persistBrowserState(context, storageState);
 					return result;
