@@ -1,0 +1,27 @@
+# Production service. Site-specific values go in a .env file next to this one (ignored by git), for example:
+#   EM_MONEY_DATA=/data/em-money
+#   EM_MONEY_ORIGIN=https://ledger.example.com
+#   EM_MONEY_CONNECTED_BANKS=cathay,chinatrust,line,taishin,post
+#   EM_MONEY_TRUST_PROXY=172.16.0.0/12
+# The port is published on loopback only; put a TLS reverse proxy in front of it.
+services:
+  em-money:
+    build: .
+    image: em-money:local
+    init: true
+    restart: unless-stopped
+    shm_size: 1g
+    security_opt:
+      - seccomp=deploy/chromium-seccomp.json
+    ports:
+      - 127.0.0.1:${EM_MONEY_PUBLISH_PORT:-4317}:4317
+    volumes:
+      - ${EM_MONEY_DATA:-em-money-data}:/data
+    environment:
+      TZ: ${TZ:-Asia/Taipei}
+      EM_MONEY_ORIGIN: ${EM_MONEY_ORIGIN:-http://127.0.0.1:4317}
+      EM_MONEY_CONNECTED_BANKS: ${EM_MONEY_CONNECTED_BANKS:-}
+      EM_MONEY_TRUST_PROXY: ${EM_MONEY_TRUST_PROXY:-false}
+
+volumes:
+  em-money-data:
