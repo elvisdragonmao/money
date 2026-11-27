@@ -148,3 +148,21 @@ test("keeps Ubuntu bank Chrome on a virtual display and local sync in background
 	);
 	assert.ok(bankChromeArguments("/fixture/profile", 9222, true, "linux").includes("--remote-debugging-address=127.0.0.1"));
 });
+
+test("CTBC rows take the statement API's posting date, and its time unless the bank booked them in a nightly batch", async () => {
+	const { chinatrustTiming } = await import("../src/sources/banks/chinatrust.ts");
+	const timing = chinatrustTiming([
+		{ trnDtRaw: "20261029", actDtTm: "2026-10-29 10:05:20.798065", dbAmt: 4000, crAmt: 0, balanceAmt: "1,000", memo1: "現金提" },
+		{ trnDtRaw: "20261024", actDtTm: "2026-10-24 22:50:00.221174", dbAmt: 0, crAmt: 2200, balanceAmt: "5,000", memo1: "現金" },
+		{ trnDtRaw: "20261012", actDtTm: "2026-10-13 01:47:48.993566", dbAmt: 9297, crAmt: 0, balanceAmt: "100", memo1: "轉帳提" },
+		{ trnDtRaw: "20261001", actDtTm: "2026-10-01 03:14:17.420796", dbAmt: 218, crAmt: 0, balanceAmt: "15,232", memo1: "簽帳卡" },
+		{ trnDtRaw: "20261006", actDtTm: "2026-10-06 03:11:26.247512", dbAmt: 12, crAmt: 0, balanceAmt: "50", memo1: "轉帳提" },
+		{ trnDtRaw: "20261006", actDtTm: "2026-10-06 09:11:26.252763", dbAmt: 12, crAmt: 0, balanceAmt: "50", memo1: "轉帳提" }
+	]);
+	assert.deepEqual(Object.fromEntries(timing), {
+		"2026-10-29|-400000|100000": { time: "10:05" },
+		"2026-10-24|220000|500000": { time: "22:50" },
+		"2026-10-12|-929700|10000": { posted: "2026-10-13" },
+		"2026-10-01|-21800|1523200": {}
+	});
+});

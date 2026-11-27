@@ -11,6 +11,38 @@ import { parseDepositTable, readDepositTables } from "../browser/depositTables.t
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const labels = ["日期", "摘要", "支出", "存入", "結餘", "備註", "對方帳號", "註記"];
 
+type Detail = { trnDtRaw?: unknown; actDtTm?: unknown; dbAmt?: unknown; crAmt?: unknown; balanceAmt?: unknown; memo1?: unknown };
+const minor = (value: unknown) => Math.round(Number(String(value ?? "").replaceAll(",", "")) * 100);
+
+/**
+ * The posting date and time CTBC's statement API reports beside the table's single date column, keyed by
+ * `date|amountMinor|balanceMinor` so each table row finds its own entry. The table's date is the transaction date
+ * (`trnDt`); `actDtTm` is when the bank booked it. That is the real time of a transfer, ATM or cash deposit made the
+ * same day, but debit card purchases (簽帳卡) are booked in a nightly batch, so they keep no time. Keys that occur
+ * twice are dropped rather than guessed.
+ */
+export function chinatrustTiming(details: Detail[]) {
+	const timing = new Map<string, { posted?: string; time?: string }>();
+	const seen = new Set<string>();
+	for (const detail of details) {
+		const trn = String(detail.trnDtRaw ?? "").match(/^(\d{4})(\d{2})(\d{2})$/);
+		const act = String(detail.actDtTm ?? "").match(/^(\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)/);
+		const amount = minor(detail.crAmt) - minor(detail.dbAmt);
+		const balance = minor(detail.balanceAmt);
+		if (!trn || !act || !Number.isSafeInteger(amount) || !amount || !Number.isSafeInteger(balance)) continue;
+		const date = `${trn[1]}-${trn[2]}-${trn[3]}`;
+		const key = `${date}|${amount}|${balance}`;
+		if (seen.has(key)) {
+			timing.delete(key);
+			continue;
+		}
+		seen.add(key);
+		const sameDay = act[1] === date;
+		timing.set(key, { ...(sameDay ? {} : { posted: act[1] }), ...(sameDay && String(detail.memo1 ?? "").trim() !== "簽帳卡" ? { time: act[2] } : {}) });
+	}
+	return timing;
+}
+
 export async function readChinatrustStatement(page: Page, progress?: SyncStepReporter, selection: SyncRange = { mode: "month" }): Promise<BankOutcome> {
 	const fail = async (expected: string, detail: string): Promise<BankOutcome> => {
 		await unexpectedBankScreen(page, progress, expected);
@@ -113,12 +145,17 @@ export async function readChinatrustStatement(page: Page, progress?: SyncStepRep
 				progress?.("statement_columns", { expected: labels.join("、"), observed: grid.headings.join("、") });
 				const parsed = parseDepositTable(grid);
 				if (!parsed || parsed.length !== count || parsed.some(row => row.date.slice(0, 7) !== month.replace("/", "-"))) return fail(expected, "中國信託明細的月份或筆數與銀行回應不符");
+				const timing = chinatrustTiming(body.rsData.detailList as Detail[]);
+				let timed = 0;
 				for (const { balanceMinor, ...row } of parsed) {
 					if (row.date < start || row.date > end) continue;
 					const identityMemo = [...new Set([row.memo, row.bankFields?.["備註"], row.bankFields?.["註記"]].filter(value => value && value !== "-"))].join(" · ");
-					transactions.push({ ...row, memo: identityMemo, account: key, id: hash(JSON.stringify([row.date, row.amountMinor, identityMemo, balanceMinor])) });
+					// The id keeps using the table's date, so rows imported before timing was read are updated, not duplicated.
+					const when = timing.get(`${row.date}|${row.amountMinor}|${balanceMinor}`);
+					if (when?.time) timed++;
+					transactions.push({ ...row, ...when, memo: identityMemo, account: key, id: hash(JSON.stringify([row.date, row.amountMinor, identityMemo, balanceMinor])) });
 				}
-				progress?.("statement_verified", { expected, observed: `已讀取 ${count} 筆，與銀行回報相符` });
+				progress?.("statement_verified", { expected, observed: `已讀取 ${count} 筆，與銀行回報相符；${timed} 筆有交易時間` });
 			}
 		}
 		return { statement: bankStatement({ accounts, transactions }) };
