@@ -2,6 +2,9 @@
 .flow-toolbar {
 	justify-content: space-between;
 }
+.flow-toolbar .tab-count {
+	margin-left: 6px;
+}
 .flow-toolbar > .finder {
 	flex: 1 1 240px;
 	margin: 0;

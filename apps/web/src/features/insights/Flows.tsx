@@ -6,6 +6,15 @@ import { flowBalances, flowLabels, flowsFor, linkOf, summarizeFlow } from "@em-m
 import { Badge, Button, Empty, PageHead, Search, onRowToggle, Table, Tabs, Tab } from "@/ui/components";
 
 const selections = { all: "全部", open: "未完成", done: "已完成" } as const;
+/** Flow kinds grouped the way they are looked for: moving one's own money, covering for others, and buying to sell. */
+const kindGroups = {
+	all: { label: "全部類型", kinds: [] as FundFlow["kind"][] },
+	transfer: { label: "本人互轉", kinds: ["transfer"] as FundFlow["kind"][] },
+	advance: { label: "代墊", kinds: ["advance", "payable"] as FundFlow["kind"][] },
+	trade: { label: "買賣", kinds: ["resale", "prefunded", "receivable"] as FundFlow["kind"][] }
+};
+type KindGroup = keyof typeof kindGroups;
+const inGroup = (flow: FundFlow, group: KindGroup) => group === "all" || kindGroups[group].kinds.includes(flow.kind);
 
 function Segment({ planned, actual, currency, action, unconfirmed }: { planned: number; actual: number; currency: FundFlow["currency"]; action: string; unconfirmed?: boolean }) {
 	const pending = actual + 0.0001 < planned;
@@ -29,6 +38,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 	const target = flows.find(flow => flow.id === requested || flowCode(flow) === requested)?.id ?? requested;
 	const [open, setOpen] = useState<string[]>(target ? [target] : []);
 	const [selector, setSelector] = useState<keyof typeof selections>("all");
+	const [kind, setKind] = useState<KindGroup>("all");
 	const [query, setQuery] = useState("");
 	const [editor, setEditor] = useState<"new" | FundFlow>();
 	const balances = flowBalances(data, flows);
@@ -40,6 +50,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 	const rows = flows.filter(flow => {
 		const { dueIn, dueOut } = summarizeFlow(flow, balances);
 		return (
+			inGroup(flow, kind) &&
 			(selector === "all" || (selector === "open" ? dueIn + dueOut > 0 : dueIn + dueOut === 0)) &&
 			(!query || [flowCode(flow), flow.id, flow.name, flow.from, flow.via, flow.to, flowLabels[flow.kind]].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
 		);
@@ -60,6 +71,14 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 						{Object.entries(selections).map(([key, label]) => (
 							<Tab key={key} active={selector === key} onClick={() => setSelector(key as keyof typeof selections)}>
 								{label}
+							</Tab>
+						))}
+					</Tabs>
+					<Tabs aria-label="流向類型">
+						{Object.entries(kindGroups).map(([key, group]) => (
+							<Tab key={key} active={kind === key} onClick={() => setKind(key as KindGroup)}>
+								{group.label}
+								<span className="tab-count">{flows.filter(flow => inGroup(flow, key as KindGroup)).length}</span>
 							</Tab>
 						))}
 					</Tabs>
