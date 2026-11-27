@@ -14,10 +14,10 @@ FROM node:26-bookworm-slim
 RUN apt-get update \
 	&& apt-get install --yes --no-install-recommends chromium chromium-sandbox xvfb ca-certificates fonts-noto-cjk \
 	&& rm -rf /var/lib/apt/lists/* \
-	&& npm install --global pnpm@12.21.0
+	&& npm install --global pnpm@12.21.0 @openai/codex@0.163.0
 WORKDIR /app
 COPY --from=build /app /app
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /home/node/.codex && chown node:node /data /home/node/.codex
 USER node
 ENV EM_MONEY_HOST=0.0.0.0 \
 	EM_MONEY_PORT=4317 \

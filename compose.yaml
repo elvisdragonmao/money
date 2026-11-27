@@ -3,6 +3,7 @@
 #   EM_MONEY_ORIGIN=https://ledger.example.com
 #   EM_MONEY_CONNECTED_BANKS=cathay,chinatrust,line,taishin,post
 #   EM_MONEY_TRUST_PROXY=172.16.0.0/12
+#   EM_MONEY_CODEX_HOME=/home/you/.codex   # share the host's Codex CLI login for AI features
 # The port is published on loopback only; put a TLS reverse proxy in front of it.
 services:
   em-money:
@@ -17,6 +18,8 @@ services:
       - 127.0.0.1:${EM_MONEY_PUBLISH_PORT:-4317}:4317
     volumes:
       - ${EM_MONEY_DATA:-em-money-data}:/data
+      # Codex refreshes its login in place, so the container shares one CODEX_HOME rather than a copy.
+      - ${EM_MONEY_CODEX_HOME:-./data/codex}:/home/node/.codex
     environment:
       TZ: ${TZ:-Asia/Taipei}
       EM_MONEY_ORIGIN: ${EM_MONEY_ORIGIN:-http://127.0.0.1:4317}

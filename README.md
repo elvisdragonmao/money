@@ -72,7 +72,7 @@ ENV
 docker compose up -d --build
 ```
 
-`compose.yaml` 只在 loopback 公開 4317，前面需要有 TLS 反向代理。資料目錄要讓容器的 UID 1000 可讀寫；`EM_MONEY_TRUST_PROXY` 填反向代理連進容器時的來源位址，登入次數限制才會以真正的用戶端 IP 計算。
+`compose.yaml` 只在 loopback 公開 4317，前面需要有 TLS 反向代理。映像檔內含 Codex CLI；要用 Codex 辨識截圖或讀取模型清單，在 `.env` 設定 `EM_MONEY_CODEX_HOME` 為主機上已登入的 `~/.codex`，容器會與主機共用同一份登入。資料目錄要讓容器的 UID 1000 可讀寫；`EM_MONEY_TRUST_PROXY` 填反向代理連進容器時的來源位址，登入次數限制才會以真正的用戶端 IP 計算。
 
 需要無人值守啟動時，可另外掛入密碼檔並設定 `EM_MONEY_PASSWORD_FILE`。SQLite 與各銀行設定檔保存在 `/data`。銀行憑證匯入同一個 SQLite 後，由帳本登入密碼解鎖。驗證碼與驗證圖片由帳本網頁顯示。主機原生執行時，需先安裝 Chrome／Chromium 與 `xvfb`，並設定 `EM_MONEY_CHROMIUM` 的絕對路徑。容器使用的 seccomp 設定取自 Playwright 官方專案，授權文字在 `deploy/PLAYWRIGHT-LICENSE`。Linux 有視窗瀏覽器使用 Xvfb 的環境需求見 [Playwright 官方文件](https://playwright.dev/docs/ci#running-headed)。
 
