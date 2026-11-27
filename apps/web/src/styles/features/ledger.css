@@ -170,3 +170,28 @@
 		max-width: none;
 	}
 }
+.bulk-edit-names {
+	display: grid;
+	gap: 4px;
+	max-height: 168px;
+	overflow: auto;
+	margin: 0;
+	padding: 8px 10px;
+	list-style: none;
+	border-radius: var(--radius-control);
+	background: var(--inset);
+}
+.bulk-edit-names li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+}
+.bulk-edit-names span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bulk-edit-names small {
+	flex: none;
+	color: var(--muted);
+}

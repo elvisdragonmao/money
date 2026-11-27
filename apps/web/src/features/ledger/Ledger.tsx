@@ -2,7 +2,9 @@ import { flowCode } from "@em-money/core/flowNumbers";
 import { usePageSize } from "@/ui/hooks/usePageSize";
 import { investmentLabels } from "@em-money/core/investments";
 import { flowsFor, linkOf } from "@em-money/core/fundFlows";
-import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, PencilSimpleLineIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
+import type { BulkChange } from "@em-money/core/bulkEdit";
+import BulkEdit from "@/features/ledger/BulkEdit";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
 	accountLabel,
@@ -40,13 +42,13 @@ export default function Ledger({
 	data,
 	edit,
 	add,
-
+	bulkEdit,
 	repay
 }: {
 	data: Workspace;
 	edit: (row: Transaction) => void;
 	add: () => void;
-
+	bulkEdit: (ids: string[], change: BulkChange) => void;
 	repay: (row: Transaction) => void;
 }) {
 	const params = new URLSearchParams(location.hash.split("?")[1]);
@@ -69,6 +71,7 @@ export default function Ledger({
 	const [pageSize, setPageSize] = usePageSize();
 	const [sort, setSort] = useState<{ key: Column; asc: boolean }>({ key: "date", asc: false });
 	const [basis, setBasis] = useState("date");
+	const [bulk, setBulk] = useState(false);
 	const { transactions, accounts } = data;
 	const flows = flowsFor(data);
 	const findAccount = (id: string) => accounts.find(account => account.id === id);
@@ -172,9 +175,25 @@ export default function Ledger({
 					<DownloadSimpleIcon size={17} />
 					匯出 CSV
 				</Button>
-
+				<Button onClick={() => setBulk(true)} disabled={!rows.length}>
+					<PencilSimpleLineIcon size={17} />
+					批次修改
+				</Button>
 				<AddButton onClick={add} />
 			</PageHead>
+			{bulk && (
+				<BulkEdit
+					data={data}
+					rows={rows.map(item => item.row)}
+					close={() => setBulk(false)}
+					apply={change =>
+						bulkEdit(
+							rows.map(item => item.row.id),
+							change
+						)
+					}
+				/>
+			)}
 			<section className="panel" aria-label="交易明細清單">
 				<div className="ledger-views segmented" aria-label="依狀態篩選交易">
 					{Object.entries(views).map(([key, label]) => (

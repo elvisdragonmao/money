@@ -1,3 +1,4 @@
+import { bulkEdit } from "@em-money/core/bulkEdit";
 import { DEMO_DAY, localTimestamp, syncErrorCount, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
 import { walletAccount, walletSources } from "@em-money/core/walletImports";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -132,7 +133,20 @@ export function App() {
 			screen = <SpendingAnalysis data={data} />;
 			break;
 		case "ledger":
-			screen = <Ledger key={hash} data={data} add={add} edit={edit} repay={repay} />;
+			screen = (
+				<Ledger
+					key={hash}
+					data={data}
+					add={add}
+					edit={edit}
+					repay={repay}
+					bulkEdit={(ids, change) => {
+						// Checked against the current ledger first, so an invalid change reaches the dialog as an error.
+						const { changed } = bulkEdit(data, new Set(ids), change);
+						commit(current => bulkEdit(current, new Set(ids), change).data, changed ? `已修改 ${changed} 筆交易` : "這些交易已經是這樣，沒有需要修改的");
+					}}
+				/>
+			);
 			break;
 		case "flows":
 			screen = (
