@@ -36,7 +36,7 @@ export const defaultCategories: CategoryDefinition[] = [
 	{ name: "學習", subcategories: ["書籍", "課程", "學費", "文具", "報名費"] },
 	{ name: "購物", subcategories: ["衣物", "電子產品", "居家用品"] },
 	{ name: "轉賣", subcategories: ["進貨", "銷售", "二手出售", "運費", "手續費"] },
-	{ name: "工作收入", subcategories: ["薪資", "接案", "獎金"] },
+	{ name: "收入", subcategories: ["薪資", "接案", "獎金", "獎學金", "生活費"] },
 	{ name: "信用卡回饋", subcategories: ["現金回饋", "紅利"] },
 	{ name: "投資", subcategories: ["持倉收益", "利息"] },
 	{ name: "其他", subcategories: ["其他"] }

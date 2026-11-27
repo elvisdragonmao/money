@@ -209,7 +209,7 @@ export function seed(): Workspace {
 			kind: "income",
 			status: "done",
 			review: "category",
-			category: "工作收入"
+			category: "收入"
 		},
 		{
 			id: "d03",
@@ -319,7 +319,7 @@ export function seed(): Workspace {
 		["07", "二手相機鏡頭", 3180, "購物"],
 		["08", "校園便當", 120, "餐飲", "午餐"],
 		["09", "Adobe Creative Cloud", 672, "訂閱"],
-		["10", "案款匯入", 12800, "工作收入", "income"],
+		["10", "案款匯入", 12800, "收入", "income"],
 		["11", "日式丼飯", 210, "餐飲", "晚餐"],
 		["13", "工具書與講義", 980, "學習"],
 		["15", "餐廳聚會", 1080, "餐飲", "晚餐"],
@@ -357,7 +357,7 @@ export function seed(): Workspace {
 				amount: [21400, 17200, 32000, 21600, 28900][index],
 				kind: "income",
 				status: "done",
-				category: "工作收入"
+				category: "收入"
 			});
 	}
 	transactions.push({
