@@ -23,7 +23,7 @@ test("the actual basis counts unreviewed booked rows but not pending card author
 });
 
 test("a cash deposit moves money from cash into the bank, a withdrawal the other way", () => {
-	const base = { name: "現金", date: "2026-11-21", account: "ctbc", amount: 22200, status: "done" as const, peer: { account: "cash", amount: 22200 } };
+	const base = { name: "現金", date: "2026-11-21", account: "ctbc", amount: 22200, status: "done" as const, peer: { account: "cash", amount: 22200, date: "2026-11-21" } };
 	const deposit: Transaction = { ...base, id: "in", kind: "income" };
 	const withdrawal: Transaction = { ...base, id: "out", kind: "expense" };
 	assert.deepEqual(transferLegs(deposit), { from: { account: "cash", amount: 22200 }, to: { account: "ctbc", amount: 22200 } });
