@@ -5,6 +5,7 @@ import { flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { CaretDownIcon, CaretRightIcon, DownloadSimpleIcon, PencilSimpleIcon, SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+	accountLabel,
 	getPayment,
 	isFlowTransfer,
 	isMealReimbursement,
@@ -192,7 +193,7 @@ export default function Ledger({
 							<option value="">全部</option>
 							{accounts.map(account => (
 								<option key={account.id} value={account.id}>
-									{account.name}
+									{accountLabel(account, data.sources)}
 								</option>
 							))}
 						</Select>

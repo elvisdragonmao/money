@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { balanceFor, tidyAmount, totals, transferLegs, type Account, type Transaction } from "../src/model.ts";
+import { accountLabel, balanceFor, tidyAmount, totals, transferLegs, type Account, type Transaction } from "../src/model.ts";
 
 test("sums of amounts carry no floating-point noise but keep sub-cent precision", () => {
 	assert.equal(tidyAmount(0.1 + 0.2), 0.3);
@@ -29,4 +29,15 @@ test("a cash deposit moves money from cash into the bank, a withdrawal the other
 	assert.deepEqual(transferLegs(deposit), { from: { account: "cash", amount: 22200 }, to: { account: "ctbc", amount: 22200 } });
 	assert.deepEqual(transferLegs(withdrawal), { from: { account: "ctbc", amount: 22200 }, to: { account: "cash", amount: 22200 } });
 	assert.equal(transferLegs({ ...deposit, peer: undefined }), undefined);
+});
+
+test("account labels name the bank only when the account name leaves it out", () => {
+	const sources = [
+		{ id: "chinatrust", name: "中國信託" },
+		{ id: "taishin", name: "台新 Richart" }
+	];
+	const account = (name: string, source?: string): Account => ({ id: name, name, type: "銀行帳戶", currency: "TWD", balance: 0, tone: "blue", source });
+	assert.equal(accountLabel(account("活期存款 · 0468", "chinatrust"), sources), "中國信託 活期存款 · 0468");
+	assert.equal(accountLabel(account("台新 Richart 臺幣帳戶", "taishin"), sources), "台新 Richart 臺幣帳戶");
+	assert.equal(accountLabel(account("隨身現金"), sources), "隨身現金");
 });

@@ -1,6 +1,6 @@
 import { categoryNames, subcategoriesOf } from "@em-money/core/categories";
 import { type FormEvent, useState } from "react";
-import { type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
+import { accountLabel, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
 import { Badge, Button, Field, PanelTitle, Select, TextInput, Table, Tabs, Tab } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
@@ -256,7 +256,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 					<Select name="account" defaultValue="cube">
 						{data.accounts.map(account => (
 							<option key={account.id} value={account.id}>
-								{account.name}
+								{accountLabel(account, data.sources)}
 							</option>
 						))}
 					</Select>

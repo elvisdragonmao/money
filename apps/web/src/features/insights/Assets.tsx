@@ -2,7 +2,7 @@ import InstitutionMark from "@/ui/InstitutionMark";
 import InvestmentDetail from "@/features/insights/InvestmentDetail";
 import { outstandingAdvances } from "@em-money/core/fundFlows";
 import { Fragment, type FormEvent, useState } from "react";
-import { type Account, accountSchema, assetSummary, currencies, money, rates, valuationRateDate, type Workspace } from "@em-money/core/model";
+import { accountLabel, type Account, accountSchema, assetSummary, currencies, money, rates, valuationRateDate, type Workspace } from "@em-money/core/model";
 import { accountIcon, AddButton, Badge, Button, Checkbox, Dialog, Field, PageHead, PanelTitle, Select, TextInput, Table } from "@/ui/components";
 
 export function Accounts({ data, save }: { data: Workspace; save: (account: Account) => void }) {
@@ -209,7 +209,7 @@ function AccountEditor({ data, account, close, onSave }: { data: Workspace; acco
 									.filter(item => item.type === "銀行帳戶" && item.currency === (account?.currency ?? "TWD"))
 									.map(item => (
 										<option key={item.id} value={item.id}>
-											{item.name}
+											{accountLabel(item, data.sources)}
 										</option>
 									))}
 							</Select>

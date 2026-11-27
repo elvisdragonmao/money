@@ -5,7 +5,7 @@ import { useAutoSave } from "@/ui/hooks/useAutoSave";
 import { resolveSubcategory } from "@em-money/core/categories";
 import CategoryFields from "@/ui/CategoryFields";
 import { useId, useState } from "react";
-import { type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@em-money/core/model";
+import { accountLabel, type Category, type FundFlow, type FundLink, fundFlowSchema, kindLabels, matchKeyword, meals, type Transaction, transactionSchema, type Workspace } from "@em-money/core/model";
 import { walletAccount, walletPayment, walletSources } from "@em-money/core/walletImports";
 import { allowedFlowSides, connectRow, flowLabels, flowsFor, linkOf } from "@em-money/core/fundFlows";
 import { usePeriod } from "@/ui/Period";
@@ -271,7 +271,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 									>
 										{editableAccounts.map(item => (
 											<option key={item.id} value={item.id}>
-												{item.name}
+												{accountLabel(item, data.sources)}
 											</option>
 										))}
 									</Select>

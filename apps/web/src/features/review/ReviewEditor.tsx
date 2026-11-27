@@ -27,6 +27,7 @@ import {
 } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+	accountLabel,
 	type Account,
 	type FundFlow,
 	transactionCurrency,
@@ -268,7 +269,7 @@ export default function ReviewEditor({
 									.filter(account => account.id !== row.account)
 									.map(account => (
 										<option key={account.id} value={account.id}>
-											{account.name}
+											{accountLabel(account, data.sources)}
 										</option>
 									))}
 							</Select>

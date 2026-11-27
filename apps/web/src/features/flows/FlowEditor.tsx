@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { currencies, type Account, type FundFlow, fundFlowSchema, type Workspace } from "@em-money/core/model";
+import { accountLabel, currencies, type Account, type FundFlow, fundFlowSchema, type Workspace } from "@em-money/core/model";
 import { flowLabels } from "@em-money/core/fundFlows";
 import { Button, Dialog, Field, Select, TextInput, Checkbox } from "@/ui/components";
 
@@ -86,7 +86,7 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 									</option>
 									{own.map(account => (
 										<option key={account.id} value={account.id}>
-											{account.name} · {account.currency}
+											{accountLabel(account, data.sources)} · {account.currency}
 										</option>
 									))}
 								</Select>
@@ -98,7 +98,7 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 									</option>
 									{own.map(account => (
 										<option key={account.id} value={account.id}>
-											{account.name} · {account.currency}
+											{accountLabel(account, data.sources)} · {account.currency}
 										</option>
 									))}
 								</Select>

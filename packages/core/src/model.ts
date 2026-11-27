@@ -288,6 +288,14 @@ export function outstanding(rows: Transaction[], advance: Transaction) {
 	const returned = rows.filter(row => row.kind === "repayment" && row.status === "done" && row.reference === advance.id).reduce((sum, row) => sum + row.amount, 0);
 	return Math.max(0, tidyAmount(advance.amount - (advance.own ?? 0) - returned));
 }
+/**
+ * An account's name with its bank in front when the name leaves it out ("子帳戶" → "國泰世華 子帳戶"), for plain-text
+ * lists such as selects where the bank logo is not shown.
+ */
+export function accountLabel(account: Account, sources: readonly { id: string; name: string }[]) {
+	const bank = account.source && sources.find(source => source.id === account.source)?.name;
+	return bank && !account.name.includes(bank) ? `${bank} ${account.name}` : account.name;
+}
 /** Whether a paired row is the receiving side: a bank cash deposit is the bank's income and its peer is the cash it came from. */
 export const receivesFromPeer = (row: Transaction) => row.kind === "income";
 /** The two accounts of a paired transfer in the direction the money moved. */
