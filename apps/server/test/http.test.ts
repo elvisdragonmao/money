@@ -1,5 +1,6 @@
 // API routes, login sessions, sync jobs and verification prompts.
 import { cathayQueryRanges, syncRangeSchema } from "@em-money/core/syncRange";
+import { diffWorkspace } from "@em-money/core/workspacePatch";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -61,18 +62,21 @@ test("imports provider rows once and rejects stale edits to a synchronized ledge
 		const synced = (await app.inject({ url: "/api/workspace", headers })).json();
 		assert.equal(synced.data.transactions.length, 1);
 		assert.equal(synced.data.runs[0].duplicates, 1);
-		const stale = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: beforeSync });
+		// Undoing the sync from the copy loaded before it touches rows the sync changed.
+		const stale = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: { revision: beforeSync.revision, changes: diffWorkspace(synced.data, beforeSync.data) } });
 		assert.equal(stale.statusCode, 409);
 
+		const loaded = structuredClone(synced.data);
 		const account = synced.data.accounts.find((item: { source?: string }) => item.source === "line");
 		account.balance = 0;
 		synced.data.transactions[0].amount = 1;
 		synced.data.transactions[0].category = "餐飲";
-		const save = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: synced });
-		assert.equal(save.statusCode, 200);
-		assert.equal(save.json().data.accounts.find((item: { source?: string }) => item.source === "line").balance, 750);
-		assert.equal(save.json().data.transactions[0].amount, 55);
-		assert.equal(save.json().data.transactions[0].category, "餐飲");
+		const save = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: { revision: synced.revision, changes: diffWorkspace(loaded, synced.data) } });
+		assert.equal(save.statusCode, 200, save.body);
+		const saved = (await app.inject({ url: "/api/workspace", headers })).json();
+		assert.equal(saved.data.accounts.find((item: { source?: string }) => item.source === "line").balance, 750);
+		assert.equal(saved.data.transactions[0].amount, 55);
+		assert.equal(saved.data.transactions[0].category, "餐飲");
 		assert.equal((await post("/api/sources/line", { status: "off" })).statusCode, 200);
 		assert.equal((await post("/api/sync/jobs", { source: "line" })).statusCode, 409);
 		assert.equal((await post("/api/sync")).statusCode, 409);

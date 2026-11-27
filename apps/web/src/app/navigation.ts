@@ -18,12 +18,11 @@ function subscribe(listener: () => void) {
 }
 const getHash = () => location.hash;
 
-/** Hash-based routing (#/ledger?item=…). Old links (#/journal, #/mcp) redirect to their current pages. */
+/** Hash-based routing (#/ledger?item=…). */
 export function useHashRoute() {
 	const hash = useSyncExternalStore(subscribe, getHash);
 	const requested = hash.slice(2).split("?")[0];
-	const redirected = requested === "journal" ? "flows" : requested === "mcp" ? "settings" : requested;
-	const route: Route = redirected === "login" ? redirected : (navigation.find(link => link.id === redirected)?.id ?? "review");
+	const route: Route = requested === "login" ? requested : (navigation.find(link => link.id === requested)?.id ?? "review");
 	const active = navigation.find(link => link.id === route);
 	return { hash, route, active };
 }

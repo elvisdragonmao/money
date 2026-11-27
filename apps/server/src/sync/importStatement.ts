@@ -4,7 +4,6 @@ import type { SyncTrace } from "@em-money/core/syncJob";
 import { createHash } from "node:crypto";
 import { bankNames, type BankId } from "../sources/registry.ts";
 import { reconcileCathayCard } from "./reconcileCathayCard.ts";
-import { recoverAccountNumbers } from "../workspace/accountNumbers.ts";
 import type { BankOutcome, BankStatement } from "./statement.ts";
 
 const keyOf = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
@@ -118,7 +117,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		rows.set(id, applyRule(row, data.rules));
 		added++;
 	}
-	const imported = recognizeOwnTransfers(recoverAccountNumbers({ ...data, accounts: [...accounts.values()], transactions: [...rows.values()] }));
+	const imported = recognizeOwnTransfers({ ...data, accounts: [...accounts.values()], transactions: [...rows.values()] });
 	const reconciled = bank === "cathay" ? reconcileCathayCard(data, imported).data : imported;
 	return { data: reconciled, added, duplicates, updated };
 }

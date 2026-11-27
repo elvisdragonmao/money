@@ -1,5 +1,6 @@
 // Importing statements into the ledger: rules, own transfers, cash, flows and wallets.
 import { cathayQueryRanges, syncRangeSchema } from "@em-money/core/syncRange";
+import { diffWorkspace } from "@em-money/core/workspacePatch";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,9 +48,12 @@ test("imports a batch of wallet screenshots and MCP rows into the same review qu
 		assert.equal((await upload({ images: [{ mime: "image/png", base64: "YWJj" }] })).statusCode, 400);
 		assert.equal(modelRequests, 0);
 		const workspace = (await app.inject({ url: "/api/workspace", headers })).json();
-		workspace.data.ai = { provider: "codex", model: "fixture-model", effort: "low" };
-		workspace.data.mcp = { url: "http://localhost:4317/mcp", enabled: true, permissions: ["record"] };
-		assert.equal((await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: workspace })).statusCode, 200);
+		const settings = {
+			...workspace.data,
+			ai: { provider: "codex", model: "fixture-model", effort: "low" },
+			mcp: { url: "http://localhost:4317/mcp", enabled: true, permissions: ["record"] }
+		};
+		assert.equal((await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: { revision: workspace.revision, changes: diffWorkspace(workspace.data, settings) } })).statusCode, 200);
 		const loaded = await upload();
 		assert.equal(loaded.statusCode, 200, loaded.body);
 		const { imported, duplicates, unreadable, data } = loaded.json();
@@ -111,9 +115,8 @@ test("autosaves subcategories and advance links without approving the transactio
 		assert.equal(result.error, undefined);
 		assert.equal(result.row.status, "pending");
 		assert.equal(result.row.own, 10);
-		state.data.transactions.push(result.row);
-		state.data.flowCases = [result.flow];
-		let response = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: state });
+		const edited = { ...state.data, transactions: [...state.data.transactions, result.row], flowCases: [result.flow] };
+		let response = await app.inject({ method: "PUT", url: "/api/workspace", headers, payload: { revision: state.revision, changes: diffWorkspace(state.data, edited) } });
 		assert.equal(response.statusCode, 200, response.body);
 		state = (await app.inject({ url: "/api/workspace", headers })).json();
 		assert.equal(state.data.transactions[0].subcategory, "火車");
@@ -330,31 +333,6 @@ test("pairs reciprocal own-account transfers without matching unrelated same-amo
 	])
 		assert.equal(recognizeOwnTransfers({ ...data, transactions }).flowCases?.length ?? 0, 0);
 	assert.equal(recognizeOwnTransfers({ ...data, accounts: data.accounts.map(a => (a.id === "b" ? { ...a, currency: "USD" as const } : a)) }).flowCases?.length ?? 0, 0);
-});
-
-test("recovers old bank account numbers only when the stored account identity verifies them", async () => {
-	const { createHash } = await import("node:crypto");
-	const { recoverAccountNumbers } = await import("../src/workspace/accountNumbers.ts");
-	const number = "00650990000764",
-		key = createHash("sha256")
-			.update("post-twd:" + number)
-			.digest("hex");
-	const id =
-		"bank-" +
-		createHash("sha256")
-			.update(JSON.stringify(["post", key]))
-			.digest("hex")
-			.slice(0, 32);
-	const data = emptyWorkspace();
-	data.accounts = [
-		{ id, name: "存簿 0764", type: "銀行帳戶", source: "post", currency: "TWD", balance: 10, tone: "blue" },
-		{ id: "fake", name: "存簿 0764", type: "銀行帳戶", source: "post", currency: "TWD", balance: 10, tone: "blue" }
-	];
-	data.transactions = [{ id: "one", name: "轉帳", bankFields: { 備註: number }, date: "2026-11-26", amount: 10, account: "fake", kind: "expense", status: "pending" }];
-	const recovered = recoverAccountNumbers(data);
-	assert.equal(recovered.accounts[0].number, number);
-	assert.equal(recovered.accounts[1].number, undefined);
-	assert.equal(data.accounts[0].number, undefined);
 });
 
 test("recognizes own transfers as soon as the second account is imported and remains idempotent", async () => {
@@ -645,14 +623,15 @@ test("persists short flow numbers across edits, deletion, new flows and stale re
 	const db = openWorkspace(":memory:", data);
 	try {
 		const first = db.read();
+		const unchanged = ({ revision }: { revision: number }) => revision === first.revision;
 		assert.deepEqual(first.data.flowCases!.map(flowCode), ["T1", "T2"]);
 		assert.equal(first.data.nextFlowNumber, 3);
 		assert.deepEqual(first.data.transactions, data.transactions);
-		const reordered = db.change(current => ({ ...current, nextFlowNumber: 1, flowCases: current.flowCases!.toReversed().map(f => ({ ...f, number: 99 })) }), first.revision)!;
+		const reordered = db.change(current => ({ ...current, nextFlowNumber: 1, flowCases: current.flowCases!.toReversed().map(f => ({ ...f, number: 99 })) }), unchanged)!;
 		assert.deepEqual(reordered.data.flowCases!.map(flowCode), ["T2", "T1"]);
 		assert.equal(reordered.data.nextFlowNumber, 3);
 		assert.equal(
-			db.change(current => current, first.revision),
+			db.change(current => current, unchanged),
 			undefined
 		);
 		db.change(current => ({ ...current, flowCases: current.flowCases!.filter(f => f.id === flow.id) }));

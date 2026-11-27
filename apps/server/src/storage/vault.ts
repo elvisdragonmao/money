@@ -51,8 +51,7 @@ const credentialsSchema = z.partialRecord(z.enum(bankIds), credentialSchema);
 export type BankCredentials = z.infer<typeof credentialSchema>;
 export type BankCredentialMap = z.infer<typeof credentialsSchema>;
 
-/** scrypt cost as log2(N). Vaults created before cost was stored used 15; unlocking one upgrades it to the current cost. */
-const legacyCost = 15;
+/** scrypt cost as log2(N). Unlocking a vault stored with a lower cost re-derives its key at this cost. */
 export const vaultCost = 17;
 const keyFrom = (password: string, salt: Uint8Array, cost: number) =>
 	new Promise<Buffer>((resolve, reject) => {
@@ -84,10 +83,9 @@ export function openVault(path: string) {
 		CREATE TABLE IF NOT EXISTS bank_vault (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			salt BLOB NOT NULL, verifier BLOB NOT NULL,
-			nonce BLOB, tag BLOB, ciphertext BLOB
+			nonce BLOB, tag BLOB, ciphertext BLOB,
+			cost INTEGER NOT NULL
 		)`);
-	const columns = (db.prepare("PRAGMA table_info(bank_vault)").all() as { name: string }[]).map(column => column.name);
-	if (!columns.includes("cost")) db.exec(`ALTER TABLE bank_vault ADD COLUMN cost INTEGER NOT NULL DEFAULT ${legacyCost}`);
 	const read = () => db.prepare("SELECT salt, verifier, cost, nonce, tag, ciphertext FROM bank_vault WHERE id = 1").get() as Record | undefined;
 
 	/** Re-derives the key with the current cost and a new salt, and re-encrypts the credentials, in one transaction. */

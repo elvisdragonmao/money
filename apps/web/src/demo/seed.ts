@@ -252,7 +252,8 @@ export function seed(): Workspace {
 			amount: 3000,
 			kind: "repayment",
 			status: "done",
-			reference: "d05"
+			reference: "d05",
+			flowLink: { id: "F-D05", side: "receive" }
 		}
 	];
 	transactions.push(

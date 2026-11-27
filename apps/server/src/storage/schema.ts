@@ -1,6 +1,6 @@
 import type { CollectionKey } from "@em-money/core/workspacePatch";
 
-/** PRAGMA user_version. 1 (implicit 0): whole ledger in one JSON row. 2: one row per record. */
+/** PRAGMA user_version of the row-per-record layout. */
 export const schemaVersion = 2;
 
 export const tableOf: Record<CollectionKey, string> = {

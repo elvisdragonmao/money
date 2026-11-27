@@ -53,8 +53,6 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 	const confirmed = useRef<ServerState>(undefined);
 	/** Local edits shown optimistically but not yet committed. */
 	const queued = useRef(0);
-	/** Set when the server only accepts whole-ledger saves (still running a version from before row patches). */
-	const wholeLedgerServer = useRef(false);
 	const demo = useQuery({ queryKey: demoKey, queryFn: loadDemo, enabled: mode === "demo", staleTime: Infinity });
 	const server = useQuery({
 		queryKey: liveKey,
@@ -97,21 +95,11 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 				for (let attempt = 0; ; attempt++) {
 					const base = confirmed.current!;
 					try {
-						if (wholeLedgerServer.current) {
-							confirmed.current = stateSchema.parse(await api("/api/workspace", "PUT", { revision: base.revision, data: applyWorkspacePatch(base.data, patch) }));
-							break;
-						}
 						const result = commitSchema.parse(await api("/api/workspace", "PUT", { revision: base.revision, changes: patch }));
 						// The server's changes turn the ledger at `result.base` into the committed one.
 						confirmed.current = result.base === base.revision ? { revision: result.revision, data: applyWorkspacePatch(base.data, result.changes) } : await fetchWorkspace();
 						break;
 					} catch (error) {
-						// A server started before row patches existed rejects them as malformed; send the whole ledger instead.
-						if (error instanceof ApiError && error.status === 400 && !wholeLedgerServer.current) {
-							wholeLedgerServer.current = true;
-							attempt--;
-							continue;
-						}
 						// Someone else changed the same records (sync, MCP, another tab). Edits are pure functions of the
 						// ledger, so re-apply this one to the latest version instead of dropping it.
 						if (!(error instanceof ApiError && error.status === 409) || attempt >= 2) throw error;

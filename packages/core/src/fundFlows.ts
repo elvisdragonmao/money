@@ -74,8 +74,6 @@ export function linkOf(row: Transaction, flows: FundFlow[]): FundLink | undefine
 	if (row.unlinkedFlow) return;
 	const origin = flows.find(flow => flow.origin === row.id);
 	if (origin) return { id: origin.id, side: origin.kind === "transfer" ? "pair" : "purchase" };
-	const legacy = row.reference && flows.find(flow => flow.origin === row.reference);
-	if (legacy) return { id: legacy.id, side: "receive" };
 }
 
 export function planFor(flow: FundFlow): Plan[] {

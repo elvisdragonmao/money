@@ -1,5 +1,5 @@
 import { allocateAdvanceExpenses } from "@em-money/core/fundFlows";
-import { workspaceSchema, type Workspace } from "@em-money/core/model";
+import type { Workspace } from "@em-money/core/model";
 import { applyWorkspacePatch, diffWorkspace, touchedByPatch, workspacePatchSchema, type WorkspacePatch } from "@em-money/core/workspacePatch";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -8,8 +8,6 @@ import { preserveSyncedData } from "../workspace/merge.ts";
 import type { AppContext } from "./context.ts";
 
 const patchBody = z.object({ revision: z.number().int().nonnegative(), changes: workspacePatchSchema });
-/** Whole-ledger saves from clients built before row patches (an open tab during an upgrade). */
-const legacyBody = z.object({ revision: z.number().int().nonnegative(), data: workspaceSchema });
 
 /** A patch may be applied when none of the rows or settings it writes changed after the revision the client saw. */
 const unchangedSince =
@@ -22,13 +20,7 @@ const unchangedSince =
 export function workspaceRoutes(app: FastifyInstance, { database }: AppContext) {
 	app.get("/workspace", () => database.read());
 	app.put("/workspace", (request, reply) => {
-		const body = request.body as Record<string, unknown> | undefined;
-		if (body && "data" in body) {
-			const { revision, data } = legacyBody.parse(body);
-			const result = database.change(current => allocateAdvanceExpenses(preserveSyncedData(current, data)), revision);
-			return result ?? reply.code(409).send({ error: "帳本已在別處更新，請重新套用這筆修改" });
-		}
-		const { revision, changes } = patchBody.parse(body);
+		const { revision, changes } = patchBody.parse(request.body);
 		let before: Workspace | undefined;
 		let base = 0;
 		const result = database.change(

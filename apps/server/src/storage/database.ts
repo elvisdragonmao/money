@@ -2,7 +2,7 @@ import { withFlowNumbers } from "@em-money/core/fundFlows";
 import { withInferredMeals } from "@em-money/core/meals";
 import { workspaceSchema, type Workspace } from "@em-money/core/model";
 import { collectionKeys, settingKeys, type CollectionKey, type SettingKey } from "@em-money/core/workspacePatch";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { assignPositions } from "./positions.ts";
@@ -24,7 +24,7 @@ export function openWorkspace(path: string, initial: Workspace) {
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 	const db = new DatabaseSync(path);
 	db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
-	migrate(db, path, initial);
+	initialize(db, initial);
 
 	const metaGet = db.prepare("SELECT value FROM meta WHERE key = 'revision'");
 	const metaSet = db.prepare("UPDATE meta SET value = ? WHERE key = 'revision'");
@@ -124,15 +124,12 @@ export function openWorkspace(path: string, initial: Workspace) {
 			const row = settingGet.get(key) as { value: string } | undefined;
 			return (row ? JSON.parse(row.value) : undefined) as Workspace[K];
 		},
-		/**
-		 * Applies `fn` to the current ledger in one transaction. With a number, the write happens only if the ledger is
-		 * still at that revision; with a guard, only if the guard accepts the current row versions.
-		 */
-		change(fn: (data: Workspace) => Workspace, expected?: number | ChangeGuard) {
+		/** Applies `fn` to the current ledger in one transaction; with a guard, only if it accepts the current row versions. */
+		change(fn: (data: Workspace) => Workspace, guard?: ChangeGuard) {
 			db.exec("BEGIN IMMEDIATE");
 			try {
 				const current = read();
-				const allowed = expected === undefined || (typeof expected === "number" ? current.revision === expected : expected({ ...store, revision: current.revision }));
+				const allowed = !guard || guard({ ...store, revision: current.revision });
 				if (!allowed) {
 					db.exec("ROLLBACK");
 					return undefined;
@@ -169,53 +166,27 @@ export function openWorkspace(path: string, initial: Workspace) {
 
 export type WorkspaceStore = ReturnType<typeof openWorkspace>;
 
-/**
- * Creates the row tables, or converts a v1 database (the whole ledger as one JSON document in `workspace`).
- * The conversion backs the file up first, runs in one transaction, and commits only if reading the new tables
- * back reproduces the original ledger exactly. The v1 table is kept as `workspace_v1`.
- */
-function migrate(db: DatabaseSync, path: string, initial: Workspace) {
+/** Creates the row tables and stores `initial` in a new database. */
+function initialize(db: DatabaseSync, initial: Workspace) {
 	const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-	if (version >= schemaVersion) return;
-	const legacy = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace'").get();
-	const legacyRow = legacy ? (db.prepare("SELECT revision, body FROM workspace WHERE id = 1").get() as { revision: number; body: string } | undefined) : undefined;
-	if (legacyRow && path !== ":memory:") backup(db, path);
+	if (version === schemaVersion) return;
+	const whole = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace'").get();
+	if (version !== 0 || whole) throw new Error(`不支援的帳本資料庫格式（版本 ${version}），目前版本為 ${schemaVersion}`);
 	db.exec("BEGIN IMMEDIATE");
 	try {
 		db.exec(workspaceTables);
-		const source = workspaceSchema.parse(legacyRow ? JSON.parse(legacyRow.body) : withFlowNumbers(initial));
-		const revision = legacyRow?.revision ?? 0;
-		db.prepare("INSERT INTO meta (key, value) VALUES ('revision', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(revision);
+		const source = workspaceSchema.parse(withFlowNumbers(initial));
+		db.prepare("INSERT INTO meta (key, value) VALUES ('revision', 0)").run();
 		for (const key of collectionKeys) {
-			const insert = db.prepare(`INSERT INTO ${tableOf[key]} (id, position, version, data) VALUES (?, ?, ?, ?)`);
-			((source[key] ?? []) as Row[]).forEach((row, index) => insert.run(row.id, index + 1, revision, JSON.stringify(row)));
+			const insert = db.prepare(`INSERT INTO ${tableOf[key]} (id, position, version, data) VALUES (?, ?, 0, ?)`);
+			((source[key] ?? []) as Row[]).forEach((row, index) => insert.run(row.id, index + 1, JSON.stringify(row)));
 		}
-		const insertSetting = db.prepare("INSERT INTO settings (key, version, value) VALUES (?, ?, ?)");
-		for (const key of settingKeys) if (source[key] !== undefined) insertSetting.run(key, revision, JSON.stringify(source[key]));
-		if (legacyRow) {
-			verifyMigration(db, source);
-			db.exec("ALTER TABLE workspace RENAME TO workspace_v1");
-		} else if (legacy) db.exec("DROP TABLE workspace");
+		const insertSetting = db.prepare("INSERT INTO settings (key, version, value) VALUES (?, 0, ?)");
+		for (const key of settingKeys) if (source[key] !== undefined) insertSetting.run(key, JSON.stringify(source[key]));
 		db.exec(`PRAGMA user_version = ${schemaVersion}`);
 		db.exec("COMMIT");
 	} catch (error) {
 		db.exec("ROLLBACK");
-		throw new Error(`帳本資料庫升級失敗，原資料未變更：${error instanceof Error ? error.message : String(error)}`, { cause: error });
+		throw error;
 	}
-}
-
-function backup(db: DatabaseSync, path: string) {
-	const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "");
-	let target = `${path}.v1-backup-${stamp}`;
-	for (let n = 2; existsSync(target); n++) target = `${path}.v1-backup-${stamp}-${n}`;
-	db.prepare("VACUUM INTO ?").run(target);
-}
-
-function verifyMigration(db: DatabaseSync, expected: Workspace) {
-	const rebuilt: Record<string, unknown> = {};
-	for (const key of collectionKeys) rebuilt[key] = (db.prepare(`SELECT data FROM ${tableOf[key]} ORDER BY position`).all() as { data: string }[]).map(row => JSON.parse(row.data));
-	for (const row of db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[]) rebuilt[row.key] = JSON.parse(row.value);
-	const normalize = (data: Record<string, unknown>) =>
-		JSON.stringify(Object.fromEntries([...collectionKeys, ...settingKeys].map(key => [key, data[key] ?? (collectionKeys.includes(key as CollectionKey) ? [] : null)])));
-	if (normalize(rebuilt) !== normalize(expected as unknown as Record<string, unknown>)) throw new Error("轉換後的資料與原帳本不一致");
 }

@@ -1,6 +1,5 @@
 import { diffWorkspace } from "@em-money/core/workspacePatch";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -62,62 +61,19 @@ test("stores one row per record with queryable columns and writes only changed r
 	}
 });
 
-test("converts a v1 single-document ledger after backing it up, and keeps the v1 table", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "money-migrate-"));
+test("refuses a database in the old single-document layout and leaves it untouched", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "money-old-layout-"));
 	const path = join(directory, "ledger.sqlite");
 	try {
-		const legacy = emptyWorkspace();
-		legacy.transactions = [row("old-1"), row("old-2", "午餐")];
-		legacy.rules = [{ id: "rule", keyword: "午餐", name: "午餐", category: "餐飲" }];
-		const v1 = new DatabaseSync(path);
-		v1.exec(
-			"CREATE TABLE workspace (id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE schedule_runs (digest TEXT PRIMARY KEY);"
-		);
-		v1.prepare("INSERT INTO workspace VALUES (1, 41, ?)").run(JSON.stringify(legacy));
-		v1.close();
-
-		const db = openWorkspace(path, emptyWorkspace());
-		const state = db.read();
-		assert.equal(state.revision, 41);
-		assert.deepEqual(
-			state.data.transactions.map(item => item.name),
-			["old-1", "午餐"]
-		);
-		assert.equal(state.data.rules[0].keyword, "午餐");
-		db.close();
-
-		assert.equal(readdirSync(directory).filter(name => name.includes(".v1-backup-")).length, 1);
-		const check = new DatabaseSync(path, { readOnly: true });
-		const tables = (check.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(item => item.name);
-		assert.ok(tables.includes("workspace_v1") && !tables.includes("workspace"));
-		const sums = check.prepare("SELECT count(*) AS count, sum(amount_minor) AS minor FROM transactions WHERE account_id = 'cash'").get() as { count: number; minor: number };
-		assert.deepEqual({ ...sums }, { count: 2, minor: 2500 });
-		check.close();
-
-		const reopened = openWorkspace(path, emptyWorkspace());
-		assert.equal(reopened.read().revision, 41);
-		reopened.close();
-		assert.equal(readdirSync(directory).filter(name => name.includes(".v1-backup-")).length, 1, "a migrated database is not backed up again");
-	} finally {
-		await rm(directory, { recursive: true, force: true });
-	}
-});
-
-test("a ledger that fails to convert is left untouched", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "money-migrate-bad-"));
-	const path = join(directory, "ledger.sqlite");
-	try {
-		const v1 = new DatabaseSync(path);
-		v1.exec("CREATE TABLE workspace (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)");
-		v1.prepare("INSERT INTO workspace VALUES (1, 3, ?)").run(JSON.stringify({ transactions: "not a list" }));
-		v1.close();
-		assert.throws(() => openWorkspace(path, emptyWorkspace()), /升級失敗/);
+		const old = new DatabaseSync(path);
+		old.exec("CREATE TABLE workspace (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)");
+		old.prepare("INSERT INTO workspace VALUES (1, 3, ?)").run(JSON.stringify(emptyWorkspace()));
+		old.close();
+		assert.throws(() => openWorkspace(path, emptyWorkspace()), /不支援的帳本資料庫格式/);
 		const check = new DatabaseSync(path, { readOnly: true });
 		assert.equal((check.prepare("SELECT revision FROM workspace").get() as { revision: number }).revision, 3);
-		assert.equal((check.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 0);
 		assert.equal(check.prepare("SELECT name FROM sqlite_master WHERE name = 'transactions'").get(), undefined);
 		check.close();
-		assert.ok(existsSync(path));
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -160,9 +116,8 @@ test("saves row patches, accepts edits to different rows from a stale copy and r
 		const resurrect = await put({ revision: latest.revision, changes: { transactions: { upsert: [row("other", "revived")] } } });
 		assert.equal(resurrect.statusCode, 409, "a stale copy cannot bring back a deleted row");
 
-		const legacy = await put({ revision: (await app.inject({ url: "/api/workspace", headers })).json().revision, data: { ...latest.data, transactions: [] } });
-		assert.equal(legacy.statusCode, 200, "whole-ledger saves from an older open tab still work");
-		assert.deepEqual(legacy.json().data.transactions, []);
+		const whole = await put({ revision: (await app.inject({ url: "/api/workspace", headers })).json().revision, data: { ...latest.data, transactions: [] } });
+		assert.equal(whole.statusCode, 400, "whole-ledger saves are not accepted");
 	} finally {
 		await app.close();
 	}
@@ -219,26 +174,26 @@ test("queries transactions by date range, account, category and status with SQL"
 	}
 });
 
-test("upgrades a vault created with the old scrypt cost on unlock and keeps its credentials", async () => {
+test("upgrades a vault stored with a lower scrypt cost on unlock and keeps its credentials", async () => {
 	const { createCipheriv, createHmac, randomBytes, scryptSync } = await import("node:crypto");
 	const { openVault, vaultCost } = await import("../src/storage/vault.ts");
 	const directory = await mkdtemp(join(tmpdir(), "money-vault-"));
 	const path = join(directory, "ledger.sqlite");
 	const password = "fixture-vault-password";
 	try {
-		// A vault as written before the cost column existed (N = 2^15).
+		// A vault stored at N = 2^15.
 		const salt = randomBytes(16);
 		const oldKey = scryptSync(password, salt, 64, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 		const nonce = randomBytes(12);
 		const cipher = createCipheriv("aes-256-gcm", oldKey.subarray(32), nonce);
 		cipher.setAAD(Buffer.from("em-money bank credential vault v1"));
 		const ciphertext = Buffer.concat([cipher.update(JSON.stringify({ line: { identity: "A123456789", username: "user", password: "secret" } })), cipher.final()]);
-		const legacy = new DatabaseSync(path);
-		legacy.exec("CREATE TABLE bank_vault (id INTEGER PRIMARY KEY CHECK (id = 1), salt BLOB NOT NULL, verifier BLOB NOT NULL, nonce BLOB, tag BLOB, ciphertext BLOB)");
-		legacy
-			.prepare("INSERT INTO bank_vault VALUES (1, ?, ?, ?, ?, ?)")
+		const stored = new DatabaseSync(path);
+		stored.exec("CREATE TABLE bank_vault (id INTEGER PRIMARY KEY CHECK (id = 1), salt BLOB NOT NULL, verifier BLOB NOT NULL, nonce BLOB, tag BLOB, ciphertext BLOB, cost INTEGER NOT NULL)");
+		stored
+			.prepare("INSERT INTO bank_vault VALUES (1, ?, ?, ?, ?, ?, 15)")
 			.run(salt, createHmac("sha256", oldKey.subarray(0, 32)).update("em-money ledger authentication v1").digest(), nonce, cipher.getAuthTag(), ciphertext);
-		legacy.close();
+		stored.close();
 
 		const vault = openVault(path);
 		assert.equal(await vault.unlock("wrong-password-value"), undefined);
