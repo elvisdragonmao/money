@@ -147,6 +147,7 @@ test("keeps Ubuntu bank Chrome on a virtual display and local sync in background
 		false
 	);
 	assert.ok(bankChromeArguments("/fixture/profile", 9222, true, "linux").includes("--remote-debugging-address=127.0.0.1"));
+	for (const platform of ["linux", "darwin"] as const) assert.ok(bankChromeArguments("/fixture/profile", 9222, true, platform).includes("--disable-blink-features=AutomationControlled"), platform);
 });
 
 test("CTBC rows take the statement API's posting date, and its time unless the bank booked them in a nightly batch", async () => {

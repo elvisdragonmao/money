@@ -12,6 +12,9 @@ export function bankChromeArguments(directory: string, port: number, headless: b
 		"--remote-debugging-address=127.0.0.1",
 		"--no-first-run",
 		"--no-default-browser-check",
+		// A Chrome started with remote debugging reports navigator.webdriver = true, and CTBC's bot check then sends
+		// every page to its APP-1053 "system busy" screen before the login form appears.
+		"--disable-blink-features=AutomationControlled",
 		...(headless && platform !== "linux" ? ["--headless=new"] : []),
 		"about:blank"
 	];
