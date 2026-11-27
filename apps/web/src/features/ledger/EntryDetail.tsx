@@ -1,7 +1,7 @@
 import { flowCode } from "@em-money/core/flowNumbers";
 import { investmentLabels } from "@em-money/core/investments";
 import { ArrowRightIcon } from "@phosphor-icons/react";
-import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, type Transaction, type Workspace } from "@em-money/core/model";
+import { getPayment, kindLabels, money, outstanding, shortDate, transactionCurrency, transactionStatus, transferLegs, type Transaction, type Workspace } from "@em-money/core/model";
 import { flowBalances, flowsFor, linkOf, summarizeFlow } from "@em-money/core/fundFlows";
 import { AccountName, Badge, Button } from "@/ui/components";
 
@@ -77,7 +77,9 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 	const flowLink = linkOf(row, flows);
 	const flow = flows.find(item => item.id === flowLink?.id);
 	const position = flow ? summarizeFlow(flow, flowBalances(data, flows)) : undefined;
-	const target = data.accounts.find(item => item.id === row.peer?.account);
+	const legs = transferLegs(row);
+	const source = data.accounts.find(item => item.id === legs?.from.account);
+	const target = data.accounts.find(item => item.id === legs?.to.account);
 	const payment = getPayment(row, data.accounts, data.rules);
 	const advance =
 		row.kind === "advance"
@@ -126,16 +128,16 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 					<dd>{row.posted ?? "—"}</dd>
 				</div>
 			</dl>
-			{row.peer && (
+			{legs && (
 				<div className="entry-legs">
 					<div>
-						<AccountName account={account} />
-						<strong>{money(-row.amount, account?.currency)}</strong>
+						<AccountName account={source} />
+						<strong>{money(-legs.from.amount, source?.currency)}</strong>
 					</div>
 					<ArrowRightIcon size={18} />
 					<div>
 						<AccountName account={target} />
-						<strong>+{money(row.peer.amount, target?.currency)}</strong>
+						<strong>+{money(legs.to.amount, target?.currency)}</strong>
 					</div>
 				</div>
 			)}

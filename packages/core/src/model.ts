@@ -288,6 +288,15 @@ export function outstanding(rows: Transaction[], advance: Transaction) {
 	const returned = rows.filter(row => row.kind === "repayment" && row.status === "done" && row.reference === advance.id).reduce((sum, row) => sum + row.amount, 0);
 	return Math.max(0, tidyAmount(advance.amount - (advance.own ?? 0) - returned));
 }
+/** Whether a paired row is the receiving side: a bank cash deposit is the bank's income and its peer is the cash it came from. */
+export const receivesFromPeer = (row: Transaction) => row.kind === "income";
+/** The two accounts of a paired transfer in the direction the money moved. */
+export function transferLegs(row: Transaction) {
+	if (!row.peer) return undefined;
+	const own = { account: row.account, amount: row.amount };
+	const peer = { account: row.peer.account, amount: row.peer.amount };
+	return receivesFromPeer(row) ? { from: peer, to: own } : { from: own, to: peer };
+}
 export function balanceFor(account: Account, rows: Transaction[]) {
 	return tidyAmount(
 		rows.reduce((balance, row) => {
@@ -295,7 +304,7 @@ export function balanceFor(account: Account, rows: Transaction[]) {
 			// Imported bank balances already include the bank side. Only apply its cash leg: a withdrawal (bank debit)
 			// adds the cash, a deposit (bank credit) takes it away.
 			if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id)
-				return balance + (row.kind === "income" ? -row.peer.amount : row.peer.amount);
+				return balance + (receivesFromPeer(row) ? -row.peer.amount : row.peer.amount);
 			if (!row.manual || row.status !== "done") return balance;
 			if ((row.kind === "transfer" || row.kind === "settlement") && row.peer?.account === account.id) return balance + row.peer.amount;
 			if (row.account !== account.id) return balance;

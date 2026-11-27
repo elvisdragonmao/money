@@ -157,8 +157,8 @@ export default function Ledger({
 				子分類: row.subcategory ?? row.meal,
 				結帳方式: payment,
 				狀態: status,
-				轉入帳戶: row.peer && findAccount(row.peer.account)?.name,
-				轉入金額: row.peer?.amount,
+				對方帳戶: row.peer && findAccount(row.peer.account)?.name,
+				對方金額: row.peer?.amount,
 				備註: row.memo
 			}))
 		);

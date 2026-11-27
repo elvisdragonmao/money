@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { balanceFor, tidyAmount, totals, type Account, type Transaction } from "../src/model.ts";
+import { balanceFor, tidyAmount, totals, transferLegs, type Account, type Transaction } from "../src/model.ts";
 
 test("sums of amounts carry no floating-point noise but keep sub-cent precision", () => {
 	assert.equal(tidyAmount(0.1 + 0.2), 0.3);
@@ -20,4 +20,13 @@ test("the actual basis counts unreviewed booked rows but not pending card author
 	assert.deepEqual(totals(rows, accounts, []), { income: 0, expense: 100, net: -100 });
 	assert.deepEqual(totals(rows, accounts, [], "actual"), { income: 1000, expense: 100, net: 900 });
 	assert.equal(cashFlow(rows, accounts, "actual"), 900);
+});
+
+test("a cash deposit moves money from cash into the bank, a withdrawal the other way", () => {
+	const base = { name: "現金", date: "2026-11-21", account: "ctbc", amount: 22200, status: "done" as const, peer: { account: "cash", amount: 22200 } };
+	const deposit: Transaction = { ...base, id: "in", kind: "income" };
+	const withdrawal: Transaction = { ...base, id: "out", kind: "expense" };
+	assert.deepEqual(transferLegs(deposit), { from: { account: "cash", amount: 22200 }, to: { account: "ctbc", amount: 22200 } });
+	assert.deepEqual(transferLegs(withdrawal), { from: { account: "ctbc", amount: 22200 }, to: { account: "cash", amount: 22200 } });
+	assert.equal(transferLegs({ ...deposit, peer: undefined }), undefined);
 });

@@ -43,7 +43,9 @@ import {
 	reviewLabels,
 	shortDate,
 	type Transaction,
+	receivesFromPeer,
 	transactionSchema,
+	transferLegs,
 	type Workspace
 } from "@em-money/core/model";
 import {
@@ -102,6 +104,9 @@ export default function ReviewEditor({
 	const [remember, setRemember] = useState(false);
 	const pending = row.status === "pending";
 	const transfer = isFlowTransfer(row) || (row.kind === "transfer" && (!row.investmentAction || ["deposit", "withdrawal"].includes(row.investmentAction)));
+	const legs = transferLegs(row);
+	// For a bank deposit the other account is where the money came from.
+	const peerSide = receivesFromPeer(row) ? "轉出" : "轉入";
 	const advance = row.kind === "advance" || row.kind === "split";
 	const linked = row.flowLink && linkOf(row, flowsFor(data));
 	const merchant = !transfer && (!row.investmentAction || row.kind === "income") && (row.review === "category" || row.review === "match" || (row.kind === "expense" && !row.category));
@@ -214,18 +219,18 @@ export default function ReviewEditor({
 					</div>
 				</dl>
 			)}
-			{transfer && row.peer && (
+			{transfer && legs && (
 				<div className="inline-pair">
 					<div>
 						<span>轉出</span>
-						<AccountName account={accounts.find(account => account.id === row.account)} />
-						<strong>−{money(row.amount, ownCurrency)}</strong>
+						<AccountName account={accounts.find(account => account.id === legs.from.account)} />
+						<strong>−{money(legs.from.amount, accounts.find(account => account.id === legs.from.account)?.currency)}</strong>
 					</div>
 					<ArrowRightIcon size={20} />
 					<div>
 						<span>轉入</span>
-						<AccountName account={accounts.find(account => account.id === row.peer?.account)} />
-						<strong>+{money(row.peer.amount, accounts.find(account => account.id === row.peer?.account)?.currency)}</strong>
+						<AccountName account={accounts.find(account => account.id === legs.to.account)} />
+						<strong>+{money(legs.to.amount, accounts.find(account => account.id === legs.to.account)?.currency)}</strong>
 					</div>
 				</div>
 			)}
@@ -254,7 +259,7 @@ export default function ReviewEditor({
 				</Field>
 				{transfer && (!linked || row.peer) ? (
 					<>
-						<Field label="轉入帳戶">
+						<Field label={`${peerSide}帳戶`}>
 							<Select name="peer" defaultValue={row.peer?.account ?? ""} required>
 								<option value="" disabled>
 									選擇帳戶
@@ -268,7 +273,7 @@ export default function ReviewEditor({
 									))}
 							</Select>
 						</Field>
-						<Field label="轉入金額">
+						<Field label={`${peerSide}金額`}>
 							<TextInput name="peerAmount" type="number" min="0.01" step="any" defaultValue={row.peer?.amount ?? row.amount} required />
 						</Field>
 					</>
