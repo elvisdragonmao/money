@@ -167,3 +167,22 @@ test("CTBC rows take the statement API's posting date, and its time unless the b
 		"2026-10-01|-21800|1523200": {}
 	});
 });
+
+test("releases a Chrome profile lock left by a replaced container but keeps one held on this host", async () => {
+	const { symlink } = await import("node:fs/promises");
+	const { releaseStaleProfileLock } = await import("../src/sources/browser/chrome.ts");
+	const directory = await mkdtemp(join(tmpdir(), "money-chrome-lock-"));
+	try {
+		const lock = (target: string) => symlink(target, join(directory, "SingletonLock"));
+		await lock("e1a65187afda-304");
+		await symlink("123", join(directory, "SingletonCookie"));
+		assert.equal(await releaseStaleProfileLock(directory, "a9bf0c11d2e3", () => true), true, "another host");
+		assert.equal(await readFile(join(directory, "SingletonCookie"), "utf8").catch(() => "gone"), "gone");
+		await lock("a9bf0c11d2e3-77");
+		assert.equal(await releaseStaleProfileLock(directory, "a9bf0c11d2e3", () => true), false, "live process on this host");
+		assert.equal(await releaseStaleProfileLock(directory, "a9bf0c11d2e3", () => false), true, "process gone");
+		assert.equal(await releaseStaleProfileLock(directory, "a9bf0c11d2e3", () => true), false, "no lock");
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});

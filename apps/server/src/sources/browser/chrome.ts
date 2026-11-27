@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, readlink, rm } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { bankDisplay } from "./display.ts";
@@ -28,11 +29,34 @@ async function activePort(directory: string) {
 }
 
 /**
+ * Removes Chrome's profile lock when the Chrome that took it is gone. The lock names `host-pid`; a container that
+ * was replaced while Chrome ran leaves a lock from a host that no longer exists, and Chrome then refuses the
+ * profile as "in use on another computer". A lock held by a live process on this host is left alone.
+ */
+export async function releaseStaleProfileLock(directory: string, host = hostname(), alive = (pid: number) => processAlive(pid)) {
+	const target = await readlink(join(directory, "SingletonLock")).catch(() => undefined);
+	if (!target) return false;
+	const match = target.match(/^(.*)-(\d+)$/);
+	if (match && match[1] === host && alive(Number(match[2]))) return false;
+	await Promise.all(["SingletonLock", "SingletonCookie", "SingletonSocket"].map(name => rm(join(directory, name), { force: true })));
+	return true;
+}
+function processAlive(pid: number) {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+/**
  * Starts a normal (non-automation) Chrome on the bank's profile and attaches over CDP. Chrome picks a free
  * loopback port itself, so no other process can take a port reserved for it between reservation and launch.
  */
 export async function openChromeProfile(directory: string, executablePath: string, headless = true) {
 	await rm(join(directory, "DevToolsActivePort"), { force: true });
+	await releaseStaleProfileLock(directory);
 	const display = await bankDisplay();
 	const chrome = spawn(executablePath, bankChromeArguments(directory, 0, headless), { stdio: "ignore", env: display.env });
 	chrome.once("exit", display.close);
