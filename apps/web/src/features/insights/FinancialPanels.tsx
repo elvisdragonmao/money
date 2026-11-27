@@ -1,5 +1,5 @@
 import { institutionMarks } from "@/ui/institutions";
-import { expenseRows, groupRows, incomeRows, median } from "@em-money/core/analysis";
+import { expenseRows, groupRows, incomeRows, median, merchantName } from "@em-money/core/analysis";
 import { outstandingAdvances } from "@em-money/core/fundFlows";
 
 export { expenseRows, groupRows, incomeRows, median };
@@ -234,7 +234,7 @@ export function BreakdownTree({ title, data, rows, footer }: { title: string; da
 	const [selected, select] = useState("");
 	const categories = groupRows(rows, data, row => row.category ?? "其他");
 	const current = categories.find(group => group.name === selected);
-	const nodes = current ? groupRows(current.rows, data, row => row.name) : categories;
+	const nodes = current ? groupRows(current.rows, data, row => merchantName(row, data.rules)) : categories;
 	return (
 		<section className="panel chart-panel">
 			<div className="panel-title">

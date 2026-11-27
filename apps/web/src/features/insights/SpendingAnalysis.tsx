@@ -4,6 +4,7 @@ import { categoryNames } from "@em-money/core/categories";
 import { money, shortDate, standardAmount, type Workspace } from "@em-money/core/model";
 import Chart, { axis, plotGrid, tooltip } from "@/features/insights/Chart";
 import MealCalendar from "@/features/insights/MealCalendar";
+import { merchantName } from "@em-money/core/analysis";
 import { expenseRows, groupRows } from "@/features/insights/FinancialPanels";
 import { Empty, PageHead, PanelTitle, Table } from "@/ui/components";
 import { dateOffset, duration, inRange, PeriodPicker, usePeriod } from "@/ui/Period";
@@ -35,7 +36,7 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 	const groups = groupRows(rows, data, categoryOf);
 	const total = groups.reduce((sum, group) => sum + group.value, 0);
 	const active = groups.find(item => item.name === filter);
-	const merchants = (group: (typeof groups)[number]) => groupRows(group.rows, data, row => row.name);
+	const merchants = (group: (typeof groups)[number]) => groupRows(group.rows, data, row => merchantName(row, data.rules));
 	const shown = active ? merchants(active) : groups;
 	const trend = active ? [active] : groups;
 
@@ -111,8 +112,8 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 											formatter: ({ name, value }) => `${name}  ${percentage(Number(value), total)}`
 										},
 										label: { show: true, color: "#fff", overflow: "truncate", padding: 4, formatter: "{b}" },
-										itemStyle: { borderColor: "#f7f7f2", borderWidth: 2, gapWidth: 2, borderRadius: 4 },
-										levels: [{ upperLabel: { show: false }, itemStyle: { borderWidth: 0, gapWidth: 4 } }, { itemStyle: { gapWidth: 2, borderWidth: 2 } }]
+										itemStyle: { borderColor: "rgba(255, 255, 255, 0.28)", borderWidth: 1, gapWidth: 2, borderRadius: 4 },
+										levels: [{ upperLabel: { show: false }, itemStyle: { borderWidth: 0, gapWidth: 4 } }, { itemStyle: { gapWidth: 2, borderWidth: 1 } }]
 									}
 								]
 							}}
@@ -135,7 +136,8 @@ export default function SpendingAnalysis({ data }: { data: Workspace }) {
 								</thead>
 								<tbody>
 									{shown.map(item => (
-										<tr key={item.name}>
+										// The whole row opens the category; the button inside keeps it reachable by keyboard.
+										<tr key={item.name} className={active ? undefined : "analysis-row-link"} onClick={active ? undefined : () => setFilter(item.name)}>
 											<th scope="row">
 												{active ? (
 													item.name

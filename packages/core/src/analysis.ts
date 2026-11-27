@@ -1,4 +1,4 @@
-import { isFlowTransfer, isMealReimbursement, standardAmount, tidyAmount, type FundFlow, type Transaction, type Workspace } from "./model.ts";
+import { isFlowTransfer, isMealReimbursement, matchKeyword, standardAmount, tidyAmount, type FundFlow, type Rule, type Transaction, type Workspace } from "./model.ts";
 
 /**
  * Personal spending rows: confirmed expenses, plus the personal share (`own`) of advances and split bills.
@@ -10,6 +10,15 @@ export const expenseRows = (rows: Transaction[], flows: FundFlow[] | undefined) 
 		.flatMap(row => (row.kind === "expense" ? [row] : (row.kind === "advance" || row.kind === "split") && row.own ? [{ ...row, amount: row.own }] : []));
 
 export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
+
+/**
+ * The merchant a row belongs to: the name its merchant rule maps it to, or its own name. Rules rename rows only when
+ * they are imported or still pending, so older rows can keep the bank's wording (連加*統一超商 instead of 7-11).
+ */
+export function merchantName(row: Transaction, rules: Rule[]) {
+	const text = [row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" ");
+	return matchKeyword(text, rules, "merchant")?.name || row.name;
+}
 
 /** Sums rows by a key in TWD, largest group first. */
 export function groupRows(rows: Transaction[], data: Workspace, key: (row: Transaction) => string) {

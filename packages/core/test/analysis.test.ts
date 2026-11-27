@@ -40,3 +40,12 @@ test("groups sum in TWD, largest first, without floating-point noise", () => {
 	assert.equal(median([3, 1, 2, 10]), 2.5);
 	assert.equal(median([]), undefined);
 });
+
+test("merchant names follow the merchant rule even for rows imported before the rule existed", async () => {
+	const { merchantName } = await import("../src/analysis.ts");
+	const rules = [{ id: "seven", keyword: "統一超商", name: "7-11", category: "餐飲" }];
+	const row = (name: string, extra: Partial<Transaction> = {}): Transaction => ({ id: name, name, date: "2026-11-20", account: "ctbc", amount: 50, kind: "expense", status: "done", ...extra });
+	assert.equal(merchantName(row("連加*統一超商"), rules), "7-11");
+	assert.equal(merchantName(row("簽帳卡", { bankFields: { 註記: "連支＊統一超商" } }), rules), "7-11");
+	assert.equal(merchantName(row("全家"), rules), "全家");
+});

@@ -532,7 +532,10 @@
 	cursor: pointer;
 	min-height: 24px;
 }
-.analysis-category:hover {
+.analysis-row-link {
+	cursor: pointer;
+}
+.analysis-row-link:hover .analysis-category {
 	color: var(--lime);
 }
 .analysis-category > i {
