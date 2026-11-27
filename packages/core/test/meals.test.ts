@@ -38,6 +38,28 @@ test("meals chosen by hand stay and shape the rest; drinks and rows without a ti
 	assert.deepEqual(meals([meal("fixedLunch", "09:30", { meal: "午餐", subcategory: "午餐" }), meal("auto", "13:00")]), { auto: "點心" });
 });
 
+test("a purchase without a time fills the one main meal left between two eaten meals, and only then", () => {
+	assert.deepEqual(meals([meal("breakfast", "08:00"), meal("bank", undefined), meal("dinner", "19:00")]), { breakfast: "早餐", bank: "午餐", dinner: "晚餐" });
+	assert.deepEqual(meals([meal("lunch", "12:00"), meal("bank", undefined), meal("late", "23:00")]), { lunch: "午餐", bank: "晚餐", late: "宵夜" });
+	assert.deepEqual(meals([meal("fixed", undefined, { meal: "早餐", subcategory: "早餐" }), meal("bank", undefined), meal("dinner", "18:00")]), { bank: "午餐", dinner: "晚餐" });
+	// Before or after every timed meal, with two gaps, or with two untimed purchases, the order cannot tell.
+	assert.deepEqual(meals([meal("lunch", "12:00"), meal("bank", undefined)]), { lunch: "午餐" });
+	assert.deepEqual(meals([meal("breakfast", "08:00"), meal("bank", undefined), meal("late", "23:00")]), { breakfast: "早餐", late: "宵夜" });
+	assert.deepEqual(meals([meal("breakfast", "08:00"), meal("a", undefined), meal("b", undefined), meal("dinner", "19:00")]), { breakfast: "早餐", dinner: "晚餐" });
+	// An after-midnight 宵夜 belongs to the night before and does not frame the day.
+	assert.deepEqual(meals([meal("night", "01:00"), meal("bank", undefined), meal("dinner", "19:00")]), { night: "宵夜", dinner: "晚餐" });
+});
+
+test("an untimed purchase's automatic meal is withdrawn when the day no longer determines it", () => {
+	const day = (rows: Transaction[]) => ({ transactions: rows, accounts: [], sources: [], runs: [], rules: [], schedule: { enabled: true, time: "05:00" } }) as Workspace;
+	const placed = withInferredMeals(day([meal("breakfast", "08:00"), meal("bank", undefined), meal("dinner", "19:00")]));
+	assert.equal(placed.transactions.find(row => row.id === "bank")?.meal, "午餐");
+	const lunchAdded = withInferredMeals(day([...placed.transactions, meal("lunch", "12:30")]));
+	const bank = lunchAdded.transactions.find(row => row.id === "bank")!;
+	assert.deepEqual([bank.meal, bank.subcategory, bank.autoSubcategory], [undefined, undefined, undefined]);
+	assert.equal(withInferredMeals(lunchAdded), lunchAdded);
+});
+
 test("applying inferred meals marks rows automatic, is idempotent and leaves other rows untouched", () => {
 	const data = {
 		transactions: [meal("a", "11:00"), meal("b", "16:00"), meal("other", "12:00", { category: "交通" })],

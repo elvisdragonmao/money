@@ -31,17 +31,25 @@ const inWindow = (slot: MealSlot, minutes: number) => {
 	return value >= start && value < end;
 };
 
-/** 餐飲 spending that can be a meal: real purchases with a time, not placeholders or non-meal subcategories (飲料…). */
+/** Real 餐飲 purchases: not refunds, placeholders, skipped rows or rows still waiting for the bank. */
+const foodSpending = (row: Transaction) => row.category === "餐飲" && row.kind !== "income" && row.status !== "waiting" && !row.skip && row.review !== "meal";
+/** 餐飲 spending that can be placed by its time. */
 export function mealCandidate(row: Transaction) {
-	return row.category === "餐飲" && row.kind !== "income" && row.status !== "waiting" && !row.skip && row.review !== "meal" && minutesOf(row.time) !== undefined;
+	return foodSpending(row) && minutesOf(row.time) !== undefined;
 }
+/** 餐飲 spending the bank gave no time for (CTBC reports dates only). */
+const untimed = (row: Transaction) => foodSpending(row) && minutesOf(row.time) === undefined;
 /** A candidate whose meal the app decides: chosen as 自動判斷, or not given any subcategory yet. */
 const automatic = (row: Transaction) => row.autoSubcategory === true || (!row.subcategory && !row.meal);
 /** A meal the user (or a rule) fixed, which the inference keeps and plans around. */
 const anchor = (row: Transaction): Meal | undefined => (!automatic(row) && row.meal ? row.meal : undefined);
 const counted = (row: Transaction) => automatic(row) || !!anchor(row);
 
-/** The meal for each automatic row of one day, keyed by transaction id. */
+/**
+ * The meal for each automatic row of one day, keyed by transaction id. A purchase without a time is placed only when
+ * nothing else fits: it is the day's one automatic untimed purchase and the timed meals leave exactly one main meal
+ * empty between two eaten ones (breakfast and dinner with a bank purchase in between make it lunch).
+ */
 export function inferDayMeals(rows: Transaction[]) {
 	const result = new Map<string, Meal>();
 	const ordered = rows.filter(row => mealCandidate(row) && counted(row)).toSorted((a, b) => minutesOf(a.time)! - minutesOf(b.time)!);
@@ -52,6 +60,7 @@ export function inferDayMeals(rows: Transaction[]) {
 		else clusters.push([row]);
 	}
 	let previous = -1;
+	const eaten = new Set<number>();
 	for (const cluster of clusters) {
 		const start = minutesOf(cluster[0].time)!;
 		const fixed = cluster.map(anchor).find(Boolean);
@@ -64,22 +73,41 @@ export function inferDayMeals(rows: Transaction[]) {
 		}
 		const index = mealSlots.indexOf(meal as MealSlot);
 		// Late-night snacks after midnight and 點心 do not move the day's sequence forward.
-		if (index >= 0 && start >= dayStartMinutes) previous = Math.max(previous, index);
+		if (index >= 0 && start >= dayStartMinutes) {
+			previous = Math.max(previous, index);
+			eaten.add(index);
+		}
 		for (const row of cluster) if (automatic(row)) result.set(row.id, meal);
+	}
+	const withoutTime = rows.filter(untimed);
+	for (const row of withoutTime) {
+		const fixed = anchor(row);
+		if (fixed && mealSlots.includes(fixed as MealSlot)) eaten.add(mealSlots.indexOf(fixed as MealSlot));
+	}
+	const open = withoutTime.filter(automatic);
+	if (open.length === 1) {
+		const gaps = [0, 1, 2].filter(slot => !eaten.has(slot) && [...eaten].some(other => other < slot) && [...eaten].some(other => other > slot));
+		if (gaps.length === 1) result.set(open[0].id, mealSlots[gaps[0]]);
 	}
 	return result;
 }
 
-/** Applies inferred meals to every automatic 餐飲 row. Rows that already match are returned unchanged. */
+/**
+ * Applies inferred meals to every automatic 餐飲 row. An untimed row's automatic meal is withdrawn once the day no
+ * longer determines it. Rows that already match are returned unchanged.
+ */
 export function withInferredMeals<T extends Workspace>(data: T): T {
 	const days = new Map<string, Transaction[]>();
-	for (const row of data.transactions) if (mealCandidate(row)) days.set(row.date, [...(days.get(row.date) ?? []), row]);
+	for (const row of data.transactions) if (foodSpending(row)) days.set(row.date, [...(days.get(row.date) ?? []), row]);
 	const inferred = new Map<string, Meal>();
 	for (const rows of days.values()) for (const [id, meal] of inferDayMeals(rows)) inferred.set(id, meal);
-	if (!inferred.size) return data;
 	let changed = false;
 	const transactions = data.transactions.map(row => {
 		const meal = inferred.get(row.id);
+		if (!meal && untimed(row) && row.autoSubcategory && row.meal) {
+			changed = true;
+			return { ...row, meal: undefined, subcategory: undefined, autoSubcategory: undefined };
+		}
 		if (!meal || (row.meal === meal && row.subcategory === meal && row.autoSubcategory)) return row;
 		changed = true;
 		return { ...row, meal, subcategory: meal, autoSubcategory: true };
