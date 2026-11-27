@@ -53,6 +53,17 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 	const confirmed = useRef<ServerState>(undefined);
 	/** Local edits shown optimistically but not yet committed. */
 	const queued = useRef(0);
+	/**
+	 * Edits made after the session expired (the server restarted, or the login ran out). They stay on screen and
+	 * are replayed against the latest ledger once the user signs in again, like edits after a 409.
+	 */
+	const parked = useRef<((current: Workspace) => Workspace)[]>([]);
+	const [parkedCount, setParkedCount] = useState(0);
+	const park = (update: (current: Workspace) => Workspace) => {
+		parked.current.push(update);
+		setParkedCount(parked.current.length);
+	};
+	const expiredError = (error: unknown) => error instanceof ApiError && error.status === 401;
 	const demo = useQuery({ queryKey: demoKey, queryFn: loadDemo, enabled: mode === "demo", staleTime: Infinity });
 	const server = useQuery({
 		queryKey: liveKey,
@@ -81,13 +92,20 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		const data = withInferredMeals(allocateAdvanceExpenses(update(view.data)));
 		const changes = diffWorkspace(view.data, data);
 		if (isEmptyPatch(changes)) return true;
+		queryClient.setQueryData(liveKey, { revision: view.revision, data });
+		if (parked.current.length) {
+			// Signed out: keep the edit until the user signs in again.
+			park(update);
+			return true;
+		}
 		const epoch = generation.current;
 		queued.current++;
-		queryClient.setQueryData(liveKey, { revision: view.revision, data });
 		setWriteError(undefined);
 		pending.current = pending.current.then(async () => {
 			if (epoch !== generation.current) {
 				queued.current--;
+				// Queued behind an edit that found the session expired: keep it with that one.
+				if (parked.current.length) park(update);
 				return;
 			}
 			let patch = changes;
@@ -116,6 +134,11 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 				if (epoch !== generation.current) return;
 				generation.current++;
 				setWriteError(error instanceof Error ? error : new Error("未能儲存修改"));
+				if (expiredError(error)) {
+					// Nothing reached the server. Keep the edit on screen and send it after the next sign-in.
+					park(update);
+					return;
+				}
 				try {
 					confirmed.current = await fetchWorkspace();
 				} catch {
@@ -172,22 +195,44 @@ export function useWorkspace(mode: "demo" | "live" | "closed") {
 		confirmed.current = { revision: result.revision, data: result.data };
 		if (!queued.current) queryClient.setQueryData(liveKey, confirmed.current);
 	}
+	/** Forgets the ledger and any edits waiting for a sign-in (signing out, or signing in afresh). */
 	function clear() {
 		generation.current++;
 		confirmed.current = undefined;
+		parked.current = [];
+		setParkedCount(0);
 		queryClient.removeQueries({ queryKey: liveKey });
 		setWriteError(undefined);
+	}
+	/**
+	 * After signing in again: loads the latest ledger without clearing the screen, so open pages and forms stay as
+	 * they were, then replays the edits made while signed out. Returns how many were replayed.
+	 */
+	async function resume() {
+		const latest = await fetchWorkspace();
+		generation.current++;
+		confirmed.current = latest;
+		queryClient.setQueryData(liveKey, latest);
+		setWriteError(undefined);
+		const updates = parked.current;
+		parked.current = [];
+		setParkedCount(0);
+		for (const update of updates) save(update);
+		return updates.length;
 	}
 	const error = mode === "live" ? (writeError ?? server.error) : demo.error;
 	return {
 		data: mode === "live" ? server.data?.data : demo.data,
 		error,
-		expired: error instanceof ApiError && error.status === 401,
+		expired: expiredError(error),
+		/** Edits waiting for the user to sign in again. */
+		parked: parkedCount,
 		save,
 		sync,
 		uploadWalletScreenshots,
 		setConnection,
 		clear,
+		resume,
 		reload: () => void (mode === "live" ? server.refetch() : demo.refetch())
 	};
 }

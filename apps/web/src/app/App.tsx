@@ -13,7 +13,7 @@ import SyncVerification from "@/features/sync/SyncVerification";
 import { Button } from "@/ui/components";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { PeriodProvider } from "@/ui/Period";
-import { Login } from "./Login";
+import { Login, Relogin } from "./Login";
 import { useHashRoute } from "./navigation";
 import { NoticeArea, useNotices } from "./Notices";
 import { RouteContent } from "./RouteContent";
@@ -63,7 +63,9 @@ export function App() {
 	const syncErrors = data ? syncErrorCount(data) : 0;
 	const challenges = syncJob?.status === "running" ? syncJob.challenges : [];
 	const challenge = challenges[0];
-	const loggedOut = (live ? !auth.data?.authenticated || workspace.expired : !demoSignedIn) || route === "login";
+	// A session that ends while the ledger is on screen is renewed over the page instead of replacing it.
+	const relogin = live && !!auth.data?.authenticated && workspace.expired && !!data && route !== "login";
+	const loggedOut = (live ? !auth.data?.authenticated || (workspace.expired && !relogin) : !demoSignedIn) || route === "login";
 
 	useEffect(() => {
 		document.title = `${loggedOut ? "登入" : (active?.label ?? "記帳")} · em$`;
@@ -88,7 +90,15 @@ export function App() {
 		setDrawerOpen(false);
 		setEditor(undefined);
 		dismiss();
-		location.hash = next ? "/review" : "/login";
+		// Signing in from the login page opens review; signing in on another page (a bookmark, a link) stays there.
+		if (!next || route === "login") location.hash = next ? "/review" : "/login";
+	}
+	/** Signs in again over the current page and sends the edits made while the session was gone. */
+	async function renewSession(password: string) {
+		const result = await api("/api/session", "POST", { password });
+		queryClient.setQueryData(sessionKey, sessionSchema.parse(result));
+		const replayed = await workspace.resume();
+		notify(replayed ? `已重新登入，並補存 ${replayed} 筆修改` : "已重新登入");
 	}
 
 	const add = () => setEditor({});
@@ -234,7 +244,7 @@ export function App() {
 						選單
 					</Button>
 					<main className="content" id="workspace-main" tabIndex={-1}>
-						{workspace.error && (
+						{workspace.error && !relogin && (
 							<p className="workspace-error" role="alert">
 								{workspace.error.message}
 							</p>
@@ -304,6 +314,7 @@ export function App() {
 						events={syncJob.trace.find(trace => trace.source === challenge.source)?.events ?? []}
 					/>
 				)}
+				{relogin && <Relogin signIn={renewSession} parked={workspace.parked} />}
 				<NoticeArea notice={notice} notify={notify} dismiss={dismiss} reducedMotion={reducedMotion} />
 			</div>
 		</PeriodProvider>
