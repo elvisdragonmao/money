@@ -15,7 +15,7 @@ apps/server/     @em-money/server Fastify 服務
   src/app.ts                        組裝儲存、登入、同步與路由
   src/http/                         路由；/api 下的路由預設需要登入，公開或工作者路由需在 route config 標示 access
   src/auth/                         登入工作階段
-  src/storage/                      SQLite 帳本（每筆交易、帳戶、資金流、規則各一列）、結構升級與加密憑證庫
+  src/storage/                      SQLite 帳本（每筆交易、帳戶、資金流、規則各一列）與加密憑證庫
   src/sync/                         同步編排、排程、互動驗證工作、明細格式與匯入
   src/sources/                      各來源讀取器：browser/ 共用瀏覽器、banks/、reports/、etherfi/、polymarket.ts
   src/wallet/ mcp/ ai/ cli/         錢包截圖、MCP、模型清單、命令列工具
@@ -31,14 +31,16 @@ apps/web/        @em-money/web    React 前端
 
 ### 帳本資料庫
 
-帳本存在 SQLite（預設 `~/Library/Application Support/em-dollar/ledger.sqlite`，或 `EM_MONEY_DATABASE`）。交易、帳戶、資金流、規則、同步來源與同步紀錄各一張表、一筆一列；完整內容在 `data` 欄，日期、帳戶、金額（`amount_minor` 為整數分）、分類、狀態等欄位由 SQLite 自動產生並建立索引，可直接查詢，例如：
+私有資料預設都放在 repo 的 `data/`（已被 git 與 Docker 忽略，可用 `EM_MONEY_DATA_DIR` 改位置）：帳本 `ledger.sqlite`、`worker-token`、`mcp-token`、銀行瀏覽器設定檔 `browser-profiles/` 與 `backups/`。個別路徑仍可用 `EM_MONEY_DATABASE`、`EM_MONEY_BROWSER_DIR`、`EM_MONEY_WORKER_TOKEN_FILE`、`EM_MONEY_MCP_TOKEN_FILE` 覆寫。
+
+帳本存在 SQLite。交易、帳戶、資金流、規則、同步來源與同步紀錄各一張表、一筆一列；完整內容在 `data` 欄，日期、帳戶、金額（`amount_minor` 為整數分）、分類、狀態等欄位由 SQLite 自動產生並建立索引，可直接查詢，例如：
 
 ```sql
 SELECT category, sum(amount_minor) / 100.0 FROM transactions
 WHERE kind = 'expense' AND date >= '2026-11-01' GROUP BY category;
 ```
 
-舊版（整本帳本存成一個 JSON）的資料庫在第一次啟動時自動升級：先備份成同目錄的 `ledger.sqlite.v1-backup-時間`，在單一交易中轉換，逐筆比對與原帳本一致才生效，舊表保留為 `workspace_v1`。升級後請勿再用舊版程式開啟。分類清單、餐次判斷規則、提款與存款配對都屬帳本邏輯，放在 `packages/core`。
+程式只支援目前的資料庫格式，遇到舊格式會拒絕開啟，不會自動轉換。分類清單、餐次判斷規則、提款與存款配對都屬帳本邏輯，放在 `packages/core`。
 
 ## 銀行同步
 
@@ -95,7 +97,7 @@ MCP 的 `import_wallet_transactions` 可在「新增記錄與匯入錢包交易�
 
 ## 銀行憑證
 
-在服務執行主機，將既有私有憑證檔匯入同一個帳本 SQLite。使用 `pnpm bank:import-credentials /絕對路徑/銀行憑證.json`。匯入器接受以來源 ID 為鍵的 JSON，欄位為 `identity`、`username`、`password` 或公開的 `address`，也可讀取既有標示「身分證字號」、「使用者代號」和「密碼」的本機文件。設定 `EM_MONEY_DATABASE` 並於終端機輸入帳本密碼，或透過 `EM_MONEY_PASSWORD_FILE` 提供。憑證檔只開放擁有者讀寫。更新原始憑證文件後，需要重新執行匯入；同步讀取的是 SQLite 中已加密的憑證。
+在服務執行主機，將既有私有憑證檔匯入同一個帳本 SQLite。使用 `pnpm bank:import-credentials /絕對路徑/銀行憑證.json`。匯入器接受以來源 ID 為鍵的 JSON，欄位為 `identity`、`username`、`password` 或公開的 `address`，也可讀取既有標示「身分證字號」、「使用者代號」和「密碼」的本機文件。預設寫入 `data/ledger.sqlite`（或 `EM_MONEY_DATABASE`），並於終端機輸入帳本密碼，或透過 `EM_MONEY_PASSWORD_FILE` 提供。憑證檔只開放擁有者讀寫。更新原始憑證文件後，需要重新執行匯入；同步讀取的是 SQLite 中已加密的憑證。
 
 SQLite 憑證以帳本密碼經 scrypt 衍生的金鑰進行 AES-256-GCM 加密。服務啟動後，以 SQLite 的驗證值檢查輸入的帳本密碼。成功登入才解鎖該工作階段，登出或服務重啟後需重新登入。驗證碼及圖形驗證圖片不入庫。排程使用既有網銀登入工作階段。
 

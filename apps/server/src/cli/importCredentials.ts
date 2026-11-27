@@ -1,12 +1,14 @@
 import { readFileSync, statSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
+import { join } from "node:path";
+import { dataDir } from "../config.ts";
 import { openVault, parseCredentials } from "../storage/vault.ts";
 
 process.umask(0o077);
 const source = process.argv[2];
-const path = process.env.EM_MONEY_DATABASE;
+const path = process.env.EM_MONEY_DATABASE || join(dataDir(), "ledger.sqlite");
 const passwordFile = process.env.EM_MONEY_PASSWORD_FILE;
-if (!source || !path) throw new Error("請指定憑證檔與 EM_MONEY_DATABASE");
+if (!source) throw new Error("請指定憑證檔");
 if (statSync(source).mode & 0o077) throw new Error("銀行憑證檔需只有檔案擁有者可讀寫");
 let credentials;
 try {

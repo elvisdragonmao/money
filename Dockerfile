@@ -22,8 +22,8 @@ USER node
 ENV EM_MONEY_HOST=0.0.0.0 \
 	EM_MONEY_PORT=4317 \
 	EM_MONEY_CHROMIUM=/usr/bin/chromium \
-	EM_MONEY_BROWSER_DIR=/data/bank-profiles \
-	EM_MONEY_DATABASE=/data/ledger.sqlite
+	EM_MONEY_DATA_DIR=/data \
+	EM_MONEY_BROWSER_DIR=/data/bank-profiles
 VOLUME ["/data"]
 EXPOSE 4317
 CMD ["pnpm", "start"]

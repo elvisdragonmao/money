@@ -1,12 +1,17 @@
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { bankIds, bankSyncMethod } from "./sources/registry.ts";
 import { browserBankReader } from "./sources/browser/reader.ts";
 import { connectorReader } from "./sync/connector.ts";
 import type { AppConfig } from "./app.ts";
+
+/** The repository's `data/` folder; holds the ledger, tokens, bank browser profiles and backups unless overridden. */
+export const defaultDataDir = fileURLToPath(new URL("../../../data", import.meta.url));
+
+/** EM_MONEY_DATA_DIR, or the repository's `data/` folder. */
+export const dataDir = (env: NodeJS.ProcessEnv = process.env) => resolve(env.EM_MONEY_DATA_DIR || defaultDataDir);
 
 /** Reads EM_MONEY_* environment variables into the server configuration. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
@@ -17,6 +22,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 			EM_MONEY_ORIGIN: z.url().optional(),
 			EM_MONEY_PASSWORD: z.string().optional(),
 			EM_MONEY_PASSWORD_FILE: z.string().optional(),
+			EM_MONEY_DATA_DIR: z.string().optional(),
 			EM_MONEY_DATABASE: z.string().optional(),
 			EM_MONEY_POLYMARKET_WALLET: z
 				.string()
@@ -30,13 +36,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 			EM_MONEY_WORKER_TOKEN_FILE: z.string().optional(),
 			EM_MONEY_MCP_TOKEN: z.string().min(32).optional(),
 			EM_MONEY_MCP_TOKEN_FILE: z.string().optional(),
-		EM_MONEY_TRUST_PROXY: z.string().optional()
+			EM_MONEY_TRUST_PROXY: z.string().optional()
 		})
 		.parse(env);
+	const data = dataDir(env);
+	const inData = (name: string) => (existsSync(join(data, name)) ? join(data, name) : undefined);
+	const browserDir = variables.EM_MONEY_BROWSER_DIR ?? join(data, "browser-profiles");
 	const configured = variables.EM_MONEY_CONNECTED_BANKS.split(",")
 		.map(item => item.trim())
 		.filter(Boolean);
-	const browser = variables.EM_MONEY_BROWSER_DIR && variables.EM_MONEY_CHROMIUM;
+	const browser = variables.EM_MONEY_CHROMIUM;
 	if (configured.length && !variables.EM_MONEY_CONNECTOR && !browser) throw new Error("已設定同步銀行，請提供瀏覽器或同步程式");
 	const configuredBanks = new Set(
 		z
@@ -45,26 +54,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 			.filter(id => id !== "jkpay")
 	);
 	const syncMethods = Object.fromEntries([...configuredBanks].map(id => [id, browser ? bankSyncMethod(id) : "external"] as const));
-	const readBank =
-		browser && variables.EM_MONEY_BROWSER_DIR
-			? browserBankReader(
-					variables.EM_MONEY_BROWSER_DIR,
-					browser,
-					configuredBanks,
-					variables.EM_MONEY_CONNECTOR ? connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks) : undefined,
-					variables.EM_MONEY_POLYMARKET_WALLET
-				)
-			: connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks);
-	const root = process.platform === "darwin" ? join(homedir(), "Library", "Application Support") : join(homedir(), ".local", "share");
-	const password = () => (variables.EM_MONEY_PASSWORD_FILE ? readFileSync(variables.EM_MONEY_PASSWORD_FILE, "utf8").trimEnd() : (variables.EM_MONEY_PASSWORD ?? ""));
+	const readBank = browser
+		? browserBankReader(
+				browserDir,
+				browser,
+				configuredBanks,
+				variables.EM_MONEY_CONNECTOR ? connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks) : undefined,
+				variables.EM_MONEY_POLYMARKET_WALLET
+			)
+		: connectorReader(variables.EM_MONEY_CONNECTOR, configuredBanks);
+	const passwordFile = variables.EM_MONEY_PASSWORD_FILE;
+	const password = () => (passwordFile ? readFileSync(passwordFile, "utf8").trimEnd() : (variables.EM_MONEY_PASSWORD ?? ""));
 	const readToken = (path?: string, value?: string) => (path ? z.string().min(32).parse(readFileSync(path, "utf8").trim()) : value);
 	const app: AppConfig = {
 		password,
-		path: variables.EM_MONEY_DATABASE ?? join(root, "em-dollar", "ledger.sqlite"),
+		path: variables.EM_MONEY_DATABASE ?? join(data, "ledger.sqlite"),
 		origin: new URL(variables.EM_MONEY_ORIGIN ?? `http://${variables.EM_MONEY_HOST}:${variables.EM_MONEY_PORT}`).origin,
 		publicDir: fileURLToPath(new URL("../../web/dist", import.meta.url)),
-		workerToken: readToken(variables.EM_MONEY_WORKER_TOKEN_FILE, variables.EM_MONEY_WORKER_TOKEN),
-		mcpToken: readToken(variables.EM_MONEY_MCP_TOKEN_FILE, variables.EM_MONEY_MCP_TOKEN),
+		workerToken: readToken(variables.EM_MONEY_WORKER_TOKEN_FILE ?? inData("worker-token"), variables.EM_MONEY_WORKER_TOKEN),
+		mcpToken: readToken(variables.EM_MONEY_MCP_TOKEN_FILE ?? inData("mcp-token"), variables.EM_MONEY_MCP_TOKEN),
 		readBank,
 		configuredBanks,
 		syncMethods,
