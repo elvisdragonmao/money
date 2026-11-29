@@ -92,7 +92,7 @@ export default function Ledger({
 			const { row } = item;
 			const reimbursement = isMealReimbursement(row, data.flowCases);
 			const movement = reimbursement || isFlowTransfer(row) || !["income", "expense"].includes(row.kind);
-			const terms = [row.name, row.raw, row.subcategory ?? row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
+			const terms = [row.name, row.raw, row.subcategory, row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
 			const matchesView =
 				view === "all" ||
 				(view === "spending" && !movement) ||
@@ -158,7 +158,8 @@ export default function Ledger({
 				類型: row.investmentAction ? investmentLabels[row.investmentAction] : isFlowTransfer(row) ? "本人互轉" : kindLabels[row.kind],
 				流向_ID: flowId,
 				分類: category,
-				子分類: row.subcategory ?? row.meal,
+				子分類: row.subcategory,
+				餐別: row.meal,
 				結帳方式: payment,
 				狀態: status,
 				對方帳戶: row.peer && findAccount(row.peer.account)?.name,
@@ -329,9 +330,12 @@ export default function Ledger({
 													</span>
 												</td>
 												<td>
-													<span className="ledger-cell-text" title={[category, row.subcategory ?? row.meal].filter(Boolean).join(" · ")}>
+													<span className="ledger-cell-text" title={[category, row.subcategory, row.meal].filter(Boolean).join(" · ")}>
 														{category}
-														{(row.subcategory ?? row.meal) && ` · ${row.subcategory ?? row.meal}`}
+														{[row.subcategory, row.meal]
+															.filter(Boolean)
+															.map(value => ` · ${value}`)
+															.join("")}
 													</span>
 												</td>
 												<td>

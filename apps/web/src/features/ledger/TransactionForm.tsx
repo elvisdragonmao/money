@@ -1,3 +1,4 @@
+import { withInferredMeals } from "@em-money/core/meals";
 import { flowCode } from "@em-money/core/flowNumbers";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@em-money/core/funding";
@@ -77,7 +78,8 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 	const [mode, setMode] = useState<Mode>(advance ? "income" : (existing?.kind ?? "expense"));
 	const [accountId, setAccountId] = useState(existing?.account ?? editableAccounts[0]?.id ?? "");
 	const [category, setCategory] = useState<Category | undefined>(existing ? existing.category : "其他");
-	const [meal, setMeal] = useState<string | undefined>(existing?.autoSubcategory ? "auto" : (existing?.subcategory ?? existing?.meal));
+	const [subcategory, setSubcategory] = useState<string | undefined>(existing?.subcategory);
+	const [meal, setMeal] = useState<string | undefined>(existing?.autoSubcategory ? "auto" : existing?.meal);
 	const [person, setPerson] = useState(existing?.counterparty ?? "");
 	const [merchant, setMerchant] = useState("");
 	const [name, setName] = useState(existing?.name ?? (advance ? `${advance.name}回款` : ""));
@@ -124,11 +126,14 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		if (detectedMode) choose(detectedMode);
 		// On an existing row, recognition only fills a category or subcategory that is still empty.
 		if ((rule?.category || parsed.category) && (!existing || !category)) setCategory(rule?.category ?? parsed.category!);
-		const child = rule?.category === "餐飲" ? (rule.applySubcategory ? (rule.subcategory ?? rule.meal) : parsed.meal) : (rule?.subcategory ?? parsed.meal);
-		if (child && (!existing || !meal)) setMeal(child);
+		const detectedCategory = rule?.category ?? parsed.category;
+		const child = detectedCategory === "餐飲" ? (rule?.applySubcategory ? rule.subcategory : "外食") : rule?.subcategory;
+		if (child && (!existing || !subcategory)) setSubcategory(child);
+		const detectedMeal = detectedCategory === "餐飲" ? (rule?.meal ?? parsed.meal ?? "auto") : undefined;
+		if (detectedMeal && (!existing || !meal)) setMeal(detectedMeal);
 		if (parsed.person && !person) setPerson(parsed.person.trim());
 		if (parsed.item && !merchant) setMerchant(parsed.item.trim());
-		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, child].filter(Boolean).join(" · "));
+		setDetected([detectedMode && modeLabel(detectedMode), rule?.name, rule?.category ?? parsed.category, child, detectedMeal].filter(Boolean).join(" · "));
 	}
 
 	function persist(element: HTMLFormElement, auto = false) {
@@ -138,7 +143,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const amount = imported && existing ? existing.amount : Number(form.get("amount"));
 		const date = imported && existing ? existing.date : String(form.get("date") ?? existing?.date ?? today);
 		const time = imported ? existing?.time : String(form.get("time") ?? "") || undefined;
-		const child = resolveSubcategory(category, meal, time, data);
+		const child = resolveSubcategory(category, subcategory, time, data);
 		const row = transactionSchema.safeParse({
 			...base,
 			id: existing?.id ?? crypto.randomUUID(),
@@ -150,7 +155,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 			category,
 			subcategory: child,
 			autoSubcategory: category === "餐飲" && meal === "auto",
-			meal: category === "餐飲" && meals.includes(child as (typeof meals)[number]) ? child : undefined,
+			meal: category === "餐飲" ? (meal === "auto" ? undefined : meals.includes(meal as (typeof meals)[number]) ? meal : undefined) : undefined,
 			memo: String(form.get("memo") ?? ""),
 			manual: existing ? existing.manual : true,
 			payment: existing?.payment ?? (wallet && walletPayment[wallet.source]),
@@ -162,6 +167,8 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 			setError("請確認交易名稱、金額和帳戶。");
 			return;
 		}
+		if (row.data.autoSubcategory)
+			row.data.meal = withInferredMeals({ ...data, transactions: [...data.transactions.filter(item => item.id !== row.data.id), row.data] }).transactions.find(item => item.id === row.data.id)?.meal;
 		if (form.has("fundingId")) {
 			const funding = fundingChange(row.data, form, data);
 			setError(funding.error ?? "");
@@ -314,10 +321,12 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 							<CategoryFields
 								data={data}
 								category={category}
-								subcategory={meal}
+								subcategory={subcategory}
+								meal={meal}
+								onMealChange={setMeal}
 								onChange={(category, child) => {
 									setCategory(category);
-									setMeal(child);
+									setSubcategory(child);
 								}}
 							/>
 						</>

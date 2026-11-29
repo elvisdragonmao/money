@@ -1,5 +1,5 @@
 import { categoryNames, subcategoriesOf } from "@em-money/core/categories";
-import type { Category, Workspace } from "@em-money/core/model";
+import { meals, type Category, type Workspace } from "@em-money/core/model";
 import { Field, Select } from "@/ui/components";
 
 /** Category and subcategory selects, offering the ledger's own category list. */
@@ -7,11 +7,15 @@ export default function CategoryFields({
 	data,
 	category,
 	subcategory,
+	meal,
+	onMealChange,
 	onChange
 }: {
 	data: Workspace;
 	category?: Category;
 	subcategory?: string;
+	meal?: string;
+	onMealChange?: (meal: string | undefined) => void;
 	onChange: (category: Category | undefined, subcategory?: string) => void;
 }) {
 	const names = categoryNames(data);
@@ -29,19 +33,24 @@ export default function CategoryFields({
 				</Select>
 			</Field>
 			<Field label="子分類">
-				<Select
-					name="subcategory"
-					value={options.includes(subcategory ?? "") || (category === "餐飲" && subcategory === "auto") ? subcategory : ""}
-					disabled={!category}
-					onChange={event => onChange(category, event.target.value || undefined)}
-				>
+				<Select name="subcategory" value={options.includes(subcategory ?? "") ? subcategory : ""} disabled={!category} onChange={event => onChange(category, event.target.value || undefined)}>
 					<option value="">未指定</option>
-					{category === "餐飲" && <option value="auto">自動判斷</option>}
 					{options.map(value => (
 						<option key={value}>{value}</option>
 					))}
 				</Select>
 			</Field>
+			{category === "餐飲" && onMealChange && (
+				<Field label="餐別">
+					<Select name="meal" value={meal ?? ""} onChange={event => onMealChange(event.target.value || undefined)}>
+						<option value="">未指定</option>
+						<option value="auto">自動判斷</option>
+						{meals.map(value => (
+							<option key={value}>{value}</option>
+						))}
+					</Select>
+				</Field>
+			)}
 		</>
 	);
 }

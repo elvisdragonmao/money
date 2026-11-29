@@ -40,7 +40,7 @@ export function mealCandidate(row: Transaction) {
 /** 餐飲 spending the bank gave no time for (CTBC reports dates only). */
 const untimed = (row: Transaction) => foodSpending(row) && minutesOf(row.time) === undefined;
 /** A candidate whose meal the app decides: chosen as 自動判斷, or not given any subcategory yet. */
-const automatic = (row: Transaction) => row.autoSubcategory === true || (!row.subcategory && !row.meal);
+const automatic = (row: Transaction) => row.autoSubcategory === true || (!row.meal && !["飲料", "點心零食", "食材"].includes(row.subcategory ?? ""));
 /** A meal the user (or a rule) fixed, which the inference keeps and plans around. */
 const anchor = (row: Transaction): Meal | undefined => (!automatic(row) && row.meal ? row.meal : undefined);
 const counted = (row: Transaction) => automatic(row) || !!anchor(row);
@@ -106,11 +106,11 @@ export function withInferredMeals<T extends Workspace>(data: T): T {
 		const meal = inferred.get(row.id);
 		if (!meal && untimed(row) && row.autoSubcategory && row.meal) {
 			changed = true;
-			return { ...row, meal: undefined, subcategory: undefined, autoSubcategory: undefined };
+			return { ...row, meal: undefined, autoSubcategory: true };
 		}
-		if (!meal || (row.meal === meal && row.subcategory === meal && row.autoSubcategory)) return row;
+		if (!meal || (row.meal === meal && row.autoSubcategory)) return row;
 		changed = true;
-		return { ...row, meal, subcategory: meal, autoSubcategory: true };
+		return { ...row, meal, autoSubcategory: true };
 	});
 	return changed ? { ...data, transactions } : data;
 }
@@ -127,7 +127,8 @@ export type MealDay = {
 /** One entry per date in [start, end] with that day's meals by slot, for the meal calendar. */
 export function mealCalendar(data: Workspace, start: string, end: string): MealDay[] {
 	const byDate = new Map<string, Transaction[]>();
-	for (const row of data.transactions) if (row.date >= start && row.date <= end && !row.skip && !row.cancelled && row.review !== "meal") byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
+	for (const row of data.transactions)
+		if (row.date >= start && row.date <= end && !row.skip && !row.cancelled && row.status !== "waiting" && row.review !== "meal") byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
 	const days: MealDay[] = [];
 	for (let date = start; date <= end; date = nextDate(date)) {
 		const rows = byDate.get(date) ?? [];

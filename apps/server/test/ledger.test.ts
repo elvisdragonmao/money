@@ -175,10 +175,10 @@ test("keeps excluded account history while omitting its balance from personal as
 	assert.equal(assetSummary(synced).availableUsd, 0);
 	assert.equal(assetSummary(synced).usdKnown, false);
 	const row = { id: "food", name: "FAMILY", date: "2026-11-26", account: "cash", amount: 50, status: "pending" as const, kind: "expense" as const, category: "餐飲" as const, meal: "晚餐" as const };
-	const food = applyRule(row, [{ id: "family", keyword: "FAMILY", name: "全家便利商店", category: "餐飲", meal: "早餐", subcategory: "早餐" }]);
+	const food = applyRule(row, [{ id: "family", keyword: "FAMILY", name: "全家便利商店", category: "餐飲", meal: "早餐", subcategory: "外食" }]);
 	assert.equal(food.name, "全家便利商店");
-	assert.equal(food.meal, "晚餐");
-	assert.equal(food.subcategory, "晚餐");
+	assert.equal(food.meal, "早餐");
+	assert.equal(food.subcategory, "外食");
 	const rail = applyRule({ ...row, name: "台鐵", meal: undefined }, [{ id: "rail", keyword: "台鐵", name: "台灣鐵路", category: "交通", subcategory: "火車" }]);
 	assert.equal(rail.subcategory, "火車");
 	assert.equal(rail.meal, undefined);
@@ -234,8 +234,8 @@ test("reapplies saved rules to all pending transactions without approving or cha
 	assert.equal(result.transactions[4], data.transactions[4]);
 	assert.equal(result.transactions[5], data.transactions[5]);
 	assert.equal(result.transactions[6], data.transactions[6]);
-	assert.equal(result.transactions[3].meal, "晚餐");
-	assert.equal(result.transactions[3].subcategory, "晚餐");
+	assert.equal(result.transactions[3].meal, "早餐");
+	assert.equal(result.transactions[3].subcategory, undefined);
 	assert.equal(reapplyRules({ ...data, transactions: result.transactions }).changed, 0);
 	assert.equal(data.transactions[0].name, "轉帳付款");
 });
@@ -396,14 +396,14 @@ test("imports the merchant list idempotently with literal punctuation and explic
 	};
 	const breakfast = applyRule(row, merged.rules);
 	assert.equal(breakfast.name, "拉亞漢堡");
-	assert.equal(breakfast.subcategory, "早餐");
+	assert.equal(breakfast.subcategory, "外食");
 	assert.equal(breakfast.meal, "早餐");
 	const generic = applyRule({ ...row, name: "連加*拉亞漢堡－其他分店" }, merged.rules);
 	assert.equal(generic.meal, "晚餐");
 	const drink = applyRule({ ...row, name: "連加＊交大－茶 原始分店名稱" }, merged.rules);
 	assert.equal(drink.name, "連加＊交大－茶 原始分店名稱");
 	assert.equal(drink.subcategory, "飲料");
-	assert.equal(drink.meal, undefined);
+	assert.equal(drink.meal, "晚餐");
 	assert.equal(applyRule({ ...row, name: "連支*細鳳果茶-交大店" }, merged.rules).name, "細鳳果茶");
 	assert.equal(applyRule({ ...row, name: "異?館" }, merged.rules).name, "異人館");
 	assert.equal(applyRule({ ...row, name: "台灣麥當勞" }, merged.rules).name, "麥當勞");
@@ -607,7 +607,7 @@ test("resolves automatic food subcategories only from valid local transaction ti
 		assert.equal(automaticMeal(time), meal);
 	assert.equal(automaticMeal(undefined), undefined);
 	assert.equal(automaticMeal("25:00"), undefined);
-	assert.equal(resolveSubcategory("餐飲", "auto", "12:00"), "午餐");
+	assert.equal(resolveSubcategory("餐飲", "auto", "12:00"), undefined);
 	assert.equal(resolveSubcategory("餐飲", "飲料", "12:00"), "飲料");
 	assert.equal(resolveSubcategory("交通", "auto", "12:00"), undefined);
 });
@@ -688,4 +688,40 @@ test("treats cash deposits as money moving from 隨身現金 to the bank, not in
 	const done = result.transactions.map(row => ({ ...row, status: "done" as const }));
 	assert.equal(totals(done, result.accounts, result.flowCases).income, 7000 + 2, "only the transfer and interest are income");
 	assert.deepEqual(recognizeOwnTransfers(result), result, "recognition is idempotent");
+});
+
+test("reapplying clears stale suggested and manual values from every pending row but preserves approvals", async () => {
+	const { reapplyRules } = await import("../../web/src/features/review/reapplyRules.ts");
+	const data = emptyWorkspace();
+	data.rules = [{ id: "r", keyword: "shop", name: "新的商家", category: "餐飲", subcategory: "外食" }];
+	const row = {
+		id: "pending",
+		date: "2026-11-30",
+		time: "12:30",
+		name: "錯誤舊店名",
+		raw: "shop",
+		category: "交通",
+		subcategory: "火車",
+		meal: "晚餐" as const,
+		autoSubcategory: false,
+		payment: "舊支付",
+		account: "cash",
+		amount: 2,
+		kind: "expense" as const,
+		status: "pending" as const,
+		review: "category" as const
+	};
+	data.transactions = [row, { ...row, id: "removed", raw: "unknown" }, { ...row, id: "done", status: "done" }];
+	const result = reapplyRules(data);
+	assert.equal(result.transactions[0].name, "新的商家");
+	assert.equal(result.transactions[0].subcategory, "外食");
+	assert.equal(result.transactions[0].meal, "午餐");
+	assert.equal(result.transactions[0].payment, undefined);
+	assert.equal(result.transactions[1].category, undefined);
+	assert.equal(result.transactions[1].subcategory, undefined);
+	assert.equal(result.transactions[1].meal, undefined);
+	assert.equal(result.transactions[1].name, "unknown");
+	assert.equal(result.transactions[2], data.transactions[2]);
+	assert.equal(result.changed, 2);
+	assert.equal(reapplyRules({ ...data, transactions: result.transactions }).changed, 0);
 });

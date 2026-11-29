@@ -29,9 +29,9 @@ test("renames only the chosen rows and reports how many changed", () => {
 });
 
 test("a new category keeps a subcategory that exists there and clears one that does not", () => {
-	const data = ledger([row("lunch", { subcategory: "午餐", meal: "午餐", autoSubcategory: true }), row("drink", { category: "購物", subcategory: "飲料" })]);
+	const data = ledger([row("lunch", { subcategory: "外食", meal: "午餐", autoSubcategory: true }), row("drink", { category: "購物", subcategory: "飲料" })]);
 	const moved = byId(bulkEdit(data, new Set(["lunch", "drink"]), { category: "餐飲" }).data);
-	assert.deepEqual([moved.lunch.category, moved.lunch.subcategory, moved.lunch.meal, moved.lunch.autoSubcategory], ["餐飲", "午餐", "午餐", true]);
+	assert.deepEqual([moved.lunch.category, moved.lunch.subcategory, moved.lunch.meal, moved.lunch.autoSubcategory], ["餐飲", "外食", "午餐", true]);
 	assert.deepEqual([moved.drink.category, moved.drink.subcategory], ["餐飲", "飲料"]);
 	const elsewhere = byId(bulkEdit(data, new Set(["lunch"]), { category: "交通" }).data);
 	assert.deepEqual([elsewhere.lunch.category, elsewhere.lunch.subcategory, elsewhere.lunch.meal, elsewhere.lunch.autoSubcategory], ["交通", undefined, undefined, undefined]);
@@ -39,14 +39,14 @@ test("a new category keeps a subcategory that exists there and clears one that d
 
 test("a chosen subcategory is set by hand, a cleared one is removed, and transfers keep their category", () => {
 	const data = ledger([
-		row("a", { subcategory: "午餐", meal: "午餐", autoSubcategory: true }),
+		row("a", { subcategory: "外食", meal: "午餐", autoSubcategory: true }),
 		row("move", { kind: "transfer", category: undefined, peer: { account: "cash", amount: 50, date: "2026-11-20" } })
 	]);
-	const dinner = byId(bulkEdit(data, new Set(["a", "move"]), { subcategory: "晚餐", name: "超商" }).data);
-	assert.deepEqual([dinner.a.subcategory, dinner.a.meal, dinner.a.autoSubcategory], ["晚餐", "晚餐", false]);
+	const dinner = byId(bulkEdit(data, new Set(["a", "move"]), { subcategory: "飲料", name: "超商" }).data);
+	assert.deepEqual([dinner.a.subcategory, dinner.a.meal, dinner.a.autoSubcategory], ["飲料", "午餐", true]);
 	assert.deepEqual([dinner.move.name, dinner.move.category, dinner.move.subcategory], ["超商", undefined, undefined]);
 	const cleared = byId(bulkEdit(data, new Set(["a"]), { subcategory: null }).data);
-	assert.deepEqual([cleared.a.subcategory, cleared.a.meal, cleared.a.autoSubcategory], [undefined, undefined, undefined]);
+	assert.deepEqual([cleared.a.subcategory, cleared.a.meal, cleared.a.autoSubcategory], [undefined, "午餐", true]);
 	assert.throws(() => bulkEdit(data, new Set(["a"]), { category: "不存在" }), /沒有「不存在」/);
 	assert.throws(() => bulkEdit(data, new Set(["a"]), { subcategory: "不存在" }), /沒有「不存在」這個子分類/);
 });

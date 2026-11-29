@@ -55,7 +55,10 @@ export default function MealEditor({
 			skip: false,
 			manual: true,
 			status: confirm ? "done" : row.status,
-			subcategory: row.subcategory ?? row.meal,
+			review: "category",
+			subcategory: "外食",
+			meal: row.meal,
+			autoSubcategory: false,
 			category: "餐飲",
 			memo: String(form.get("memo") ?? "")
 		});

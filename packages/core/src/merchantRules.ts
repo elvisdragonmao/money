@@ -1,3 +1,4 @@
+import { purposeCategory } from "./categoryMigration.ts";
 import { normalizeKeyword, type Category, type Rule } from "./model.ts";
 
 export type MerchantRuleEntry = readonly [keyword: string, name: string, category: Category, subcategory?: string];
@@ -75,7 +76,9 @@ export function mergeMerchantRules(existing: Rule[], entries = merchantRuleEntri
 		updated = 0;
 	for (const [key, [keyword, name, category, subcategory]] of unique) {
 		const prior = result.find(rule => (rule.kind ?? "merchant") === "merchant" && normalizeKeyword(rule.keyword) === key);
-		const rule: Rule = { id: prior?.id ?? crypto.randomUUID(), kind: "merchant", keyword, name, category, subcategory, applySubcategory: !!subcategory };
+		const mapped = purposeCategory(category, subcategory);
+		const fixedMeal = category === "餐飲" && ["早餐", "午餐", "晚餐", "宵夜", "點心"].includes(subcategory ?? "") ? (subcategory as Rule["meal"]) : undefined;
+		const rule: Rule = { id: prior?.id ?? crypto.randomUUID(), kind: "merchant", keyword, name, ...mapped, meal: fixedMeal, applySubcategory: !!mapped.subcategory };
 		if (prior) {
 			if ((["id", "kind", "keyword", "name", "category", "subcategory", "applySubcategory", "meal"] as const).some(field => prior[field] !== rule[field])) updated++;
 		} else added++;

@@ -1,3 +1,4 @@
+import { withInferredMeals } from "@em-money/core/meals";
 import { flowCode } from "@em-money/core/flowNumbers";
 import { reapplyRules } from "@/features/review/reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
@@ -99,7 +100,8 @@ export default function ReviewEditor({
 	onSave: (row: Transaction, message: string, rule?: Rule, flow?: FundFlow) => void;
 }) {
 	const [categoryValue, setCategoryValue] = useState(row.category);
-	const [subcategoryValue, setSubcategoryValue] = useState(row.autoSubcategory ? "auto" : (row.subcategory ?? row.meal));
+	const [subcategoryValue, setSubcategoryValue] = useState(row.subcategory);
+	const [mealValue, setMealValue] = useState<string | undefined>(row.autoSubcategory ? "auto" : row.meal);
 	const [error, setError] = useState("");
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [remember, setRemember] = useState(false);
@@ -117,9 +119,10 @@ export default function ReviewEditor({
 	function persist(form: HTMLFormElement, confirm = false) {
 		const fields = new FormData(form);
 		const category = fields.has("category") ? fields.get("category") || undefined : row.category;
-		const child = fields.has("subcategory") ? String(fields.get("subcategory") ?? "") : (row.subcategory ?? row.meal);
+		const child = fields.has("subcategory") ? String(fields.get("subcategory") ?? "") : row.subcategory;
 		const subcategory = resolveSubcategory(category as string | undefined, child, row.time, data);
-		const meal = category === "餐飲" && meals.includes(subcategory as Transaction["meal"] & string) ? subcategory : undefined;
+		const mealSelection = fields.has("meal") ? String(fields.get("meal") ?? "") : mealValue;
+		const meal = category === "餐飲" ? (mealSelection === "auto" ? undefined : meals.includes(mealSelection as Transaction["meal"] & string) ? mealSelection : undefined) : undefined;
 		const name = String(fields.get("name") ?? row.name);
 		if (confirm && pending && fields.has("counterparty") && !String(fields.get("counterparty")).trim()) {
 			setError("請填寫代墊對象。");
@@ -143,7 +146,7 @@ export default function ReviewEditor({
 			name,
 			category,
 			subcategory,
-			autoSubcategory: category === "餐飲" && child === "auto",
+			autoSubcategory: category === "餐飲" && mealSelection === "auto",
 			meal,
 			memo: String(fields.get("memo") ?? row.memo ?? ""),
 			peer,
@@ -159,6 +162,8 @@ export default function ReviewEditor({
 			setError("請確認名稱、金額與配對欄位。");
 			return;
 		}
+		if (parsed.data.autoSubcategory)
+			parsed.data.meal = withInferredMeals({ ...data, transactions: [...data.transactions.filter(item => item.id !== row.id), parsed.data] }).transactions.find(item => item.id === row.id)?.meal;
 		const keyword = String(fields.get("keyword") ?? "").trim();
 		if (remember && !keyword) {
 			setError("請填寫符合備註的關鍵字。");
@@ -173,7 +178,7 @@ export default function ReviewEditor({
 						keyword,
 						name: parsed.data.name,
 						category: parsed.data.category ?? "其他",
-						meal: undefined,
+						meal: parsed.data.category === "餐飲" && fields.get("ruleMeal") === "on" ? parsed.data.meal : undefined,
 						applySubcategory: parsed.data.category !== "餐飲" || fields.get("ruleSubcategory") === "on",
 						subcategory: parsed.data.category !== "餐飲" || fields.get("ruleSubcategory") === "on" ? parsed.data.subcategory : undefined
 					}
@@ -295,6 +300,8 @@ export default function ReviewEditor({
 						data={data}
 						category={categoryValue}
 						subcategory={subcategoryValue}
+						meal={mealValue}
+						onMealChange={setMealValue}
 						onChange={(category, subcategory) => {
 							setCategoryValue(category);
 							setSubcategoryValue(subcategory);
@@ -330,16 +337,22 @@ export default function ReviewEditor({
 								<TextInput name="keyword" defaultValue={existingRule?.keyword ?? ""} placeholder="例如 FAMI" required maxLength={75} />
 							</Field>
 							{categoryValue === "餐飲" && (
-								<label className="check-label">
-									<Checkbox name="ruleSubcategory" defaultChecked={existingRule?.applySubcategory} disabled={!subcategoryValue || subcategoryValue === "auto"} />
-									固定套用子分類
-								</label>
+								<>
+									<label className="check-label">
+										<Checkbox name="ruleSubcategory" defaultChecked={existingRule?.applySubcategory} disabled={!subcategoryValue} />
+										同時固定子分類
+									</label>
+									<label className="check-label">
+										<Checkbox name="ruleMeal" defaultChecked={!!existingRule?.meal} disabled={!mealValue || mealValue === "auto"} />
+										同時固定餐別
+									</label>
+								</>
 							)}
 						</>
 					)}
 				</div>
 			)}
-			{remember && <p className="inline-context">關鍵字符合交易名稱或原始備註時，套用商家名稱與分類；餐飲僅在勾選「固定套用子分類」時固定餐次或品項。</p>}
+			{remember && <p className="inline-context">關鍵字符合交易名稱或原始備註時，套用商家名稱與分類；子分類與餐別各自套用勾選的固定值。</p>}
 			{error && (
 				<p className="form-error" role="alert">
 					{error}

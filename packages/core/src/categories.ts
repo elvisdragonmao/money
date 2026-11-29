@@ -25,21 +25,78 @@ export const categoryListSchema = z
 	.refine(list => systemCategories.every(name => list.some(item => item.name === name)), { message: "餐飲、轉賣、其他為必要分類" });
 
 export const defaultCategories: CategoryDefinition[] = [
-	{ name: "餐飲", subcategories: ["早餐", "午餐", "晚餐", "宵夜", "點心", "飲料"] },
-	{ name: "交通", subcategories: ["公車", "捷運", "客運", "火車", "高鐵", "電動滑板車", "YouBike", "計程車", "停車", "油資", "共享單車", "共享滑板車", "共享雨傘", "共享機車"] },
-	{ name: "日用", subcategories: ["日用品", "清潔用品", "個人用品", "洗衣機"] },
-	{ name: "運動健身", subcategories: ["游泳池", "健身房", "運動用品", "運動課程"] },
-	{ name: "繳稅", subcategories: [] },
-	{ name: "電話費", subcategories: [] },
-	{ name: "冷氣費", subcategories: [] },
-	{ name: "訂閱", subcategories: ["軟體", "影音", "雲端服務", "會員", "AI", "音樂"] },
-	{ name: "學習", subcategories: ["書籍", "課程", "學費", "文具", "報名費"] },
-	{ name: "購物", subcategories: ["衣物", "電子產品", "居家用品"] },
-	{ name: "轉賣", subcategories: ["進貨", "銷售", "二手出售", "運費", "手續費"] },
-	{ name: "收入", subcategories: ["薪資", "接案", "獎金", "獎學金", "生活費"] },
-	{ name: "信用卡回饋", subcategories: ["現金回饋", "紅利"] },
-	{ name: "投資", subcategories: ["持倉收益", "利息"] },
-	{ name: "其他", subcategories: ["其他"] }
+	{
+		name: "餐飲",
+		subcategories: ["外食", "飲料", "點心零食", "食材"]
+	},
+	{
+		name: "居住與水電",
+		subcategories: ["房租", "宿舍費", "水費", "電費", "瓦斯", "冷氣費", "管理費"]
+	},
+	{
+		name: "居家用品與家務",
+		subcategories: ["日用品", "清潔用品", "洗衣", "家具", "家電", "居家維修"]
+	},
+	{
+		name: "衣著與個人照護",
+		subcategories: ["衣物", "鞋襪", "包袋配件", "個人用品", "保養理容"]
+	},
+	{
+		name: "交通",
+		subcategories: ["公車", "捷運", "客運", "火車", "高鐵", "電動滑板車", "計程車", "停車", "油資", "共享單車", "共享滑板車", "共享雨傘", "共享機車", "維修保養"]
+	},
+	{
+		name: "通訊",
+		subcategories: ["電話費", "網路費", "通訊設備"]
+	},
+	{
+		name: "數位產品與服務",
+		subcategories: ["電子產品", "電子零件", "軟體", "AI", "雲端服務", "網域", "音樂", "影音", "會員"]
+	},
+	{
+		name: "學習與研究",
+		subcategories: ["書籍", "課程", "學費", "文具", "報名費", "考試檢定"]
+	},
+	{
+		name: "醫療保健",
+		subcategories: ["掛號費", "藥費", "診療", "牙科", "檢查", "保健用品"]
+	},
+	{
+		name: "休閒、運動與文化",
+		subcategories: ["報名費", "電影展演", "門票", "遊戲", "興趣用品", "奇怪的東西", "游泳池", "健身房", "運動用品", "運動課程", "旅遊", "住宿"]
+	},
+	{
+		name: "保險與金融服務",
+		subcategories: ["商業保險", "匯款手續費", "帳戶服務費", "信用卡年費"]
+	},
+	{
+		name: "稅捐與法定負擔",
+		subcategories: ["所得稅", "其他稅款", "社會保險", "罰鍰"]
+	},
+	{
+		name: "人情與捐贈",
+		subcategories: ["禮金", "贈與", "捐款", "扶養支持"]
+	},
+	{
+		name: "轉賣",
+		subcategories: ["進貨", "銷售", "二手出售", "運費", "手續費"]
+	},
+	{
+		name: "收入",
+		subcategories: ["薪資", "接案", "獎金", "獎學金", "生活費", "補助"]
+	},
+	{
+		name: "回饋收入",
+		subcategories: ["現金回饋", "紅利"]
+	},
+	{
+		name: "投資收益",
+		subcategories: ["持倉收益", "利息"]
+	},
+	{
+		name: "其他",
+		subcategories: ["其他"]
+	}
 ];
 
 type WithCategories = { categories?: CategoryDefinition[] };
@@ -58,6 +115,5 @@ export function automaticMeal(time?: string) {
 	return "晚餐";
 }
 export function resolveSubcategory(category: string | undefined, selection: string | undefined, time?: string, data?: WithCategories) {
-	if (category === "餐飲" && selection === "auto") return automaticMeal(time);
 	return subcategoriesOf(data, category).includes(selection ?? "") ? selection : undefined;
 }

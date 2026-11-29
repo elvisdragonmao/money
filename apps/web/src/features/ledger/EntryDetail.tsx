@@ -224,7 +224,7 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 								? "本人互轉"
 								: row.investmentAction && !row.category
 									? investmentLabels[row.investmentAction]
-									: [row.category ?? kindLabels[row.kind], row.subcategory ?? row.meal].filter(Boolean).join(" / ")}
+									: [row.category ?? kindLabels[row.kind], row.subcategory, row.meal].filter(Boolean).join(" / ")}
 						</dd>
 					</div>
 					<div>

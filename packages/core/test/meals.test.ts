@@ -56,7 +56,7 @@ test("an untimed purchase's automatic meal is withdrawn when the day no longer d
 	assert.equal(placed.transactions.find(row => row.id === "bank")?.meal, "午餐");
 	const lunchAdded = withInferredMeals(day([...placed.transactions, meal("lunch", "12:30")]));
 	const bank = lunchAdded.transactions.find(row => row.id === "bank")!;
-	assert.deepEqual([bank.meal, bank.subcategory, bank.autoSubcategory], [undefined, undefined, undefined]);
+	assert.deepEqual([bank.meal, bank.subcategory, bank.autoSubcategory], [undefined, undefined, true]);
 	assert.equal(withInferredMeals(lunchAdded), lunchAdded);
 });
 
@@ -73,8 +73,8 @@ test("applying inferred meals marks rows automatic, is idempotent and leaves oth
 	assert.deepEqual(
 		once.transactions.map(row => [row.id, row.meal, row.subcategory, row.autoSubcategory]),
 		[
-			["a", "午餐", "午餐", true],
-			["b", "晚餐", "晚餐", true],
+			["a", "午餐", undefined, true],
+			["b", "晚餐", undefined, true],
 			["other", undefined, undefined, undefined]
 		]
 	);

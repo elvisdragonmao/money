@@ -1,6 +1,6 @@
 import { categoryNames, subcategoriesOf } from "@em-money/core/categories";
 import { type FormEvent, useState } from "react";
-import { accountLabel, type Category, getPayment, matchKeyword, normalizeKeyword, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
+import { accountLabel, type Category, getPayment, matchKeyword, normalizeKeyword, meals, paymentRules, type Rule, type Workspace } from "@em-money/core/model";
 import { Badge, Button, Field, PanelTitle, Select, TextInput, Table, Tabs, Tab } from "@/ui/components";
 
 const groups = { merchant: "商家辨識", payment: "結帳方式" } as const;
@@ -40,7 +40,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 			category: (fields.get("category") as Category) || "其他",
 			subcategory: String(fields.get("subcategory") ?? "") || undefined,
 			applySubcategory: !!fields.get("subcategory"),
-			meal: undefined
+			meal: fields.get("category") === "餐飲" && meals.includes(fields.get("meal") as (typeof meals)[number]) ? (fields.get("meal") as Rule["meal"]) : undefined
 		};
 		save(initial ? data.rules.map(item => (item.id === rule.id ? rule : item)) : [...data.rules, rule]);
 		if (!initial) {
@@ -110,6 +110,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 							<th scope="col">辨識結果</th>
 							<th scope="col">分類</th>
 							<th scope="col">子分類</th>
+							{kind === "merchant" && <th scope="col">固定餐別</th>}
 							<th scope="col" className="end-col">
 								操作
 							</th>
@@ -120,6 +121,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 							const id = rule?.id ?? "new";
 							const active = !rule || editing === rule.id;
 							const form = `recognition-${id}`;
+							const category = (active ? editCategories[id] : undefined) ?? rule?.category ?? "其他";
 							return (
 								<tr key={id} className={!rule ? "rule-new" : undefined}>
 									<td>{active ? <TextInput form={form} name="keyword" aria-label="備註包含" required maxLength={75} defaultValue={rule?.keyword} /> : <code>{rule.keyword}</code>}</td>
@@ -166,19 +168,35 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 												name="subcategory"
 												aria-label="子分類"
 												key={editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他"}
-												defaultValue={rule?.category === "餐飲" && !rule.applySubcategory ? "" : (rule?.subcategory ?? rule?.meal ?? "")}
+												defaultValue={rule?.category === "餐飲" && !rule.applySubcategory ? "" : (rule?.subcategory ?? "")}
 											>
-												<option value="">{(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲" ? "依每筆交易判斷" : "未指定"}</option>
+												<option value="">{(editCategories[rule?.id ?? "new"] ?? rule?.category) === "餐飲" ? "不固定" : "未指定"}</option>
 												{subcategoriesOf(data, editCategories[rule?.id ?? "new"] ?? rule?.category ?? "其他").map(item => (
 													<option key={item}>{item}</option>
 												))}
 											</Select>
 										) : rule.category === "餐飲" && !rule.applySubcategory ? (
-											"依每筆交易判斷"
+											"不固定"
 										) : (
 											(rule.subcategory ?? "—")
 										)}
 									</td>
+									{kind === "merchant" && (
+										<td>
+											{category !== "餐飲" ? (
+												"—"
+											) : active ? (
+												<Select form={form} name="meal" aria-label="固定餐別" defaultValue={rule?.meal ?? ""}>
+													<option value="">不固定</option>
+													{meals.map(meal => (
+														<option key={meal}>{meal}</option>
+													))}
+												</Select>
+											) : (
+												(rule.meal ?? "不固定")
+											)}
+										</td>
+									)}
 									<td className="end-col">
 										{active ? (
 											<form id={form} className="inline-actions" onSubmit={event => store(event, rule)}>
@@ -203,6 +221,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 													aria-label={`編輯規則 ${rule.keyword}`}
 													onClick={() => {
 														setEditing(rule.id);
+														setEditCategories(current => ({ ...current, [rule.id]: rule.category }));
 														setConfirm(undefined);
 														setError(undefined);
 													}}

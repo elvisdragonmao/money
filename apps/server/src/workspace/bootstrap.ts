@@ -3,6 +3,7 @@ import { bankIds, bankNames, sourceType } from "../sources/registry.ts";
 
 export function emptyWorkspace(): Workspace {
 	return {
+		categorySchemaVersion: 1,
 		transactions: [],
 		flowCases: [],
 		accounts: [{ id: "cash", name: "隨身現金", type: "現金", currency: "TWD", balance: 0, tone: "amber" }],

@@ -219,6 +219,7 @@ export const workspaceSchema = z.object({
 		})
 		.optional(),
 	schedule: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }),
+	categorySchemaVersion: z.number().int().nonnegative().optional(),
 	categories: categoryListSchema.optional()
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
@@ -360,22 +361,16 @@ export function getPayment(row: Transaction, accounts: Account[], rules: Rule[] 
 export function applyRule(row: Transaction, rules: Rule[]) {
 	const match = matchKeyword([row.name, row.raw, ...Object.values(row.bankFields ?? {})].filter(Boolean).join(" "), rules, "merchant");
 	if (!match) return row;
-	const child =
-		match.category === "餐飲"
-			? match.applySubcategory
-				? (match.subcategory ?? match.meal)
-				: row.category === "餐飲"
-					? (row.subcategory ?? row.meal)
-					: undefined
-			: (match.subcategory ?? (match.category === row.category ? row.subcategory : undefined));
-	const meal = match.category !== "餐飲" ? undefined : match.applySubcategory ? (meals.includes(child as (typeof meals)[number]) ? (child as (typeof meals)[number]) : undefined) : row.meal;
+	const food = match.category === "餐飲";
+	const child = match.subcategory ?? (match.category === row.category ? row.subcategory : undefined);
+	const meal = food ? (match.meal ?? (row.category === "餐飲" ? row.meal : undefined)) : undefined;
 	return {
 		...row,
-		...(row.autoSubcategory && (match.category !== "餐飲" || match.applySubcategory) ? { autoSubcategory: false } : {}),
 		name: match.name || row.name,
 		category: match.category,
 		subcategory: child,
-		meal
+		meal,
+		autoSubcategory: food ? (match.meal ? false : (row.autoSubcategory ?? !meal)) : undefined
 	};
 }
 export function transactionStatus(row: Transaction) {

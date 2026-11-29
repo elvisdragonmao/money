@@ -1,3 +1,4 @@
+import { missingMeals } from "@em-money/core/missingMeals";
 import { flowCode } from "@em-money/core/flowNumbers";
 import { reapplyRules } from "@/features/review/reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
@@ -95,7 +96,7 @@ function detailText(row: Transaction, accounts: Account[]) {
 	if (row.investmentAction && !row.category) return investmentLabels[row.investmentAction];
 	if (isFlowTransfer(row)) return "本人互轉";
 	if (row.kind === "advance") return `應收 ${money(row.amount - (row.own ?? 0), accounts.find(account => account.id === row.account)?.currency)}`;
-	if (row.category) return [row.category, row.subcategory ?? row.meal].filter(Boolean).join(" / ");
+	if (row.category) return [row.category, row.subcategory, row.meal].filter(Boolean).join(" / ");
 	return kindLabels[row.kind];
 }
 
@@ -140,14 +141,16 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	const flows = flowsFor(data);
 
 	// Every view shares the period and filters, including 全部未處理 and its tab count.
-	const cases = transactions.filter(row => (row.status !== "done" || row.review) && inRange(row.date, period));
+	const missing = missingMeals(data, period.start, period.end);
+	const missingIds = new Set(missing.map(row => row.id));
+	const cases = [...transactions.filter(row => (row.status !== "done" || row.review) && inRange(row.date, period) && !(pendingMeal(row) && row.amount === 0) && !missingIds.has(row.id)), ...missing];
 	const gaps = new Map(cases.map(row => [row.id, recognitionGaps(row, flows)]));
 	const group = (row: Transaction) => reviewGroup(row, gaps.get(row.id) ?? []);
 	const confirmable = (row: Transaction) => group(row) === "audit";
 	const filtered = cases.filter(row => {
 		const account = accounts.find(item => item.id === row.account);
 		const link = linkOf(row, flows);
-		const terms = [row.name, row.raw, row.memo, row.category, row.subcategory ?? row.meal, account?.name, link?.id, link && flowCode(flows.find(flow => flow.id === link.id))]
+		const terms = [row.name, row.raw, row.memo, row.category, row.subcategory, row.meal, account?.name, link?.id, link && flowCode(flows.find(flow => flow.id === link.id))]
 			.filter(Boolean)
 			.join(" ")
 			.toLowerCase();
@@ -202,7 +205,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 		const saved = update(current => ({
 			...current,
 			rules: rule ? [rule, ...current.rules.filter(item => item.id !== rule.id)] : current.rules,
-			transactions: current.transactions.map(row => edits.get(row.id) ?? row),
+			transactions: [...current.transactions.map(row => edits.get(row.id) ?? row), ...next.filter(row => !current.transactions.some(item => item.id === row.id))],
 			flowCases: addedFlows.length ? [...(current.flowCases ?? []), ...addedFlows] : flow ? [...(current.flowCases ?? []).filter(item => item.id !== flow.id), flow] : current.flowCases
 		}));
 		if (silent) return;
@@ -217,10 +220,12 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 					matchesEdit(origin) &&
 					current.flowCases?.some(item => item.id === flow.id && JSON.stringify({ ...item, number: undefined }) === JSON.stringify({ ...flow, number: undefined })) &&
 					(previousFlow || !current.transactions.some(row => row.id !== origin.id && row.flowLink?.id === flow.id));
-				const restoredRows = current.transactions.map(row => {
-					if (flow && row.id === flow.origin && !undoFlow) return row;
-					return matchesEdit(row) ? (previous.get(row.id) ?? row) : row;
-				});
+				const restoredRows = current.transactions
+					.filter(row => previous.has(row.id) || !matchesEdit(row) || !!(flow && row.id === flow.origin && !undoFlow))
+					.map(row => {
+						if (flow && row.id === flow.origin && !undoFlow) return row;
+						return matchesEdit(row) ? (previous.get(row.id) ?? row) : row;
+					});
 				return {
 					...current,
 					rules:

@@ -1,3 +1,4 @@
+import { missingMeals } from "@em-money/core/missingMeals";
 import { institutionMarks } from "@/ui/institutions";
 import { expenseRows, groupRows, incomeRows, median, merchantName } from "@em-money/core/analysis";
 import { outstandingAdvances } from "@em-money/core/fundFlows";
@@ -393,7 +394,7 @@ export function MealPanel({ data, rows, period, edit }: { data: Workspace; rows:
 		name,
 		values: dates.map(date => groups.get(`${date}/${name}`) ?? null)
 	}));
-	const missing = data.transactions.filter(row => row.status === "pending" && row.review === "meal" && inRange(row.date, period));
+	const missing = missingMeals(data, period.start, period.end);
 	return (
 		<section className="panel chart-panel meals-panel">
 			<PanelTitle

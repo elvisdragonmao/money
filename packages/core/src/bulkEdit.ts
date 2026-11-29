@@ -1,5 +1,5 @@
 import { categoryNames, subcategoriesOf } from "./categories.ts";
-import { isFlowTransfer, meals, type Transaction, type Workspace } from "./model.ts";
+import { isFlowTransfer, type Transaction, type Workspace } from "./model.ts";
 
 /** What a bulk edit changes. A field left out stays as it is; `subcategory: null` clears the subcategory. */
 export type BulkChange = { name?: string; category?: string; subcategory?: string | null };
@@ -10,7 +10,7 @@ export const categorizable = (row: Transaction) => ["expense", "income", "advanc
 /**
  * Renames and recategorizes many past transactions at once. Transfers keep their category. When the category
  * changes and no subcategory is given, a subcategory that also exists in the new category stays and any other is
- * cleared. A subcategory chosen here counts as set by hand, so meal inference no longer moves it.
+ * cleared. Purpose subcategories and meal slots are independent; changing purpose leaves the meal intact.
  */
 export function bulkEdit(data: Workspace, ids: ReadonlySet<string>, change: BulkChange) {
 	const name = change.name?.trim();
@@ -23,10 +23,10 @@ export function bulkEdit(data: Workspace, ids: ReadonlySet<string>, change: Bulk
 			const category = change.category ?? row.category;
 			const choices = subcategoriesOf(data, category);
 			if (typeof change.subcategory === "string" && !choices.includes(change.subcategory)) throw new Error(`「${category ?? "未分類"}」沒有「${change.subcategory}」這個子分類`);
-			const current = row.subcategory ?? row.meal;
+			const current = row.subcategory;
 			const subcategory = change.subcategory === null ? undefined : (change.subcategory ?? (current && choices.includes(current) ? current : undefined));
-			const meal = category === "餐飲" && (meals as readonly string[]).includes(subcategory ?? "") ? (subcategory as Transaction["meal"]) : undefined;
-			const autoSubcategory = subcategory === undefined ? undefined : change.subcategory === undefined && subcategory === current ? row.autoSubcategory : false;
+			const meal = category === "餐飲" ? row.meal : undefined;
+			const autoSubcategory = category === "餐飲" ? row.autoSubcategory : undefined;
 			next = { ...next, category, subcategory, meal, autoSubcategory };
 		}
 		if (JSON.stringify(next) === JSON.stringify(row)) return row;

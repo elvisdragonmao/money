@@ -8,7 +8,7 @@ import { workspaceSchema, type Workspace } from "./model.ts";
 
 export const collectionKeys = ["transactions", "accounts", "flowCases", "rules", "sources", "runs"] as const;
 export type CollectionKey = (typeof collectionKeys)[number];
-export const settingKeys = ["ai", "mcp", "schedule", "nextFlowNumber", "categories"] as const;
+export const settingKeys = ["ai", "mcp", "schedule", "nextFlowNumber", "categories", "categorySchemaVersion"] as const;
 export type SettingKey = (typeof settingKeys)[number];
 
 const shape = workspaceSchema.shape;
@@ -25,7 +25,8 @@ export const settingSchemas = {
 	mcp: shape.mcp.unwrap(),
 	schedule: shape.schedule,
 	nextFlowNumber: shape.nextFlowNumber.unwrap(),
-	categories: shape.categories.unwrap()
+	categories: shape.categories.unwrap(),
+	categorySchemaVersion: shape.categorySchemaVersion.unwrap()
 } as const;
 
 function collectionPatch<T extends z.ZodType>(item: T) {
@@ -51,7 +52,8 @@ export const workspacePatchSchema = z.object({
 			mcp: settingSchemas.mcp.nullable(),
 			schedule: settingSchemas.schedule,
 			nextFlowNumber: settingSchemas.nextFlowNumber.nullable(),
-			categories: settingSchemas.categories.nullable()
+			categories: settingSchemas.categories.nullable(),
+			categorySchemaVersion: settingSchemas.categorySchemaVersion.nullable()
 		})
 		.partial()
 		.optional()

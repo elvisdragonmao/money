@@ -1,12 +1,10 @@
 import { categoriesOf, categoryListSchema, fallbackCategory, isSystemCategory, type CategoryDefinition } from "./categories.ts";
-import { meals, type Workspace } from "./model.ts";
+import { type Workspace } from "./model.ts";
 
 /**
  * Edits to the category list that keep transactions and rules consistent: renaming moves every use to the new
  * name, removing moves them to a replacement. Each function returns a new ledger or throws with a message for the user.
  */
-
-const isMeal = (category: string, name: string) => category === "餐飲" && (meals as readonly string[]).includes(name);
 
 function withList(data: Workspace, list: CategoryDefinition[]) {
 	return { ...data, categories: categoryListSchema.parse(list) };
@@ -76,7 +74,7 @@ export function addSubcategory(data: Workspace, category: string, name: string) 
 export function renameSubcategory(data: Workspace, category: string, from: string, to: string) {
 	const name = to.trim();
 	if (from === name) return data;
-	if (isMeal(category, from)) throw new Error("餐次子分類用於餐費追蹤，不能改名");
+
 	if (
 		categoriesOf(data)
 			.find(item => item.name === category)
@@ -95,7 +93,6 @@ export function renameSubcategory(data: Workspace, category: string, from: strin
 }
 
 export function removeSubcategory(data: Workspace, category: string, name: string) {
-	if (isMeal(category, name)) throw new Error("餐次子分類用於餐費追蹤，不能刪除");
 	const clear = <T extends { category?: string; subcategory?: string }>(item: T): T => (item.category === category && item.subcategory === name ? { ...item, subcategory: undefined } : item);
 	return {
 		...withList(
@@ -109,7 +106,7 @@ export function removeSubcategory(data: Workspace, category: string, name: strin
 
 /** How many transactions and rules use a category (and optionally one of its subcategories). */
 export function categoryUsage(data: Workspace, category: string, subcategory?: string) {
-	// Older rows record their meal only in `meal`, so a meal subcategory also counts rows by meal.
-	const uses = (item: { category?: string; subcategory?: string; meal?: string }) => item.category === category && (subcategory === undefined || (item.subcategory ?? item.meal) === subcategory);
+	// Meal slots are independent of purpose subcategories.
+	const uses = (item: { category?: string; subcategory?: string; meal?: string }) => item.category === category && (subcategory === undefined || item.subcategory === subcategory);
 	return { transactions: data.transactions.filter(uses).length, rules: data.rules.filter(uses).length };
 }
