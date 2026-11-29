@@ -12,7 +12,12 @@ export const flowLabels = {
 
 type Side = FundLink["side"];
 type Plan = { side: Side; label: string; amount: number; direction: "in" | "out"; account?: string };
-export const isOutflow = (row: Transaction) => !["income", "repayment"].includes(row.kind);
+export const isOutflow = (row: Transaction) => {
+	if (row.investmentAction === "deposit") return false;
+	if (row.investmentAction === "withdrawal") return true;
+	if (row.kind === "transfer" && row.bankFields?.direction === "in") return false;
+	return !["income", "repayment"].includes(row.kind);
+};
 const completed = (row: Transaction) => row.status === "done" && !row.skip;
 const cents = (amount: number) => Math.round(amount * 100) / 100;
 

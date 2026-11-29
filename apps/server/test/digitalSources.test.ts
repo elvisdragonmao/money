@@ -455,3 +455,35 @@ test("rounds ether.fi charges and refunds symmetrically, including half-cent amo
 		[-13, 13, -1]
 	);
 });
+
+test("keeps native USDC funding precision without relabeling ether.fi USD balances", async () => {
+	const { readEtherfiTransactions } = await import("../src/sources/etherfi/transactions.ts");
+	const statement = await readEtherfiTransactions(async () => ({
+		structuredContent: {
+			accountLabel: "Cash",
+			transactions: [
+				{
+					id: "usdc-funding",
+					date: "2026-11-30T01:00:00Z",
+					type: "completed_withdrawal",
+					direction: "out",
+					amount: "12.345678",
+					currency: "USD",
+					status: "CLEARED",
+					token: "USDC",
+					txHash: "source-hash"
+				}
+			],
+			returned: 1,
+			nextPage: null,
+			incomplete: false
+		}
+	}));
+	assert.equal(statement.accounts[0].currency, "USD");
+	assert.equal(statement.transactions[0].amountExact, -12.345678);
+	assert.equal(statement.transactions[0].amountMinor, -1235);
+	assert.equal(statement.transactions[0].bankFields?.token, "USDC");
+	const imported = importStatement(emptyWorkspace(), "etherfi", statement);
+	assert.equal(imported.data.transactions[0].amount, 12.345678);
+	assert.equal(imported.data.accounts.find(a => a.source === "etherfi")?.currency, "USD");
+});

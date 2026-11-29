@@ -12,7 +12,7 @@ export default function FlowEditor({ data, initial, close, save }: { data: Works
 	const payable = kind === "payable";
 	const resale = kind === "resale";
 	const hasPurchase = kind !== "receivable" || withCost;
-	const own = data.accounts.filter(account => account.type !== "信用卡" && account.type !== "投資");
+	const own = data.accounts.filter(account => account.type !== "信用卡");
 	function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const form = new FormData(event.currentTarget);
