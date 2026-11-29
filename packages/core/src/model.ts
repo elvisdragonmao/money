@@ -105,6 +105,7 @@ export const transactionSchema = z.object({
 	reference: z.string().optional(),
 	own: z.number().nonnegative().optional(),
 	skip: z.boolean().optional(),
+	cancelled: z.boolean().optional(),
 	manual: z.boolean().optional(),
 	payment: z.string().optional(),
 	time: z.string().optional(),
@@ -271,7 +272,7 @@ export function isMealReimbursement(row: Transaction, flows: FundFlow[] | undefi
  * transaction, reviewed or not (the real money in and out); card authorizations still waiting to post do not count.
  */
 export type CountingBasis = "reviewed" | "actual";
-const counts = (row: Transaction, basis: CountingBasis) => (basis === "actual" ? row.status !== "waiting" : row.status === "done");
+const counts = (row: Transaction, basis: CountingBasis) => !row.cancelled && (basis === "actual" ? row.status !== "waiting" : row.status === "done");
 
 export function totals(rows: Transaction[], accounts: Account[], flows: FundFlow[] | undefined, basis: CountingBasis = "reviewed") {
 	let income = 0;
@@ -285,7 +286,7 @@ export function totals(rows: Transaction[], accounts: Account[], flows: FundFlow
 	return { income: tidyAmount(income), expense: tidyAmount(expense), net: tidyAmount(income - expense) };
 }
 export function outstanding(rows: Transaction[], advance: Transaction) {
-	const returned = rows.filter(row => row.kind === "repayment" && row.status === "done" && row.reference === advance.id).reduce((sum, row) => sum + row.amount, 0);
+	const returned = rows.filter(row => row.kind === "repayment" && row.status === "done" && !row.cancelled && row.reference === advance.id).reduce((sum, row) => sum + row.amount, 0);
 	return Math.max(0, tidyAmount(advance.amount - (advance.own ?? 0) - returned));
 }
 /**
@@ -308,7 +309,7 @@ export function transferLegs(row: Transaction) {
 export function balanceFor(account: Account, rows: Transaction[]) {
 	return tidyAmount(
 		rows.reduce((balance, row) => {
-			if (row.skip || row.externalCurrency || row.status === "waiting") return balance;
+			if (row.skip || row.cancelled || row.externalCurrency || row.status === "waiting") return balance;
 			// Imported bank balances already include the bank side. Only apply its cash leg: a withdrawal (bank debit)
 			// adds the cash, a deposit (bank credit) takes it away.
 			if (!row.manual && account.type === "現金" && isFlowTransfer(row) && !row.unlinkedFlow && row.flowLink?.side === "pair" && row.peer?.account === account.id)
@@ -378,6 +379,7 @@ export function applyRule(row: Transaction, rules: Rule[]) {
 	};
 }
 export function transactionStatus(row: Transaction) {
+	if (row.cancelled) return "已取消";
 	if (row.status === "waiting") return row.reserved ? "待入帳" : "等待明細";
 	if (row.status === "pending") return "待核對";
 	if (row.externalCurrency) return "已記錄";

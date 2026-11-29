@@ -93,7 +93,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 				bankFields: fields,
 				investmentAction: entry.investmentAction,
 				amount,
-				status: changedAmount ? "pending" : existing.status
+				status: existing.cancelled ? "done" : changedAmount ? "pending" : existing.status
 			});
 			continue;
 		}

@@ -59,6 +59,7 @@ export function recognizeOwnTransfers(data: Workspace) {
 		row =>
 			row.status === "pending" &&
 			!row.skip &&
+			!row.cancelled &&
 			!row.flowLink &&
 			!row.peer &&
 			!row.unlinkedFlow &&

@@ -41,3 +41,34 @@ test("account labels name the bank only when the account name leaves it out", ()
 	assert.equal(accountLabel(account("台新 Richart 臺幣帳戶", "taishin"), sources), "台新 Richart 臺幣帳戶");
 	assert.equal(accountLabel(account("隨身現金"), sources), "隨身現金");
 });
+
+test("cancelled transactions stay visible as evidence but do not count as income, expense, cash or meals", async () => {
+	const { transactionSchema, transactionStatus, cashFlow } = await import("../src/model.ts");
+	const { incomeRows, expenseRows } = await import("../src/analysis.ts");
+	const { mealCandidate } = await import("../src/meals.ts");
+	const account: Account = { id: "cash", name: "cash", type: "現金", currency: "USD", balance: 50, tone: "blue" };
+	const expense: Transaction = transactionSchema.parse({
+		id: "cancelled",
+		name: "$100 FOR EVERYTHING.",
+		date: "2026-02-28",
+		time: "12:00",
+		amount: 100,
+		account: "cash",
+		kind: "expense",
+		status: "done",
+		manual: true,
+		cancelled: true,
+		category: "餐飲",
+		raw: "來源標示已完成，使用者確認已取消"
+	});
+	const income = { ...expense, id: "credit", kind: "income" as const };
+	assert.equal(transactionStatus(expense), "已取消");
+	assert.equal(balanceFor(account, [expense, income]), 50);
+	assert.deepEqual(totals([expense, income], [account], [], "actual"), { income: 0, expense: 0, net: 0 });
+	assert.deepEqual(totals([expense, income], [account], [], "reviewed"), { income: 0, expense: 0, net: 0 });
+	assert.equal(cashFlow([expense, income], [account], "actual"), 0);
+	assert.deepEqual(incomeRows([income]), []);
+	assert.deepEqual(expenseRows([expense], []), []);
+	assert.equal(mealCandidate(expense), false);
+	assert.match(expense.raw!, /來源標示已完成/);
+});

@@ -6,10 +6,10 @@ import { isFlowTransfer, isMealReimbursement, matchKeyword, standardAmount, tidy
  */
 export const expenseRows = (rows: Transaction[], flows: FundFlow[] | undefined) =>
 	rows
-		.filter(row => row.status === "done" && !row.skip && !isFlowTransfer(row) && !isMealReimbursement(row, flows))
+		.filter(row => row.status === "done" && !row.skip && !row.cancelled && !isFlowTransfer(row) && !isMealReimbursement(row, flows))
 		.flatMap(row => (row.kind === "expense" ? [row] : (row.kind === "advance" || row.kind === "split") && row.own ? [{ ...row, amount: row.own }] : []));
 
-export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && row.kind === "income" && !isFlowTransfer(row));
+export const incomeRows = (rows: Transaction[]) => rows.filter(row => row.status === "done" && !row.skip && !row.cancelled && row.kind === "income" && !isFlowTransfer(row));
 
 /**
  * The merchant a row belongs to: the name its merchant rule maps it to, or its own name. Rules rename rows only when

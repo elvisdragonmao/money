@@ -37,7 +37,7 @@ const columns = {
 };
 type Column = keyof typeof columns;
 const views = { all: "全部", spending: "收支", pending: "待處理", expense: "個人支出", movement: "資金移動", income: "收入" };
-const statuses = ["已入帳", "已記錄", "待入帳", "待核對", "等待明細", "已配對"];
+const statuses = ["已取消", "已入帳", "已記錄", "待入帳", "待核對", "等待明細", "已配對"];
 export default function Ledger({
 	data,
 	edit,

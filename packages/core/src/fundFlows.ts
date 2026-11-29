@@ -18,7 +18,7 @@ export const isOutflow = (row: Transaction) => {
 	if (row.kind === "transfer" && row.bankFields?.direction === "in") return false;
 	return !["income", "repayment"].includes(row.kind);
 };
-const completed = (row: Transaction) => row.status === "done" && !row.skip;
+const completed = (row: Transaction) => row.status === "done" && !row.skip && !row.cancelled;
 const cents = (amount: number) => Math.round(amount * 100) / 100;
 
 export function flowsFor(data: Workspace): FundFlow[] {
@@ -121,6 +121,7 @@ export function flowBalances(data: Workspace, flows: FundFlow[]) {
 		const importedCash =
 			!row.manual &&
 			!row.skip &&
+			!row.cancelled &&
 			row.status !== "waiting" &&
 			!row.unlinkedFlow &&
 			row.flowLink?.side === "pair" &&

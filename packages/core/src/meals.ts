@@ -32,7 +32,7 @@ const inWindow = (slot: MealSlot, minutes: number) => {
 };
 
 /** Real 餐飲 purchases: not refunds, placeholders, skipped rows or rows still waiting for the bank. */
-const foodSpending = (row: Transaction) => row.category === "餐飲" && row.kind !== "income" && row.status !== "waiting" && !row.skip && row.review !== "meal";
+const foodSpending = (row: Transaction) => row.category === "餐飲" && row.kind !== "income" && row.status !== "waiting" && !row.skip && !row.cancelled && row.review !== "meal";
 /** 餐飲 spending that can be placed by its time. */
 export function mealCandidate(row: Transaction) {
 	return foodSpending(row) && minutesOf(row.time) !== undefined;
@@ -127,7 +127,7 @@ export type MealDay = {
 /** One entry per date in [start, end] with that day's meals by slot, for the meal calendar. */
 export function mealCalendar(data: Workspace, start: string, end: string): MealDay[] {
 	const byDate = new Map<string, Transaction[]>();
-	for (const row of data.transactions) if (row.date >= start && row.date <= end && !row.skip && row.review !== "meal") byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
+	for (const row of data.transactions) if (row.date >= start && row.date <= end && !row.skip && !row.cancelled && row.review !== "meal") byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
 	const days: MealDay[] = [];
 	for (let date = start; date <= end; date = nextDate(date)) {
 		const rows = byDate.get(date) ?? [];

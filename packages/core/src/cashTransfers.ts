@@ -30,6 +30,7 @@ export function recognizeCashWithdrawals(data: Workspace): Workspace {
 			!bank.source ||
 			row.manual ||
 			row.skip ||
+			row.cancelled ||
 			row.status === "waiting" ||
 			row.amount <= 0 ||
 			row.kind !== "expense" ||
@@ -90,6 +91,7 @@ export function recognizeCashDeposits(data: Workspace): Workspace {
 			!bank.source ||
 			row.manual ||
 			row.skip ||
+			row.cancelled ||
 			row.status === "waiting" ||
 			row.amount <= 0 ||
 			row.kind !== "income" ||

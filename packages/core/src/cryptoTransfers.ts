@@ -13,6 +13,7 @@ export function recognizeCryptoTransfers(data: Workspace): Workspace {
 			row.kind !== "transfer" ||
 			row.status !== "pending" ||
 			row.skip ||
+			row.cancelled ||
 			row.manual ||
 			row.flowLink ||
 			row.peer ||
