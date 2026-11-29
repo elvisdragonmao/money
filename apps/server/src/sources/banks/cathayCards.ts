@@ -7,16 +7,21 @@ import type { SyncStepReporter } from "@em-money/core/syncJob";
 import type { BankStatement } from "../../sync/statement.ts";
 import { trustedBankUrl } from "../browser/login.ts";
 
-const date = z
-	.string()
-	.regex(/^\d{4}-\d{2}-\d{2}T/)
-	.transform(v => v.slice(0, 10));
+const sourceDate = z.string().regex(/^\d{4}-\d{2}-\d{2}T/);
+const date = sourceDate.transform(v => v.slice(0, 10));
+const day = (value: string) => value.slice(0, 10);
+// The bank commonly encodes a date as T00:00:00. This is not evidence of a midnight purchase.
+// Only a nonzero local consumption timestamp can supply a time; never borrow the posting timestamp.
+function consumptionTime(value: string | null) {
+	const match = value?.match(/T((?:[01]\d|2[0-3]):[0-5]\d):([0-5]\d)(?:\.\d+)?(?:\+08:00)?$/);
+	return match && (match[1] !== "00:00" || match[2] !== "00") ? match[1] : undefined;
+}
 const trade = z.object({
 	cardNo: z.string(),
-	consumeDate: date.nullable(),
+	consumeDate: sourceDate.nullable(),
 	transDesc: z.string().min(1),
 	amount: z.number().finite(),
-	beginValueDate: date.nullable(),
+	beginValueDate: sourceDate.nullable(),
 	consumeCountry: z.string().nullable().optional(),
 	consumeCurrency: z.string().nullable().optional(),
 	consumeAmount: z.number().nullable().optional()
@@ -36,7 +41,7 @@ function content<T>(schema: z.ZodType<T>, value: unknown): T {
 
 function cardIdentity(card: string, consumed: string | null, name: string, amount: number) {
 	const merchant = name.normalize("NFKC").trim();
-	return JSON.stringify([card, consumed, /國外交易手續費/.test(merchant) ? "國外交易手續費" : merchant, amount]);
+	return JSON.stringify([card, consumed?.slice(0, 10) ?? null, /國外交易手續費/.test(merchant) ? "國外交易手續費" : merchant, amount]);
 }
 
 export type CathayBillPacket = { month: string; info: unknown; detail: unknown };
@@ -85,15 +90,18 @@ export function parseCathayCardBills(packets: CathayBillPacket[]): BankStatement
 				transactions.push({
 					account: "cathay-credit-billing:TWD",
 					id,
-					date: t.consumeDate ?? t.beginValueDate!,
-					posted: t.beginValueDate ?? undefined,
+					date: day(t.consumeDate ?? t.beginValueDate!),
+					time: consumptionTime(t.consumeDate),
+					posted: t.beginValueDate ? day(t.beginValueDate) : undefined,
 					memo: t.transDesc,
 					amountMinor: -Math.round(t.amount * 100),
 					kind: payment ? "transfer" : t.amount < 0 ? "income" : "expense",
 					bankFields: {
 						摘要: t.transDesc,
-						消費日期: t.consumeDate ?? "未提供",
-						入帳日期: t.beginValueDate ?? "未提供",
+						消費日期: t.consumeDate ? day(t.consumeDate) : "未提供",
+						原始消費日期欄位: t.consumeDate ?? "未提供",
+						原始入帳日期欄位: t.beginValueDate ?? "未提供",
+						入帳日期: t.beginValueDate ? day(t.beginValueDate) : "未提供",
 						卡號末四碼: t.cardNo.slice(-4),
 						帳單結帳日: billDate,
 						交易類型: payment ? "信用卡繳款" : t.amount < 0 ? "退款或帳務調整" : "刷卡消費",
@@ -159,7 +167,7 @@ export async function readCathayCards(page: Page, progress?: SyncStepReporter, r
 }
 
 const currentTrade = z.object({
-	consumeDate: date,
+	consumeDate: sourceDate,
 	merchantName: z.string().min(1),
 	twdAmount: z.number(),
 	foreignCurrency: z.string().optional(),
@@ -180,7 +188,7 @@ export function parseCathayCardCurrent(latestRaw: unknown, quotaRaw: unknown, cu
 			content: z.object({
 				unBilledAmount: z.number(),
 				unBilledCount: z.number().int().nonnegative(),
-				twdUnbilledConsumeDetail: z.array(currentTrade.extend({ currency: z.literal("TWD"), valueDateTime: date, fee: z.number().nullable().optional() })).nullable(),
+				twdUnbilledConsumeDetail: z.array(currentTrade.extend({ currency: z.literal("TWD"), valueDateTime: sourceDate, fee: z.number().nullable().optional() })).nullable(),
 				foreignUnbilledConsumeDetail: z.array(z.unknown()).nullable(),
 				queryIsOverLimit: z.literal(false)
 			})
@@ -195,7 +203,7 @@ export function parseCathayCardCurrent(latestRaw: unknown, quotaRaw: unknown, cu
 	const occurrences = new Map<string, number>();
 	for (const t of current.currentConsumeDetail ?? []) {
 		if (t.twdAmount <= 0) throw new Error("未驗證的信用卡授權金額");
-		const signature = JSON.stringify([t.cardNo, t.consumeDate, t.merchantName.trim(), t.twdAmount]);
+		const signature = JSON.stringify([t.cardNo, day(t.consumeDate), t.merchantName.trim(), t.twdAmount]);
 		const n = (occurrences.get(signature) ?? 0) + 1;
 		occurrences.set(signature, n);
 		transactions.push({
@@ -206,13 +214,14 @@ export function parseCathayCardCurrent(latestRaw: unknown, quotaRaw: unknown, cu
 					.update(signature + ":" + n)
 					.digest("hex")
 					.slice(0, 40),
-			date: t.consumeDate,
+			date: day(t.consumeDate),
+			time: consumptionTime(t.consumeDate),
 			memo: t.merchantName.trim(),
 			amountMinor: -Math.round(t.twdAmount * 100),
 			kind: "expense",
 			status: "waiting",
 			reserved: true,
-			bankFields: { 摘要: t.merchantName.trim(), 卡號末四碼: t.cardNo.slice(-4), 交易類型: "授權未請款" }
+			bankFields: { 摘要: t.merchantName.trim(), 卡號末四碼: t.cardNo.slice(-4), 交易類型: "授權未請款", 消費日期: day(t.consumeDate), 原始消費日期欄位: t.consumeDate }
 		});
 	}
 
@@ -232,12 +241,21 @@ export function parseCathayCardCurrent(latestRaw: unknown, quotaRaw: unknown, cu
 						.update(signature + ":" + n)
 						.digest("hex")
 						.slice(0, 40),
-				date: t.consumeDate,
-				posted: t.valueDateTime,
+				date: day(t.consumeDate),
+				time: consumptionTime(t.consumeDate),
+				posted: day(t.valueDateTime),
 				memo: entry.name,
 				amountMinor: -Math.round(entry.amount * 100),
 				kind: entry.amount < 0 ? "income" : "expense",
-				bankFields: { 摘要: entry.name, 卡號末四碼: t.cardNo.slice(-4), 交易類型: "已請款未出帳", 消費日期: t.consumeDate, 入帳日期: t.valueDateTime }
+				bankFields: {
+					摘要: entry.name,
+					卡號末四碼: t.cardNo.slice(-4),
+					交易類型: "已請款未出帳",
+					消費日期: day(t.consumeDate),
+					入帳日期: day(t.valueDateTime),
+					原始消費日期欄位: t.consumeDate,
+					原始入帳日期欄位: t.valueDateTime
+				}
 			});
 		}
 	}

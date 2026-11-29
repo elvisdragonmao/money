@@ -115,3 +115,46 @@ test("unbilled purchases and fees retain identities when they move to a closed b
 	);
 	assert.equal(s.accounts[0].balanceMinor, -10500);
 });
+
+test("keeps source consumption timestamps without turning date-only midnight or posting time into purchase time", () => {
+	const timed = row("SHOP", 100, "2026-03-01T16:42:35");
+	const s = parseCathayCardBills([packet([group("PrimaryCardConsume", [timed], 100)])]);
+	assert.equal(s.transactions[0].date, "2026-03-01");
+	assert.equal(s.transactions[0].time, "16:42");
+	assert.equal(s.transactions[0].posted, "2026-03-03");
+	assert.equal(s.transactions[0].bankFields?.原始消費日期欄位, timed.consumeDate);
+	assert.equal(s.transactions[0].bankFields?.原始入帳日期欄位, timed.beginValueDate);
+	const midnight = { ...timed, consumeDate: "2026-03-01T00:00:00", beginValueDate: "2026-03-03T03:17:20" };
+	const dateOnly = parseCathayCardBills([packet([group("PrimaryCardConsume", [midnight], 100)])]);
+	assert.equal(dateOnly.transactions[0].time, undefined);
+	assert.equal(dateOnly.transactions[0].posted, "2026-03-03");
+	assert.equal(dateOnly.transactions[0].bankFields?.原始入帳日期欄位, "2026-03-03T03:17:20");
+	assert.equal(dateOnly.transactions[0].id, s.transactions[0].id, "time enrichment must not create another transaction identity");
+});
+
+test("current authorizations and unbilled purchases preserve real local consumption times and raw evidence", async () => {
+	const { parseCathayCardCurrent } = await import("../src/sources/banks/cathayCards.ts");
+	const source = { consumeDate: "2026-03-01T14:23:45+08:00", merchantName: "SHOP", twdAmount: 100, cardNo: "0000000000001234" };
+	const s = parseCathayCardCurrent(
+		ok({ dueDate: "2026-04-09T00:00:00", twdBillDetail: { currency: "TWD", billAmount: 0 }, usdBillDetail: null }),
+		ok({ currentAmount: 100 }),
+		ok({ currentConsumeDetail: [source], queryIsOverLimit: false }),
+		ok({
+			unBilledAmount: 100,
+			unBilledCount: 1,
+			twdUnbilledConsumeDetail: [{ ...source, currency: "TWD", valueDateTime: "2026-03-03T02:10:00" }],
+			foreignUnbilledConsumeDetail: null,
+			queryIsOverLimit: false
+		})
+	);
+	assert.equal(s.transactions.length, 2);
+	for (const transaction of s.transactions) {
+		assert.equal(transaction.date, "2026-03-01");
+		assert.equal(transaction.time, "14:23");
+		assert.equal(transaction.bankFields?.原始消費日期欄位, source.consumeDate);
+	}
+	assert.equal(s.transactions[1].posted, "2026-03-03");
+	assert.equal(s.transactions[1].bankFields?.原始入帳日期欄位, "2026-03-03T02:10:00");
+	const closed = parseCathayCardBills([packet([group("PrimaryCardConsume", [row("SHOP", 100, source.consumeDate)], 100)])]);
+	assert.equal(s.transactions[1].id, closed.transactions[0].id);
+});
