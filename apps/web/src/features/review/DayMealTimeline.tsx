@@ -1,5 +1,5 @@
 import { mealSlots } from "@em-money/core/meals";
-import { money, shortDate, type Transaction, type Workspace } from "@em-money/core/model";
+import { money, transactionCurrency, shortDate, type Transaction, type Workspace } from "@em-money/core/model";
 
 const dayStart = 4 * 60;
 const dayLength = 24 * 60;
@@ -19,7 +19,7 @@ const position = (minutes: number) => `${((minutes - dayStart) / dayLength) * 10
  */
 export default function DayMealTimeline({ data, row }: { data: Workspace; row: Transaction }) {
 	const rows = data.transactions
-		.filter(item => item.date === row.date && item.category === "餐飲" && item.kind !== "income" && !item.skip && item.review !== "meal")
+		.filter(item => item.date === row.date && item.category === "餐飲" && item.kind !== "income" && !item.skip && !item.cancelled && item.status !== "waiting" && item.review !== "meal")
 		.toSorted((a, b) => (minutesOf(a.time) ?? 9999) - (minutesOf(b.time) ?? 9999));
 	const timed = rows.filter(item => minutesOf(item.time) !== undefined);
 	return (
@@ -50,7 +50,7 @@ export default function DayMealTimeline({ data, row }: { data: Workspace; row: T
 						key={item.id}
 						className={`day-meals-marker${item.id === row.id ? " day-meals-current" : ""}${item.meal === "點心" ? " day-meals-snack" : ""}`}
 						style={{ left: position(minutesOf(item.time)!) }}
-						title={`${item.time} ${item.name} ${money(item.amount)} · ${item.meal ?? "未判斷"}`}
+						title={`${item.time} ${item.name} ${money(item.amount, transactionCurrency(item, data.accounts))} · ${item.meal ?? "未判斷"}`}
 					>
 						{item.meal ?? "?"}
 					</span>
@@ -61,7 +61,7 @@ export default function DayMealTimeline({ data, row }: { data: Workspace; row: T
 					<li key={item.id} className={item.id === row.id ? "day-meals-current" : undefined}>
 						<span className="day-meals-time">{item.time ?? "時間不明"}</span>
 						<span className="day-meals-name">{item.name}</span>
-						<span>{money(item.amount)}</span>
+						<span>{money(item.amount, transactionCurrency(item, data.accounts))}</span>
 						<span className="day-meals-meal">
 							{item.meal ?? "—"}
 							<small>{item.meal ? (item.autoSubcategory ? "自動" : "手動") : item.time ? "" : "無法判斷"}</small>

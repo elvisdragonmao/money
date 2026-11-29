@@ -1,5 +1,5 @@
 import { mealCalendar, mealSlots, type MealDay } from "@em-money/core/meals";
-import { money, type Transaction, type Workspace } from "@em-money/core/model";
+import { money, transactionCurrency, type Transaction, type Workspace } from "@em-money/core/model";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button, PanelTitle } from "@/ui/components";
@@ -18,7 +18,7 @@ const shiftMonth = (month: string, offset: number) => {
 };
 /** Monday-first column of a date (0 = Monday). */
 const column = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
-const describe = (rows: Transaction[]) => rows.map(row => `${row.time ?? "時間不明"} ${row.name} ${money(row.amount)}`).join("\n");
+const describe = (rows: Transaction[], data: Workspace) => rows.map(row => `${row.time ?? "時間不明"} ${row.name} ${money(row.amount, transactionCurrency(row, data.accounts))}`).join("\n");
 
 /**
  * A month of meals, one bar per meal (早餐, 午餐, 晚餐, 宵夜) in each day. A day with no transactions at all is
@@ -73,7 +73,7 @@ export default function MealCalendar({ data }: { data: Workspace }) {
 					<div key={`blank-${index}`} className="meal-day meal-day-blank" aria-hidden="true" />
 				))}
 				{days.map(day => (
-					<Day key={day.date} day={day} future={day.date > today} today={day.date === today} />
+					<Day key={day.date} data={data} day={day} future={day.date > today} today={day.date === today} />
 				))}
 			</div>
 			<div className="chart-legend meal-calendar-legend">
@@ -98,7 +98,7 @@ export default function MealCalendar({ data }: { data: Workspace }) {
 	);
 }
 
-function Day({ day, future, today }: { day: MealDay; future: boolean; today: boolean }) {
+function Day({ data, day, future, today }: { data: Workspace; day: MealDay; future: boolean; today: boolean }) {
 	const unrecorded = !future && !day.recorded;
 	const label = `${Number(day.date.slice(5, 7))} 月 ${Number(day.date.slice(8))} 日`;
 	return (
@@ -115,17 +115,17 @@ function Day({ day, future, today }: { day: MealDay; future: boolean; today: boo
 					{mealSlots.map(slot => {
 						const rows = day.slots[slot];
 						return (
-							<span key={slot} className={`meal-bar${rows.length ? " meal-bar-filled" : ""}`} title={rows.length ? `${slot}\n${describe(rows)}` : `${slot}：沒有記錄`}>
+							<span key={slot} className={`meal-bar${rows.length ? " meal-bar-filled" : ""}`} title={rows.length ? `${slot}\n${describe(rows, data)}` : `${slot}：沒有記錄`}>
 								<span className="meal-bar-label">{slot.slice(0, 1)}</span>
 							</span>
 						);
 					})}
 					<span className="meal-day-extra">
 						{day.slots.點心.map(row => (
-							<i key={row.id} className="meal-snack" title={`點心\n${describe([row])}`} />
+							<i key={row.id} className="meal-snack" title={`點心\n${describe([row], data)}`} />
 						))}
 						{day.unplaced.length > 0 && (
-							<span className="meal-unplaced" title={`時間不明，無法判斷餐次\n${describe(day.unplaced)}`}>
+							<span className="meal-unplaced" title={`時間不明，無法判斷餐次\n${describe(day.unplaced, data)}`}>
 								?{day.unplaced.length}
 							</span>
 						)}
