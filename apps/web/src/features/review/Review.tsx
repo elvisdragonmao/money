@@ -89,6 +89,7 @@ const reviewInfo = {
 const pendingMeal = (row: Transaction) => row.status === "pending" && row.review === "meal";
 const categoryIcons = { 餐飲: CoffeeIcon, 交通: TrainIcon, 日用: ReceiptIcon, 訂閱: ReceiptIcon };
 function detailText(row: Transaction, accounts: Account[]) {
+	if (row.cancelled) return "交易已取消，不計入收支";
 	if (row.skip) return "已標記未用餐";
 	if (row.kind === "transfer" && row.peer) return `本人互轉 → ${accounts.find(account => account.id === row.peer?.account)?.name ?? "另一帳戶"}`;
 	if (row.investmentAction && !row.category) return investmentLabels[row.investmentAction];
@@ -138,29 +139,33 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	const latestSync = data.runs[0]?.date;
 	const flows = flowsFor(data);
 
-	// Unfinished rows are listed whatever the period, matching the sidebar count; 已處理 follows the period.
-	const cases = transactions.filter(row => (row.status !== "done" || row.review) && (row.status !== "done" || inRange(row.date, period)));
+	// Every view shares the period and filters, including 全部未處理 and its tab count.
+	const cases = transactions.filter(row => (row.status !== "done" || row.review) && inRange(row.date, period));
 	const gaps = new Map(cases.map(row => [row.id, recognitionGaps(row, flows)]));
 	const group = (row: Transaction) => reviewGroup(row, gaps.get(row.id) ?? []);
 	const confirmable = (row: Transaction) => group(row) === "audit";
-	const counts = Object.fromEntries(Object.keys(reviewViews).map(key => [key, cases.filter(row => (key === "open" ? row.status === "pending" : group(row) === key)).length]));
+	const filtered = cases.filter(row => {
+		const account = accounts.find(item => item.id === row.account);
+		const link = linkOf(row, flows);
+		const terms = [row.name, row.raw, row.memo, row.category, row.subcategory ?? row.meal, account?.name, link?.id, link && flowCode(flows.find(flow => flow.id === link.id))]
+			.filter(Boolean)
+			.join(" ")
+			.toLowerCase();
+		return (!type || row.review === type) && (!accountId || row.account === accountId || row.peer?.account === accountId) && terms.includes(query.trim().toLowerCase());
+	});
+	const counts = Object.fromEntries(Object.keys(reviewViews).map(key => [key, filtered.filter(row => (key === "open" ? row.status === "pending" : group(row) === key)).length]));
+	useEffect(() => {
+		setPage(0);
+		setSelected([]);
+	}, [period.start, period.end]);
 	const weekly = totals(
 		transactions.filter(row => inRange(row.date, preset("week", today))),
 		accounts,
 		data.flowCases
 	);
 
-	const visible = cases
-		.filter(row => {
-			const account = accounts.find(item => item.id === row.account);
-			const terms = [row.name, row.raw, row.memo, row.category, row.subcategory ?? row.meal, account?.name, linkOf(row, flows)?.id].filter(Boolean).join(" ").toLowerCase();
-			return (
-				(view === "open" ? row.status === "pending" : group(row) === view || (row.status === "pending" && open.includes(row.id) && ["todo", "audit"].includes(view))) &&
-				(!type || row.review === type) &&
-				(!accountId || row.account === accountId) &&
-				terms.includes(query.trim().toLowerCase())
-			);
-		})
+	const visible = filtered
+		.filter(row => (view === "open" ? row.status === "pending" : group(row) === view || (row.status === "pending" && open.includes(row.id) && ["todo", "audit"].includes(view))))
 		.toSorted((a, b) => b.date.localeCompare(a.date));
 	const currentPage = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1));
 	const rows = visible.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
@@ -174,8 +179,6 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 
 	function changeStatus(next: ReviewView) {
 		setView(next);
-		setType("");
-		setAccountId("");
 		setSelected([]);
 		setOpen([]);
 		setPage(0);
