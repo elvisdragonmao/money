@@ -47,6 +47,7 @@ export const stmtSchema = z
 					kind: z.enum(["income", "expense", "transfer"]).optional(),
 					status: z.enum(["pending", "waiting"]).optional(),
 					reserved: z.boolean().optional(),
+					cancelled: z.boolean().optional(),
 					memo: z.string().trim().min(1).max(500),
 					bankFields: z.record(z.string().min(1).max(40), z.string().max(2000)).optional(),
 					amountExact: z.number().optional(),
@@ -64,7 +65,7 @@ export const stmtSchema = z
 		for (const [index, transaction] of batch.transactions.entries()) {
 			if (transaction.amountExact !== undefined && Math.sign(transaction.amountExact) * Math.round(Math.abs(transaction.amountExact) * 100) !== transaction.amountMinor)
 				context.addIssue({ code: "custom", message: "Exact source amount does not match cents", path: ["transactions", index, "amountExact"] });
-			if (transaction.amountMinor !== 0) continue;
+			if (transaction.amountMinor !== 0 || transaction.cancelled) continue;
 			if (
 				transaction.amountExact === 0 &&
 				transaction.kind === "transfer" &&

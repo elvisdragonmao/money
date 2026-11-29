@@ -1,3 +1,4 @@
+import { paypalCancelledStatus, paypalFundingType } from "./paypalTypes.ts";
 import { readDownloadedCsv } from "../browser/downloads.ts";
 import { setTimeout } from "node:timers/promises";
 import Papa from "papaparse";
@@ -37,13 +38,24 @@ export function consolidatePaypalTransactions(rows: BankStatement["transactions"
 	}
 	return [...groups.values()].map(group => {
 		if (group.length === 1) return group[0];
-		if (group.some(row => row.amountMinor !== group[0].amountMinor || row.kind !== group[0].kind)) throw new Error("PayPal 同一交易 ID 的金額或類型不一致");
-		const sorted = group.toSorted((a, b) => `${a.bankFields?.["狀態更新日期"] ?? a.date} ${a.time ?? ""}`.localeCompare(`${b.bankFields?.["狀態更新日期"] ?? b.date} ${b.time ?? ""}`));
+		const originalValue = group.find(row => !row.cancelled && row.amountMinor !== 0) ?? group.find(row => row.amountMinor !== 0) ?? group[0];
+		if (
+			group.some(row =>
+				row.cancelled ? row.amountMinor !== 0 && Math.abs(row.amountMinor) !== Math.abs(originalValue.amountMinor) : row.amountMinor !== originalValue.amountMinor || row.kind !== originalValue.kind
+			)
+		)
+			throw new Error("PayPal 同一交易 ID 的金額或類型不一致");
+		const sorted = group.toSorted(
+			(a, b) =>
+				`${a.bankFields?.["狀態更新日期"] ?? a.date} ${a.time ?? ""}`.localeCompare(`${b.bankFields?.["狀態更新日期"] ?? b.date} ${b.time ?? ""}`) || Number(!!a.cancelled) - Number(!!b.cancelled)
+		);
 		const latest = sorted.at(-1)!;
 		const original = group.toSorted((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`))[0];
 		const history = [...new Set(sorted.flatMap(row => row.bankFields?.["交易狀態歷程"]?.split(" · ") ?? [`${row.date} ${row.bankFields?.["狀態"] ?? row.bankFields?.status ?? ""}`]))].join(" · ");
 		return {
 			...latest,
+			amountMinor: originalValue.amountMinor,
+			kind: originalValue.kind,
 			date: original.date,
 			posted: original.posted,
 			time: original.time,
@@ -71,8 +83,9 @@ export function parsePaypalReport(contents: string): BankStatement | undefined {
 	for (const row of parsed.data) {
 		const get = (...keys: string[]) => keys.map(key => row[key]?.trim()).find(Boolean) ?? "";
 		const status = get("狀態", "status");
-		if (/^(pending|cancelled|canceled|denied|declined|failed|expired|placed|removed|待處理|已取消|已拒絕|被拒絕|失敗|已過期|已放置|已移除)$/i.test(status)) continue;
-		if (!/^(completed|cleared|refunded|partially refunded|reversed|已完成|已清算|已退款|部分退款|已部分退款|已撤銷)$/i.test(status))
+		const cancelled = paypalCancelledStatus(status);
+		if (/^(pending|placed|removed|待處理|已放置|已移除)$/i.test(status)) continue;
+		if (!cancelled && !/^(completed|cleared|refunded|partially refunded|已完成|已清算|已退款|部分退款|已部分退款)$/i.test(status))
 			throw new Error(`PayPal 出現未處理的交易狀態：${status.slice(0, 40)}`);
 		const currency = get("幣別", "currency").toUpperCase();
 		if (!(currencies as readonly string[]).includes(currency)) throw new Error(`PayPal 報表包含未支援幣別：${currency.slice(0, 8)}`);
@@ -100,11 +113,8 @@ export function parsePaypalReport(contents: string): BankStatement | undefined {
 			accounts.get(currency)!.balanceMinor = number(balance);
 			balanceDates.set(currency, timestamp);
 		}
-		if (!amountMinor) continue;
-		const transfer =
-			/^(一般卡片存款|一般銀行存款|一般提款|一般貨幣轉換|一般信用卡提款|一般卡片提領|銀行存款至 PayPal 帳戶|general card deposit|general bank deposit|general withdrawal|general card withdrawal|general currency conversion|bank deposit to pp account)$/i.test(
-				type
-			);
+		if (!amountMinor && !cancelled) continue;
+		const transfer = paypalFundingType(type);
 		transactions.push({
 			account: currency,
 			id,
@@ -112,6 +122,7 @@ export function parsePaypalReport(contents: string): BankStatement | undefined {
 			posted: date,
 			time,
 			amountMinor,
+			...(cancelled ? { cancelled: true } : {}),
 			...(transfer ? { kind: "transfer" as const } : {}),
 			memo: [primary, notes].filter(Boolean).join(" · ").slice(0, 500),
 			bankFields: {

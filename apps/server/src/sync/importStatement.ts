@@ -1,3 +1,4 @@
+import { reconcilePaypal } from "./reconcilePaypal.ts";
 import { applyRule, localTimestamp, type Source, type SyncRun, type Transaction, type Workspace } from "@em-money/core/model";
 import { recognizeOwnTransfers } from "@em-money/core/ownTransfers";
 import type { SyncTrace } from "@em-money/core/syncJob";
@@ -58,7 +59,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		occurrences.set(signature, occurrence);
 		const id = `tx-${entry.id ? keyOf(bank, account, entry.id) : keyOf(bank, signature, occurrence)}`;
 		const existing = rows.get(id);
-		const amount = entry.amountExact === undefined ? Math.abs(entry.amountMinor) / 100 : Math.abs(entry.amountExact);
+		const amount = entry.cancelled && entry.amountMinor === 0 && existing ? existing.amount : entry.amountExact === undefined ? Math.abs(entry.amountMinor) / 100 : Math.abs(entry.amountExact);
 		const fields = entry.bankFields ?? existing?.bankFields;
 		const raw = fields
 			? Object.entries(fields)
@@ -70,12 +71,13 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		if (existing) {
 			if (
 				existing.amount === amount &&
+				(!entry.cancelled || existing.cancelled) &&
 				existing.investmentAction === entry.investmentAction &&
-				existing.posted === entry.posted &&
+				(bank === "paypal" || existing.posted === entry.posted) &&
 				existing.raw === raw &&
 				JSON.stringify(existing.bankFields) === JSON.stringify(fields) &&
-				existing.date === entry.date &&
-				existing.time === entry.time
+				(bank === "paypal" || existing.date === entry.date) &&
+				(bank === "paypal" || existing.time === entry.time)
 			) {
 				duplicates++;
 				continue;
@@ -86,14 +88,15 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			rows.set(id, {
 				...existing,
 				name: automaticName ? title : existing.name,
-				date: entry.date,
-				posted: entry.posted,
-				time: entry.time,
+				date: bank === "paypal" ? existing.date : entry.date,
+				posted: bank === "paypal" ? existing.posted : entry.posted,
+				time: bank === "paypal" ? existing.time : entry.time,
 				raw,
 				bankFields: fields,
 				investmentAction: entry.investmentAction,
 				amount,
-				status: existing.cancelled ? "done" : changedAmount ? "pending" : existing.status
+				cancelled: existing.cancelled || entry.cancelled || undefined,
+				status: existing.cancelled || entry.cancelled ? "done" : changedAmount ? "pending" : existing.status
 			});
 			continue;
 		}
@@ -108,7 +111,8 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			posted: entry.posted,
 			amount,
 			kind,
-			status: entry.status ?? "pending",
+			status: entry.cancelled ? "done" : (entry.status ?? "pending"),
+			cancelled: entry.cancelled || undefined,
 			reserved: entry.reserved,
 			review: kind === "transfer" ? "transfer" : "category",
 			investmentAction: entry.investmentAction,
@@ -117,7 +121,8 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 		rows.set(id, applyRule(row, data.rules));
 		added++;
 	}
-	const imported = recognizeOwnTransfers({ ...data, accounts: [...accounts.values()], transactions: [...rows.values()] });
+	const merged = { ...data, accounts: [...accounts.values()], transactions: [...rows.values()] };
+	const imported = recognizeOwnTransfers(bank === "paypal" ? reconcilePaypal(merged) : merged);
 	const reconciled = bank === "cathay" ? reconcileCathayCard(data, imported).data : imported;
 	return { data: reconciled, added, duplicates, updated };
 }

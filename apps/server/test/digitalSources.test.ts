@@ -256,7 +256,7 @@ test("limits PayPal reports to its accepted seven-year window and twelve-month s
 	assert.throws(() => paypalQueryRanges({ mode: "custom", start: "2019-01-01", end: "2019-02-01" }, new Date("2026-11-26T04:00:00Z")), /超出範圍/);
 });
 
-test("preserves PayPal EUR and JPY, ignores refused funding and identifies card withdrawals", async () => {
+test("preserves PayPal EUR and JPY, retains cancelled funding and identifies card withdrawals", async () => {
 	const { parsePaypalReport } = await import("../src/sources/reports/paypal.ts");
 	const { money } = await import("@em-money/core/model");
 	const result = parsePaypalReport(
@@ -268,9 +268,11 @@ test("preserves PayPal EUR and JPY, ignores refused funding and identifies card 
 			["EUR", -1919, undefined],
 			["EUR", 1919, "transfer"],
 			["JPY", -30000, undefined],
-			["USD", -500, "transfer"]
+			["USD", -500, "transfer"],
+			["USD", 970, "transfer"]
 		]
 	);
+	assert.equal(result.transactions.at(-1)?.cancelled, true);
 	assert.equal(money(300, "JPY"), "JP¥ 300");
 	assert.equal(money(19.19, "EUR"), "€ 19.19");
 });
@@ -486,4 +488,27 @@ test("keeps native USDC funding precision without relabeling ether.fi USD balanc
 	const imported = importStatement(emptyWorkspace(), "etherfi", statement);
 	assert.equal(imported.data.transactions[0].amount, 12.345678);
 	assert.equal(imported.data.accounts.find(a => a.source === "etherfi")?.currency, "USD");
+});
+
+test("PayPal cancellation updates cancel referenced funding and preserve original amounts across reports", async () => {
+	const { parsePaypalReport } = await import("../src/sources/reports/paypal.ts");
+	const header = "日期,時間,名稱,類型,狀態,幣別,淨額,交易 ID,參考交易 ID,餘額\n";
+	const original = parsePaypalReport(header + "2026/02/01,12:00:00,Shop,付款,已完成,USD,-100,payment,,0\n2026/02/01,12:00:00,,一般卡片存款,已完成,USD,100,funding,payment,0")!;
+	const first = importStatement(emptyWorkspace(), "paypal", original);
+	assert.equal(
+		first.data.transactions.some(row => row.cancelled),
+		false
+	);
+	assert.equal(first.data.transactions.find(row => row.bankFields?.["交易 id"] === "funding")?.kind, "transfer");
+	const update = parsePaypalReport(header + "2026/02/02,13:00:00,Shop,付款,已取消,USD,0,payment,,0")!;
+	const second = importStatement(first.data, "paypal", update);
+	assert.equal(second.data.transactions.filter(row => row.cancelled).length, 2);
+	const payment = second.data.transactions.find(row => row.bankFields?.["交易 id"] === "payment")!;
+	assert.equal(payment.amount, 100);
+	assert.equal(payment.date, "2026-02-01");
+	assert.equal(payment.status, "done");
+	assert.equal(importStatement(second.data, "paypal", update).duplicates, 1);
+	const refund = parsePaypalReport(header + "2026/02/03,12:00:00,Shop,退款,已完成,USD,100,refund,payment,0")!;
+	const third = importStatement(second.data, "paypal", refund);
+	assert.equal(third.data.transactions.find(row => row.bankFields?.["交易 id"] === "refund")?.cancelled, undefined);
 });

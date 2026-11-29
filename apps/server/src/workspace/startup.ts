@@ -1,3 +1,4 @@
+import { reconcilePaypal } from "../sync/reconcilePaypal.ts";
 import { withFlowNumbers } from "@em-money/core/fundFlows";
 import { recognizeOwnTransfers } from "@em-money/core/ownTransfers";
 import { bankIds } from "../sources/registry.ts";
@@ -9,6 +10,6 @@ export function refreshStoredWorkspace(database: WorkspaceStore) {
 	const sources = new Set(database.read().data.sources.map(source => source.id));
 	if (bankIds.some(id => !sources.has(id))) database.change(withRegisteredSources);
 	const original = database.read().data;
-	const recognized = withFlowNumbers(recognizeOwnTransfers(original));
+	const recognized = withFlowNumbers(recognizeOwnTransfers(reconcilePaypal(original)));
 	if (JSON.stringify(original) !== JSON.stringify(recognized)) database.change(() => recognized);
 }
