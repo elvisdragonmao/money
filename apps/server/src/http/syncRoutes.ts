@@ -1,3 +1,4 @@
+import { refreshExchangeMatches } from "../sync/exchangeRates.ts";
 import { syncRangeSchema } from "@em-money/core/syncRange";
 import { walletSourceSchema } from "@em-money/core/walletImports";
 import type { FastifyInstance } from "fastify";
@@ -65,7 +66,7 @@ export function syncRoutes(app: FastifyInstance, { database, sessions, sync }: A
 	});
 
 	// Statements pushed by an external sync worker that holds EM_MONEY_WORKER_TOKEN.
-	app.post("/connector-result/:id", { config: { access: "worker" } }, (request, reply) => {
+	app.post("/connector-result/:id", { config: { access: "worker" } }, async (request, reply) => {
 		const bank = z.object({ id: bankId }).parse(request.params).id;
 		if (walletSourceSchema.safeParse(bank).success) return reply.code(409).send({ error: "此錢包使用截圖或 MCP 匯入" });
 		// Only sources listed in EM_MONEY_CONNECTED_BANKS may receive statements, so a worker cannot create unconnected banks.
@@ -73,6 +74,7 @@ export function syncRoutes(app: FastifyInstance, { database, sessions, sync }: A
 		const statement = bankStatement(request.body);
 		if (database.sources().find(source => source.id === bank)?.status === "off") return reply.code(409).send({ error: "來源已撤銷" });
 		const after = database.change(current => applySync(current, [{ bank, outcome: { statement } }], "manual").data)!;
+		await refreshExchangeMatches(database);
 		const run = after.data.runs[0];
 		return { result: run.result, count: run.count, duplicates: run.duplicates };
 	});

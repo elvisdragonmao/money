@@ -1,3 +1,4 @@
+import { refreshExchangeMatches } from "./sync/exchangeRates.ts";
 import type { SyncMethods } from "@em-money/core/syncJob";
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyServerOptions } from "fastify";
@@ -69,6 +70,7 @@ export async function createApp(config: AppConfig) {
 	mcpRoutes(app, context);
 	if (config.publicDir) await staticRoutes(app, config.publicDir);
 
+	if (config.timer) await refreshExchangeMatches(database);
 	const stopScheduler = config.timer ? sync.startScheduler() : undefined;
 	app.addHook("onClose", async () => {
 		stopScheduler?.();

@@ -1,3 +1,4 @@
+import { transferConfirmationRows } from "@em-money/core/transferConfirmation";
 import { flowCode } from "@em-money/core/flowNumbers";
 import { Fragment, useEffect, useState } from "react";
 import { money, transactionCurrency, shortDate, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
@@ -32,7 +33,7 @@ function Segment({ planned, actual, currency, action, unconfirmed }: { planned: 
 	);
 }
 
-export default function Flows({ data, save, record, confirm }: { data: Workspace; save: (flow: FundFlow) => void; record: (row: Transaction) => void; confirm: (row: Transaction) => void }) {
+export default function Flows({ data, save, record, confirm }: { data: Workspace; save: (flow: FundFlow) => void; record: (row: Transaction) => void; confirm: (id: string) => void }) {
 	const flows = flowsFor(data);
 	const requested = new URLSearchParams(location.hash.split("?")[1]).get("item") ?? "";
 	const target = flows.find(flow => flow.id === requested || flowCode(flow) === requested)?.id ?? requested;
@@ -103,7 +104,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 									const toggle = () => setOpen(ids => (ids.includes(flow.id) ? ids.filter(id => id !== flow.id) : [...ids, flow.id]));
 									const related = links.get(flow.id) ?? [];
 									const pending = (side: "receive" | "purchase") => related.some(row => row.status === "pending" && linkOf(row, flows)?.side === side);
-									const pendingPair = flow.kind === "transfer" ? related.find(row => row.status === "pending" && row.peer) : undefined;
+									const pendingRows = transferConfirmationRows(data, flow.id);
 									const transfer = flow.kind === "transfer";
 									const third = !!flow.via;
 									const targetCurrency = flow.targetCurrency ?? flow.currency;
@@ -130,7 +131,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 																	{flow.currency === targetCurrency ? money(flow.expectedOut, flow.currency) : `${money(flow.expectedOut, flow.currency)} / ${money(flow.expectedIn, targetCurrency)}`}
 																</strong>
 																<span className="flow-arrow" aria-hidden="true" />
-																<span>{dueIn + dueOut === 0 ? "已完成" : dueIn > 0 && dueOut > 0 ? "尚未配對" : dueOut > 0 ? "待補轉出" : "待補轉入"}</span>
+																<span>{dueIn + dueOut === 0 ? "已完成" : pendingRows.length ? "待核對" : dueIn > 0 && dueOut > 0 ? "尚未配對" : dueOut > 0 ? "待補轉出" : "待補轉入"}</span>
 															</div>
 														) : (
 															<Segment planned={flow.expectedIn} actual={paid.receive} currency={flow.currency} action={flow.kind === "payable" ? "還款" : "收款"} unconfirmed={pending("receive")} />
@@ -151,6 +152,7 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 													</div>
 												</td>
 												<td className="fund-action end-col" role="cell">
+													{pendingRows.length > 0 && <Button onClick={() => confirm(flow.id)}>{pendingRows.length === 2 ? "同時核對兩筆" : "核對關聯交易"}</Button>}
 													<Button variant="quiet" aria-label={`編輯 ${flow.name}`} onClick={() => setEditor(flow)}>
 														編輯
 													</Button>
@@ -167,8 +169,8 @@ export default function Flows({ data, save, record, confirm }: { data: Workspace
 																		已收 {money(paid.receive, flow.currency)} · 已付成本 {money(paid.purchase, flow.currency)} · 收付差額 {money(paid.receive - paid.purchase, flow.currency)}
 																	</span>
 																)}
-																{pendingPair && <Button onClick={() => confirm(pendingPair)}>確認本人互轉</Button>}
 															</div>
+															{flow.matchReason && <p className="muted">{flow.matchReason}</p>}
 															{related.length ? (
 																<dl className="amount-list">
 																	{related.map(row => {

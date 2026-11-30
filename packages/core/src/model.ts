@@ -220,6 +220,10 @@ export const workspaceSchema = z.object({
 		.optional(),
 	schedule: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) }),
 	categorySchemaVersion: z.number().int().nonnegative().optional(),
+	usdTwdRates: z
+		.array(z.object({ date: z.iso.date(), rate: z.number().positive().finite() }))
+		.max(10000)
+		.optional(),
 	categories: categoryListSchema.optional()
 });
 export type Workspace = z.infer<typeof workspaceSchema>;

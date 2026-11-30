@@ -1,3 +1,4 @@
+import { refreshExchangeMatches } from "./exchangeRates.ts";
 import { localTimestamp } from "@em-money/core/model";
 import { syncEvidenceSchema, type SyncMethods, type SyncStepReporter, type SyncTrace } from "@em-money/core/syncJob";
 import { walletSourceSchema } from "@em-money/core/walletImports";
@@ -108,6 +109,7 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 					return { bank, outcome, trace };
 				})
 			);
+			await refreshExchangeMatches(database);
 			const current = database.change(data => {
 				const results = outcomes.map(item => {
 					const outcome = data.sources.some(source => source.id === item.bank && source.status === "off") ? { status: "skipped" as const, detail: "已撤銷連線" } : item.outcome;
@@ -116,12 +118,13 @@ export function createSyncService(config: SyncServiceConfig, database: Workspace
 				});
 				return applySync(data, results, trigger).data;
 			})!;
+			await refreshExchangeMatches(database);
 			if (tracking)
 				for (const [index, check] of (current.data.runs[0]?.checks ?? []).entries()) {
 					const last = check.trace?.at(-1);
 					if (last) tracking.update(outcomes[index].bank, last);
 				}
-			return current;
+			return database.read();
 		} finally {
 			shutdown.signal.removeEventListener("abort", stop);
 			unattendedController.abort();

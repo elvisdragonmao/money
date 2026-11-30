@@ -1,3 +1,4 @@
+import { confirmTransferFlow } from "@em-money/core/transferConfirmation";
 import { bulkEdit } from "@em-money/core/bulkEdit";
 import { DEMO_DAY, localTimestamp, syncErrorCount, type FundFlow, type Transaction, type Workspace } from "@em-money/core/model";
 import { walletAccount, walletSources } from "@em-money/core/walletImports";
@@ -165,15 +166,7 @@ export function App() {
 					data={data}
 					record={edit}
 					save={flow => commit(saveFlow(flow), "已儲存資金流向")}
-					confirm={row =>
-						commit(
-							current => ({
-								...current,
-								transactions: current.transactions.map(item => (item.id === row.id ? { ...item, status: "done", deferred: false } : item))
-							}),
-							"已配對本人互轉"
-						)
-					}
+					confirm={id => commit(current => confirmTransferFlow(current, id), "已核對本人互轉的關聯交易")}
 				/>
 			);
 			break;

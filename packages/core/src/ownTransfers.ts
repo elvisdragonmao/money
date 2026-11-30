@@ -1,3 +1,4 @@
+import { recognizeFxTransfers } from "./fxTransfers.ts";
 import { recognizeCryptoTransfers } from "./cryptoTransfers.ts";
 import { recognizeCashDeposits, recognizeCashWithdrawals } from "./cashTransfers.ts";
 import type { Account, FundFlow, Transaction, Workspace } from "./model.ts";
@@ -43,7 +44,7 @@ function reason(out: Transaction, incoming: Transaction, accounts: Account[]) {
 	return `同幣別、同金額；${out.time && incoming.time ? "交易時間相符" : "交易日期相符（一側未提供時間）"}；${both ? "雙方對方帳號均相符" : "對方帳號相符"}`;
 }
 export function recognizeOwnTransfers(data: Workspace) {
-	data = recognizeCryptoTransfers(recognizeCashDeposits(recognizeCashWithdrawals(data)));
+	data = recognizeFxTransfers(recognizeCryptoTransfers(recognizeCashDeposits(recognizeCashWithdrawals(data))));
 	const accounts = data.accounts.filter(account => account.type === "銀行帳戶" && account.number);
 	const byId = new Map(accounts.map(account => [account.id, account]));
 	const existingFlows = data.flowCases?.map(flow => {
