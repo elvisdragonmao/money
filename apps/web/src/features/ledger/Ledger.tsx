@@ -92,7 +92,21 @@ export default function Ledger({
 			const { row } = item;
 			const reimbursement = isMealReimbursement(row, data.flowCases);
 			const movement = reimbursement || isFlowTransfer(row) || !["income", "expense"].includes(row.kind);
-			const terms = [row.name, row.raw, row.subcategory, row.meal, row.memo, item.category, item.account, item.payment, item.flowId].filter(Boolean).join(" ").toLowerCase();
+			const terms = [
+				row.name,
+				row.raw,
+				row.subcategory,
+				row.meal,
+				row.memo,
+				item.category,
+				item.account,
+				item.payment,
+				item.flowId,
+				...(item.category === "本人互轉" ? ["轉給自己", "自己互轉", "自己轉帳"] : [])
+			]
+				.filter(Boolean)
+				.join(" ")
+				.toLowerCase();
 			const matchesView =
 				view === "all" ||
 				(view === "spending" && !movement) ||

@@ -1,3 +1,4 @@
+import { recognizedType } from "./reviewFilters.ts";
 import type { FundFlow, Transaction } from "@em-money/core/model";
 import { linkOf } from "@em-money/core/fundFlows";
 
@@ -25,7 +26,7 @@ export function recognitionGaps(row: Transaction, flows: FundFlow[]) {
 		gaps.push("代墊資訊");
 	if (row.flowLink && !link) gaps.push("對應的資金流向");
 	if (row.investmentAction && !["deposit", "withdrawal", "tip_in", "tip_out"].includes(row.investmentAction)) return gaps;
-	if (row.kind === "transfer" || row.review === "transfer") {
+	if (recognizedType(row, flows) === "transfer" || row.review === "transfer") {
 		if (!row.peer && !link) gaps.push("轉入帳戶與對應交易");
 	} else if (row.kind === "advance" || row.kind === "split" || row.review === "advance") {
 		if (!row.counterparty && !(row.flowLink && link)) gaps.push("代墊對象");

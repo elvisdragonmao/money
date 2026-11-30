@@ -3,7 +3,8 @@ import { flowCode } from "@em-money/core/flowNumbers";
 import { reapplyRules } from "@/features/review/reapplyRules";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
 import { fundingChange } from "@em-money/core/funding";
-import { resolveSubcategory } from "@em-money/core/categories";
+import { categoryNames, resolveSubcategory, subcategoriesOf } from "@em-money/core/categories";
+import { isOpenReview, matchesReviewFilter, transactionTypes } from "./reviewFilters";
 import DayMealTimeline from "./DayMealTimeline";
 import ReviewEditor from "./ReviewEditor";
 import CategoryFields from "@/ui/CategoryFields";
@@ -119,6 +120,8 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	const { period, today, setPeriod } = usePeriod();
 	const [query, setQuery] = useState("");
 	const [type, setType] = useState("");
+	const [category, setCategory] = useState("");
+	const [subcategory, setSubcategory] = useState("");
 	const [accountId, setAccountId] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const [open, setOpen] = useState<string[]>(() => {
@@ -149,16 +152,9 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	const gaps = new Map(cases.map(row => [row.id, recognitionGaps(row, flows)]));
 	const group = (row: Transaction) => reviewGroup(row, gaps.get(row.id) ?? []);
 	const confirmable = (row: Transaction) => group(row) === "audit";
-	const filtered = cases.filter(row => {
-		const account = accounts.find(item => item.id === row.account);
-		const link = linkOf(row, flows);
-		const terms = [row.name, row.raw, row.memo, row.category, row.subcategory, row.meal, account?.name, link?.id, link && flowCode(flows.find(flow => flow.id === link.id))]
-			.filter(Boolean)
-			.join(" ")
-			.toLowerCase();
-		return (!type || row.review === type) && (!accountId || row.account === accountId || row.peer?.account === accountId) && terms.includes(query.trim().toLowerCase());
-	});
-	const counts = Object.fromEntries(Object.keys(reviewViews).map(key => [key, filtered.filter(row => (key === "open" ? row.status === "pending" : group(row) === key)).length]));
+	const hasFilters = !!(type || category || subcategory || accountId);
+	const filtered = cases.filter(row => matchesReviewFilter(row, { query, type, category, subcategory, accountId }, data, flows));
+	const counts = Object.fromEntries(Object.keys(reviewViews).map(key => [key, filtered.filter(row => (key === "open" ? isOpenReview(row) : group(row) === key)).length]));
 	useEffect(() => {
 		setPage(0);
 		setSelected([]);
@@ -170,7 +166,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 	);
 
 	const visible = filtered
-		.filter(row => (view === "open" ? row.status === "pending" : group(row) === view || (row.status === "pending" && open.includes(row.id) && ["todo", "audit"].includes(view))))
+		.filter(row => (view === "open" ? isOpenReview(row) : group(row) === view || (row.status === "pending" && open.includes(row.id) && ["todo", "audit"].includes(view))))
 		.toSorted((a, b) => b.date.localeCompare(a.date));
 	const currentPage = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1));
 	const rows = visible.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
@@ -301,12 +297,44 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 							}}
 						/>
 						<details className="filter-menu" ref={filter}>
-							<summary className={`control control-default ${type || accountId ? "filter-active" : ""}`}>
+							<summary className={`control control-default ${hasFilters ? "filter-active" : ""}`}>
 								<FunnelSimpleIcon size={17} />
-								篩選{(type || accountId) && <span className="filter-dot" />}
+								篩選{hasFilters && <span className="filter-dot" />}
 							</summary>
 							<div className="filter-popover">
-								<Field label="建議類型">
+								<Field label="分類">
+									<Select
+										value={category}
+										onChange={event => {
+											setCategory(event.target.value);
+											setSubcategory("");
+											refreshFilter();
+										}}
+									>
+										<option value="">全部分類</option>
+										<option value="unclassified">未分類</option>
+										{categoryNames(data).map(name => (
+											<option key={name}>{name}</option>
+										))}
+									</Select>
+								</Field>
+								{subcategoriesOf(data, category).length > 0 && (
+									<Field label="子分類">
+										<Select
+											value={subcategory}
+											onChange={event => {
+												setSubcategory(event.target.value);
+												refreshFilter();
+											}}
+										>
+											<option value="">全部子分類</option>
+											{subcategoriesOf(data, category).map(name => (
+												<option key={name}>{name}</option>
+											))}
+										</Select>
+									</Field>
+								)}
+								<Field label="交易類型">
 									<Select
 										value={type}
 										onChange={event => {
@@ -315,7 +343,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 										}}
 									>
 										<option value="">全部類型</option>
-										{Object.entries(reviewLabels).map(([key, value]) => (
+										{Object.entries(transactionTypes).map(([key, value]) => (
 											<option value={key} key={key}>
 												{value}
 											</option>
@@ -342,6 +370,8 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 									variant="quiet"
 									onClick={() => {
 										setType("");
+										setCategory("");
+										setSubcategory("");
 										setAccountId("");
 										refreshFilter();
 										filter.current?.removeAttribute("open");
@@ -410,9 +440,12 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 							<tbody>
 								{rows.map(row => {
 									const account = accounts.find(item => item.id === row.account);
-									const info = row.review ? reviewInfo[row.review] : undefined;
+									const inferredReview = isFlowTransfer(row) ? "transfer" : row.review;
+									const info = inferredReview ? reviewInfo[inferredReview] : undefined;
 									const Icon =
-										row.review && row.review !== "category" ? reviewInfo[row.review].icon : (row.category && categoryIcons[row.category as keyof typeof categoryIcons]) || kindIcon[row.kind];
+										inferredReview && inferredReview !== "category"
+											? reviewInfo[inferredReview].icon
+											: (row.category && categoryIcons[row.category as keyof typeof categoryIcons]) || kindIcon[row.kind];
 									const isOpen = open.includes(row.id);
 									const unresolved = gaps.get(row.id) ?? [];
 									const link = linkOf(row, flows);
@@ -455,7 +488,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 												<td className="col-suggestion">
 													<div className="suggestion">
 														{unresolved.length > 0 && view !== "todo" && <Badge tone="amber">未辨識</Badge>}
-														{!unresolved.length && info && <Badge tone={info.tone}>{reviewLabels[row.review!]}</Badge>}
+														{!unresolved.length && info && <Badge tone={info.tone}>{reviewLabels[inferredReview!]}</Badge>}
 
 														<span className="suggestion-text">{unresolved.length ? unresolved.join("、") : row.status === "waiting" ? "等待來源明細" : detailText(row, accounts)}</span>
 													</div>
@@ -553,13 +586,15 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 					</div>
 				) : (
 					<Empty
-						text={query || type || accountId ? "沒有符合條件的記錄" : status === "pending" ? "目前沒有待核對的項目" : `沒有${reviewViews[view]}的記錄`}
+						text={query || hasFilters ? "沒有符合條件的記錄" : status === "pending" ? "目前沒有待核對的項目" : `沒有${reviewViews[view]}的記錄`}
 						action={
-							(query || type || accountId) && (
+							(query || hasFilters) && (
 								<Button
 									onClick={() => {
 										setQuery("");
 										setType("");
+										setCategory("");
+										setSubcategory("");
 										setAccountId("");
 										refreshFilter();
 									}}
