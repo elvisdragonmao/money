@@ -125,6 +125,13 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 		const item = params.get("item");
 		return item ? [item] : [];
 	});
+	const [dirty, setDirty] = useState<string[]>([]);
+	useEffect(() => {
+		setDirty(current => {
+			const remaining = current.filter(id => open.includes(id));
+			return remaining.length === current.length ? current : remaining;
+		});
+	}, [open]);
 	const [page, setPage] = useState(0);
 	const [pageSize, setPageSize] = usePageSize();
 	// A link to a processed row outside the period moves the period to that row's month.
@@ -494,7 +501,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 												</td>
 											</tr>
 											{isOpen && (
-												<tr className="inline-row">
+												<tr className="inline-row" onChangeCapture={() => setDirty(current => (current.includes(row.id) ? current : [...current, row.id]))}>
 													<td colSpan={status === "pending" ? 9 : 8}>
 														{row.review === "meal" ? (
 															<MealEditor
@@ -588,8 +595,9 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 			</div>
 			<RuleBook
 				data={data}
-				canReapply={!open.length}
+				canReapply={!dirty.some(id => open.includes(id))}
 				reapply={() => {
+					setOpen([]);
 					const result = reapplyRules(data);
 					const message = `已檢查 ${result.checked} 筆未核對交易，符合規則 ${result.matched} 筆，更新 ${result.changed} 筆`;
 					if (result.changed)

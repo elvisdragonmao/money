@@ -77,7 +77,7 @@ export default function RuleBook({ data, save, reapply, canReapply }: { data: Wo
 						<Button
 							title={!canReapply ? "請先儲存或取消交易編輯" : editing ? "請先更新或取消規則編輯" : "以已儲存規則重新辨識所有日期的未核對交易"}
 							onClick={reapply}
-							disabled={!canReapply || !!editing || !data.rules.length || !data.transactions.some(row => row.status === "pending")}
+							disabled={!canReapply || !!editing || !data.transactions.some(row => row.status === "pending")}
 						>
 							重新辨識未核對交易
 						</Button>
