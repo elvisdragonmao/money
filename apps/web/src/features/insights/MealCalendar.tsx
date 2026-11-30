@@ -31,7 +31,8 @@ export default function MealCalendar({ data }: { data: Workspace }) {
 	const past = days.filter(day => day.date <= today);
 	const recorded = past.filter(day => day.recorded);
 	const meals = recorded.reduce((total, day) => total + mealSlots.filter(slot => day.slots[slot].length).length, 0);
-	const skippedBreakfast = recorded.filter(day => !day.slots.早餐.length).length;
+	const skipped = new Set(data.transactions.filter(row => row.review === "meal" && row.skip && row.status === "done").map(row => `${row.date}/${row.meal}`));
+	const skippedBreakfast = past.filter(day => skipped.has(`${day.date}/早餐`)).length;
 	return (
 		<section className="panel meal-calendar" aria-label="餐食日曆">
 			<PanelTitle
@@ -100,6 +101,7 @@ export default function MealCalendar({ data }: { data: Workspace }) {
 
 function Day({ data, day, future, today }: { data: Workspace; day: MealDay; future: boolean; today: boolean }) {
 	const unrecorded = !future && !day.recorded;
+	const skipped = new Set(data.transactions.filter(row => row.date === day.date && row.review === "meal" && row.skip && row.status === "done").map(row => row.meal));
 	const label = `${Number(day.date.slice(5, 7))} 月 ${Number(day.date.slice(8))} 日`;
 	return (
 		<div
@@ -115,8 +117,15 @@ function Day({ data, day, future, today }: { data: Workspace; day: MealDay; futu
 					{mealSlots.map(slot => {
 						const rows = day.slots[slot];
 						return (
-							<span key={slot} className={`meal-bar${rows.length ? " meal-bar-filled" : ""}`} title={rows.length ? `${slot}\n${describe(rows, data)}` : `${slot}：沒有記錄`}>
-								<span className="meal-bar-label">{slot.slice(0, 1)}</span>
+							<span
+								key={slot}
+								className={`meal-bar${rows.length ? " meal-bar-filled" : ""}`}
+								title={rows.length ? `${slot}\n${describe(rows, data)}` : `${slot}：${skipped.has(slot) ? "未用餐" : "沒有記錄"}`}
+							>
+								<span className="meal-bar-label">
+									{slot.slice(0, 1)}
+									{skipped.has(slot) ? " ×" : ""}
+								</span>
 							</span>
 						);
 					})}

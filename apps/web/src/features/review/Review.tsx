@@ -478,6 +478,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 																<CheckIcon size={17} weight="bold" />
 															</Button>
 														)}
+														{pendingMeal(row) && <Button onClick={() => replaceRows([{ ...row, status: "done", skip: true, autoSubcategory: false }], "已標記未用餐")}>未用餐</Button>}
 														<Button
 															variant={!isOpen && pendingMeal(row) ? "default" : "icon"}
 															className={!isOpen && pendingMeal(row) ? "row-resolve" : ""}
