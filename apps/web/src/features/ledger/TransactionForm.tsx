@@ -1,3 +1,4 @@
+import { withTransactionDate } from "@em-money/core/transactionDates";
 import { withInferredMeals } from "@em-money/core/meals";
 import { flowCode } from "@em-money/core/flowNumbers";
 import AdvanceLinkFields from "@/features/flows/AdvanceLinkFields";
@@ -141,11 +142,11 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 		const form = new FormData(element);
 		const save = auto && onPatch ? onPatch : onSave;
 		const amount = imported && existing ? existing.amount : Number(form.get("amount"));
-		const date = imported && existing ? existing.date : String(form.get("date") ?? existing?.date ?? today);
+		const date = String(form.get("date") ?? existing?.date ?? today);
 		const time = imported ? existing?.time : String(form.get("time") ?? "") || undefined;
 		const child = resolveSubcategory(category, subcategory, time, data);
 		const row = transactionSchema.safeParse({
-			...base,
+			...withTransactionDate(base, date),
 			id: existing?.id ?? crypto.randomUUID(),
 			name,
 			date,
@@ -262,7 +263,7 @@ function TransactionEditor({ data, existing, advance, close, onSave, onPatch }: 
 					{!caseOnly && (
 						<>
 							<Field label="交易日期">
-								<TextInput name="date" type="date" defaultValue={existing?.date ?? today} readOnly={imported} required />
+								<TextInput name="date" type="date" defaultValue={existing?.date ?? today} required />
 							</Field>
 							<Field label="帳戶">
 								{existing ? (

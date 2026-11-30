@@ -79,6 +79,8 @@ export function isFlowTransfer(row: Transaction) {
 export const transactionSchema = z.object({
 	id: z.string(),
 	date: z.iso.date(),
+	sourceDate: z.iso.date().optional(),
+	dateOverride: z.iso.date().optional(),
 	posted: z.iso.date().optional(),
 	name: z.string().trim().min(1),
 	account: z.string(),

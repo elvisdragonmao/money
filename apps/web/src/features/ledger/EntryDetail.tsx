@@ -123,6 +123,12 @@ export default function EntryDetail({ row, data, edit, repay, confirm }: { row: 
 						{row.time && ` ${row.time}`}
 					</dd>
 				</div>
+				{row.dateOverride && (
+					<div>
+						<dt>銀行原始日期</dt>
+						<dd>{row.sourceDate}</dd>
+					</div>
+				)}
 				<div>
 					<dt>入帳日</dt>
 					<dd>{row.posted ?? "—"}</dd>

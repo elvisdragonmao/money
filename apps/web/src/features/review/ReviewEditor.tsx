@@ -1,3 +1,4 @@
+import { withTransactionDate } from "@em-money/core/transactionDates";
 import { withInferredMeals } from "@em-money/core/meals";
 import { flowCode } from "@em-money/core/flowNumbers";
 import { reapplyRules } from "@/features/review/reapplyRules";
@@ -142,7 +143,7 @@ export default function ReviewEditor({
 			return;
 		}
 		const parsed = transactionSchema.safeParse({
-			...row,
+			...withTransactionDate(row, String(fields.get("date") ?? row.date)),
 			name,
 			category,
 			subcategory,
@@ -208,8 +209,8 @@ export default function ReviewEditor({
 			{merchant && (
 				<dl className="entry-evidence">
 					<div>
-						<dt>交易日</dt>
-						<dd>{row.date}</dd>
+						<dt>{row.externalKey ? "銀行日期" : "交易日"}</dt>
+						<dd>{row.sourceDate ?? row.date}</dd>
 					</div>
 					<div>
 						<dt>入帳日</dt>
@@ -260,6 +261,9 @@ export default function ReviewEditor({
 				</p>
 			)}
 			<div className="inline-fields">
+				<Field label="交易日期">
+					<TextInput name="date" type="date" defaultValue={row.date} required />
+				</Field>
 				<Field label={merchant && !row.investmentAction ? "商店名稱" : "交易名稱"}>
 					<TextInput name="name" defaultValue={row.name} required />
 				</Field>

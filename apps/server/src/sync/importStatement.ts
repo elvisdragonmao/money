@@ -76,7 +76,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 				(bank === "paypal" || existing.posted === entry.posted) &&
 				existing.raw === raw &&
 				JSON.stringify(existing.bankFields) === JSON.stringify(fields) &&
-				(bank === "paypal" || existing.date === entry.date) &&
+				(bank === "paypal" || (existing.sourceDate ?? existing.date) === entry.date) &&
 				(bank === "paypal" || existing.time === entry.time)
 			) {
 				duplicates++;
@@ -88,7 +88,8 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			rows.set(id, {
 				...existing,
 				name: automaticName ? title : existing.name,
-				date: bank === "paypal" ? existing.date : entry.date,
+				sourceDate: bank === "paypal" ? (existing.sourceDate ?? existing.date) : entry.date,
+				date: existing.dateOverride ?? (bank === "paypal" ? (existing.sourceDate ?? existing.date) : entry.date),
 				posted: bank === "paypal" ? existing.posted : entry.posted,
 				time: bank === "paypal" ? existing.time : entry.time,
 				raw,
@@ -106,6 +107,7 @@ export function importStatement(data: Workspace, bank: BankId, statement: BankSt
 			name: title,
 			raw,
 			bankFields: fields,
+			sourceDate: entry.date,
 			date: entry.date,
 			time: entry.time,
 			posted: entry.posted,
