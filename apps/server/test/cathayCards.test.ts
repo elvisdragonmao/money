@@ -158,3 +158,30 @@ test("current authorizations and unbilled purchases preserve real local consumpt
 	const closed = parseCathayCardBills([packet([group("PrimaryCardConsume", [row("SHOP", 100, source.consumeDate)], 100)])]);
 	assert.equal(s.transactions[1].id, closed.transactions[0].id);
 });
+
+test("accepts the bank's E702 null current-consumption snapshot without discarding settled purchases", async () => {
+	const { parseCathayCardCurrent } = await import("../src/sources/banks/cathayCards.ts");
+	const latest = ok({ dueDate: "2026-12-09T00:00:00", twdBillDetail: { currency: "TWD", billAmount: 0 }, usdBillDetail: null });
+	const quota = ok({ currentAmount: 479 });
+	const emptyCurrent = { success: true, returnCode: "E702", content: null };
+	const unbilled = ok({
+		unBilledAmount: 479,
+		unBilledCount: 1,
+		twdUnbilledConsumeDetail: [{ consumeDate: "2026-11-13T00:00:00", merchantName: "稅款", twdAmount: 479, cardNo: "0000000000001234", currency: "TWD", valueDateTime: "2026-11-26T00:00:00" }],
+		foreignUnbilledConsumeDetail: null,
+		queryIsOverLimit: false
+	});
+	const s = parseCathayCardCurrent(latest, quota, emptyCurrent, unbilled);
+	assert.equal(s.transactions.length, 1);
+	assert.equal(s.transactions[0].reserved, undefined);
+	assert.equal(s.transactions[0].posted, "2026-11-26");
+	assert.equal(s.accounts[0].authorizationsComplete, true);
+	assert.equal(s.accounts[0].balanceMinor, -47900);
+	for (const current of [
+		{ ...emptyCurrent, success: false },
+		{ ...emptyCurrent, returnCode: "AUTH_ERROR" },
+		{ ...emptyCurrent, returnCode: "0000" },
+		{ ...emptyCurrent, content: {} }
+	])
+		assert.throws(() => parseCathayCardCurrent(latest, quota, current, unbilled));
+});

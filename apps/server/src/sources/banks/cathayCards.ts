@@ -179,7 +179,12 @@ export function parseCathayCardCurrent(latestRaw: unknown, quotaRaw: unknown, cu
 	const latest = content(z.object({ dueDate: date, twdBillDetail: z.object({ currency: z.literal("TWD"), billAmount: z.number() }).nullable(), usdBillDetail: z.unknown().nullable() }), latestRaw);
 	if (latest.usdBillDetail) throw new Error("尚未驗證的美元信用卡帳單");
 	const quota = content(z.object({ currentAmount: z.number() }), quotaRaw);
-	const current = content(z.object({ currentConsumeDetail: z.array(currentTrade).nullable(), queryIsOverLimit: z.literal(false) }), currentRaw);
+	// The live current-consumption tab returns E702 with null content when every
+	// authorization has settled. It is an explicit empty snapshot, not a failed query.
+	const emptyCurrent = z.object({ success: z.literal(true), returnCode: z.literal("E702"), content: z.null() }).safeParse(currentRaw);
+	const current = emptyCurrent.success
+		? { currentConsumeDetail: null, queryIsOverLimit: false as const }
+		: content(z.object({ currentConsumeDetail: z.array(currentTrade).nullable(), queryIsOverLimit: z.literal(false) }), currentRaw);
 	// E702 is the bank's explicit empty result, never a general successful response.
 	const unbilled = z
 		.object({
