@@ -126,12 +126,7 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 		return item ? [item] : [];
 	});
 	const [dirty, setDirty] = useState<string[]>([]);
-	useEffect(() => {
-		setDirty(current => {
-			const remaining = current.filter(id => open.includes(id));
-			return remaining.length === current.length ? current : remaining;
-		});
-	}, [open]);
+
 	const [page, setPage] = useState(0);
 	const [pageSize, setPageSize] = usePageSize();
 	// A link to a processed row outside the period moves the period to that row's month.
@@ -179,6 +174,14 @@ export default function Review({ data, update, notify, add, repay }: ReviewProps
 		.toSorted((a, b) => b.date.localeCompare(a.date));
 	const currentPage = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1));
 	const rows = visible.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+	const openRowKey = JSON.stringify(rows.filter(row => open.includes(row.id)).map(row => row.id));
+	useEffect(() => {
+		const mounted = new Set<string>(JSON.parse(openRowKey));
+		setDirty(current => {
+			const remaining = current.filter(id => mounted.has(id));
+			return remaining.length === current.length ? current : remaining;
+		});
+	}, [openRowKey]);
 	const available = rows.filter(confirmable).map(row => row.id);
 	const checked = available.filter(id => selected.includes(id));
 	const isAll = available.length > 0 && checked.length === available.length;
