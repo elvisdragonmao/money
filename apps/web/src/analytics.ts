@@ -19,6 +19,6 @@ export function trackLandingPage() {
 		body: JSON.stringify(event),
 		credentials: "omit",
 		referrerPolicy: "no-referrer",
-		keepalive: true,
+		keepalive: true
 	}).catch(() => {});
 }
