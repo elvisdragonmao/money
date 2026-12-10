@@ -103,3 +103,15 @@ SQLite 憑證以帳本密碼經 scrypt 衍生的金鑰進行 AES-256-GCM 加密�
 設定 `EM_MONEY_MCP_TOKEN` 後，將 MCP 客戶端指向 `http://127.0.0.1:4317/mcp`，並設定 Bearer 金鑰。同一份權限可在帳本的「設定」中調整。Codex 模型列表直接由執行帳本主機的 Codex CLI 取得，OpenAI API 模型列表使用執行環境的 `OPENAI_API_KEY`。
 
 驗證指令為 `pnpm test`、`pnpm typecheck` 和 `pnpm build`。
+
+### 首頁瀏覽統計
+
+網址與部署設定公開，預設不啟用。設定 `VITE_ANALYTICS_DOMAIN` 為正式站主機名、
+`VITE_ANALYTICS_ENDPOINT` 為 HTTPS 收集端點，並重建前端。啟用 Umami 時使用
+`https://你的統計站/api/send` 並設定 `VITE_UMAMI_WEBSITE_ID`。自訂收集器可留空網站 ID，
+接收 `{hostname, url, title}` 的 JSON POST，再轉發給 GA4 或其他分析服務。GA4 的
+Measurement Protocol 金鑰應保留在收集器，不能放在前端環境變數裡。
+
+只在正式主機名的根路徑送出一次固定頁名的瀏覽事件。應用程式不會執行第三方追蹤
+腳本，也不會傳送帳號、內容、動態路徑、網址參數、referrer 或 Cookie。有設 CSP 的部署
+需在 `connect-src` 允許該 HTTPS 收集端點。

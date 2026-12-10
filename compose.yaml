@@ -7,7 +7,12 @@
 # The port is published on loopback only; put a TLS reverse proxy in front of it.
 services:
   em-money:
-    build: .
+    build:
+      context: .
+      args:
+        VITE_ANALYTICS_DOMAIN: ${VITE_ANALYTICS_DOMAIN:-}
+        VITE_ANALYTICS_ENDPOINT: ${VITE_ANALYTICS_ENDPOINT:-}
+        VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
     image: em-money:local
     init: true
     restart: unless-stopped

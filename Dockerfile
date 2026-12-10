@@ -8,6 +8,9 @@ COPY apps/web/package.json apps/web/package.json
 RUN pnpm install --frozen-lockfile
 COPY packages packages
 COPY apps apps
+ARG VITE_ANALYTICS_DOMAIN
+ARG VITE_ANALYTICS_ENDPOINT
+ARG VITE_UMAMI_WEBSITE_ID
 RUN pnpm build
 
 FROM node:26-bookworm-slim
